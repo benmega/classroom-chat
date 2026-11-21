@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy.exc import OperationalError
 from application import socket_events
 from application.constants import GLOBAL_CLASSROOM_ID
 from application.extensions import db, socketio
@@ -877,6 +878,21 @@ def test_logout_survives_a_failing_socket_disconnect(app, sample_user, monkeypat
     assert sample_user.id not in socket_events._active_sessions
     assert socket_events._sid_users == {}
     assert _is_online(sample_user.id) is False
+    with flask_client.session_transaction() as sess:
+        assert "user" not in sess
+
+
+def test_logout_ends_the_session_when_marking_offline_fails(app, sample_user, monkeypatch):
+    _, flask_client = _connect(app, sample_user)
+
+    def locked(*args, **kwargs):
+        raise OperationalError("UPDATE users", {}, Exception("database is locked"))
+
+    monkeypatch.setattr(User, "set_online", locked)
+
+    res = flask_client.post("/user/logout")
+
+    assert res.status_code == 302
     with flask_client.session_transaction() as sess:
         assert "user" not in sess
 
