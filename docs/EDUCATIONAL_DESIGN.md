@@ -1,17 +1,18 @@
-# Educational Design & Philosophy
+# Educational design
 
-This document outlines the pedagogical principles behind specific features in the Classroom Chat platform.
+Why the Bit Shift page works the way it does.
 
-## Bit Shift: Thinking in Binary
+## Bit Shift: thinking in binary
 
-The **Bit Shift** interface is a core gamification mechanic where students exchange "Ducks" between decimal and binary representations.
+A student enters a number of Ducks, toggles bit ducks (1, 2, 4 ... 64) and, in the optional byte row, byte ducks (128 ... 2048) until their binary total equals it, then submits the exchange. The trade stays pending until an admin approves it, which deducts the Ducks, or rejects it. A student has one pending trade at a time.
 
-### Intentional Challenge
-Unlike many educational tools that provide immediate decimal equivalents, Bit Shift intentionally **removes parenthetic hints** (e.g., `(128)`, `(64)`) from the bit selection grid, and **automatic decimal synchronization is disabled**: clicking a bit does not autofill the expected total, so the student does the sum manually.
+The page shows each toggle as a binary pattern (`1000000b`), never its decimal value, and clicking a bit does not fill in the total. The student does the sum.
 
-### Objectives
-1. **Active Recall**: Remember the powers of 2 ($2^0$ through $2^7$) rather than relying on visual aids.
-2. **Binary Fluency**: "Read" binary strings (like `10100000`) as quantities without intermediate translation.
-3. **Mastery-Based Progression**: Making the exchange a mental exercise rewards students who have truly mastered binary arithmetic.
+Reasons:
+1. Active recall: remember the powers of 2 instead of reading them off the screen.
+2. Binary fluency: read a pattern such as `10100000` as a quantity without translating step by step.
+3. Mastery: the exchange rewards students who can do binary arithmetic.
 
-Showing a binary pattern (e.g., `10000000b`) without its decimal value (`128`) creates a "desirable difficulty": challenges that demand more cognitive effort tend to give better long-term retention and deeper understanding.
+Hiding the decimal value is a "desirable difficulty": harder tasks tend to give better long-term retention.
+
+The shop's "auto bitshift" perk adds an Auto Calculate button that fills in the bits. It is a bought convenience, not the default.
