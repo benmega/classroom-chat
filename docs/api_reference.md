@@ -20,7 +20,7 @@ Routes decorated with `@api_response` return `{"status": "success" | "error", "d
 | :--- | :--- | :--- |
 | `GET`, `POST /user/login` | public | Starts a session; returns the user and any daily currency awarded. POST limited to 10/minute and 100/hour per address |
 | `POST /user/signup` | public | Creates an unapproved student (an admin approves first); 5/minute, 30/hour |
-| `POST /user/logout` | public | Ends the session and disconnects the user's sockets. CSRF-checked unless the session already expired. `GET` is still accepted for frontend bundles built before the POST switch; the fallback is in `frontend/src/store/useAuthStore.js` |
+| `POST /user/logout` | public | Ends the session and disconnects the user's sockets. CSRF-checked unless the session already expired |
 | `GET /user/api/auth/status` | public | Current user, or the signed-out answer |
 | `POST /user/api/auth/tutorial/complete` | login | Marks the onboarding tutorial done |
 | `POST /api/session/heartbeat` | login | Presence heartbeat; 401 without a session or when the account is gone. Plain |
