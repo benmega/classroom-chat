@@ -374,8 +374,7 @@ with `NoSuchTableError: users`).
 - No raw-SQL or one-off database scripts (ad hoc `sqlite3` files, `ALTER TABLE` snippets). Steps 2 and
   7 are the only raw SQL in `deploy.sh`; do not add more.
 - A one-time data fix is an Alembic data migration. Data every install needs is an idempotent upsert in
-  `flask seed` (runs on every deploy). `tools/migrate_classroom.py` is a retired stub that does nothing
-  and must not gain steps.
+  `flask seed` (runs on every deploy).
 - `db.create_all()` never alters existing tables, so never rely on it for schema changes. The app factory
   calls it only outside production; `deploy.sh` uses it once to bootstrap a new database before
   stamping. A new model table needs a `create_table` migration like any other change.
