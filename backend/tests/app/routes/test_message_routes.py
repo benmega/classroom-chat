@@ -42,6 +42,17 @@ def test_get_feed_admin(client, init_db, sample_user):
     assert len(data["messages"]) == 2
 
 
+def test_observer_cannot_read_feed_or_unread_count(client, init_db, sample_user):
+    sample_user.role = "observer"
+    db.session.commit()
+
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    assert client.get("/message/api/feed").status_code == 403
+    assert client.get("/message/api/unread-count").status_code == 403
+
+
 def test_get_feed_parent_forbidden(client, init_db, sample_user):
     sample_user.role = "parent"
     db.session.commit()
