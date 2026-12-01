@@ -8,6 +8,7 @@ from application.models.connection_attempt import ConnectionAttempt
 from application.models.user import User
 from application.utilities.helper_functions import to_utc_iso, utcnow_naive
 from flask import Blueprint, request, session
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 parent = Blueprint("parent", __name__)
@@ -203,18 +204,26 @@ def connect_via_code():
         ConnectionAttempt.log_attempt(user_id, code, success=False)
         return "Invalid connection code.", 404
 
-    if student in user_obj.children:
-        ConnectionAttempt.log_attempt(user_id, code, success=False)
-        return "Already linked to this student.", 400
+    already_linked = student in user_obj.children
+    if not already_linked:
+        user_obj.children.append(student)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # A concurrent request linked the pair first
+            db.session.rollback()
+            already_linked = True
 
-    user_obj.children.append(student)
-    db.session.commit()
-
-    # Log successful attempt
-    ConnectionAttempt.log_attempt(user_id, code, success=True)
+    if not already_linked:
+        ConnectionAttempt.log_attempt(user_id, code, success=True)
 
     return {
-        "message": "Student successfully linked.",
+        "message": (
+            "Already linked to this student."
+            if already_linked
+            else "Student successfully linked."
+        ),
+        "already_linked": already_linked,
         "student": {"id": student.id, "nickname": student.nickname},
     }
 

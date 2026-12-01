@@ -11,6 +11,7 @@ from application.models.message import Message
 from application.models.user import User, db
 from flask import abort, session
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +201,7 @@ def save_message_to_db(
     target_classrooms=None,
     target_user_ids=None,
     message_type="text",
+    client_request_id=None,
 ):
     """
     Saves a feed post (message) to the database with visibility targeting.
@@ -212,6 +214,9 @@ def save_message_to_db(
         target_classrooms (list): List of classroom IDs to target.
         target_user_ids (list): List of specific user IDs to target.
         message_type (str): The type of message (default is "text").
+        client_request_id (str): The id the sending client picked for this
+            message. When another message of the user already has it, nothing
+            is saved and the result is {"success": False, "duplicate": True}.
 
     Returns:
         dict: A dictionary containing success status, message ID,
@@ -249,6 +254,7 @@ def save_message_to_db(
             animated_border_speed=user.animated_border_speed,
             animated_border_color=user.animated_border_color,
             chat_font_color=user.chat_font_color,
+            client_request_id=client_request_id,
         )
 
         # The users to target (the online ones and/or the listed ids) in one query,
@@ -319,6 +325,19 @@ def save_message_to_db(
 
         logger.info(f"Message saved with ID: {result['message_id']} for user {user_id}")
         return result
+
+    except IntegrityError:
+        db.session.rollback()
+        # The same message, sent twice at once: the other send stored it first
+        if client_request_id and db.session.scalar(
+            select(Message.id).where(
+                Message.user_id == user_id,
+                Message.client_request_id == client_request_id,
+            )
+        ):
+            return {"success": False, "duplicate": True}
+        logger.exception("Error saving message to database")
+        return {"success": False, "error": "Failed to save message"}
 
     except Exception:
         logger.exception("Error saving message to database")

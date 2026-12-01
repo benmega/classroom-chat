@@ -6,6 +6,7 @@ import { getErrorMessage } from '../utils/apiError';
 import useChatSocket from './useChatSocket';
 import { showConfirm } from '../utils/confirm';
 import { GLOBAL_CLASSROOM_ID } from '../utils/constants';
+import { requestIdFor } from '../utils/requestId';
 
 const FEED_PAGE_SIZE = 20;
 const SEND_COOLDOWN_SECONDS = 30;
@@ -34,6 +35,8 @@ export const useFeedLogic = (filterClassroomId = null) => {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [file, setFile] = useState(null);
+  // A file upload in flight: the Send button stays off until it is answered
+  const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -259,20 +262,28 @@ export const useFeedLogic = (filterClassroomId = null) => {
   }, [newMessage]);
   // True from the moment a message goes out until the server answers (or the wait runs out)
   const isSendingRef = useRef(false);
+  // The request id of the last send the server has not confirmed: sending the same thing again reuses
+  // it, so the server stores it once (see utils/requestId)
+  const pendingSendRef = useRef(null);
 
   const handleSendMessage = async (e) => {
     if (e) e.preventDefault();
     if ((!newMessage.trim() && !file) || cooldown > 0 || isSendingRef.current) return;
 
     if (file) {
+      const note = newMessage.trim();
       const formData = new FormData();
       formData.append('file', file);
-      if (newMessage.trim()) {
-        formData.append('note', newMessage.trim());
+      if (note) {
+        formData.append('note', note);
       }
-      
+      formData.append('client_request_id', requestIdFor(pendingSendRef, ['file', file, note]));
+
+      isSendingRef.current = true;
+      setIsSending(true);
       try {
         await client.post('/api/submissions', formData);
+        pendingSendRef.current = null;
         toast.success('File submitted successfully');
         setFile(null);
         setNewMessage('');
@@ -284,6 +295,9 @@ export const useFeedLogic = (filterClassroomId = null) => {
         const errorMsg = getErrorMessage(err, 'Failed to submit file');
         toast.error(errorMsg);
         console.error(err);
+      } finally {
+        isSendingRef.current = false;
+        setIsSending(false);
       }
       return;
     }
@@ -295,18 +309,21 @@ export const useFeedLogic = (filterClassroomId = null) => {
 
     // The text stays in the box and the cooldown waits until the server confirms the message: a lost
     // acknowledgement (or a refusal) must not eat what the user wrote.
+    const target = JSON.stringify([isGlobal, targetLive, targetClassrooms, targetUsers]);
     sendMessage({
       content: messageToSend,
       is_global: isGlobal,
       target_live: targetLive,
       target_classrooms: targetClassrooms,
-      target_users: targetUsers
+      target_users: targetUsers,
+      client_request_id: requestIdFor(pendingSendRef, ['text', messageToSend, target])
     }, (response) => {
       isSendingRef.current = false;
       if (response && !response.success) {
         toast.error(response.error || 'Failed to send message.');
         return;
       }
+      pendingSendRef.current = null;
 
       // Not if they have started on something else while they waited
       if (draftRef.current.trim() === messageToSend) {
@@ -420,6 +437,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
     setFile,
     handleScroll,
     handleLoadMore,
-    cooldown
+    cooldown,
+    isSending
   };
 };

@@ -25,6 +25,8 @@ export const useProfile = () => {
     const [isCropping, setIsCropping] = useState(false);
     const [cropImage, setCropImage] = useState(null);
     const [isUploadingPic, setIsUploadingPic] = useState(false);
+    const noteUploadInFlightRef = useRef(false);
+    const [isUploadingNote, setIsUploadingNote] = useState(false);
     const cropperRef = useRef(null);
     const cropImgRef = useRef(null);
 
@@ -80,6 +82,9 @@ export const useProfile = () => {
     const handleFileUpload = async (event) => {
         const file = event.target.files[0];
         if (!file) return;
+        if (noteUploadInFlightRef.current) return;
+        noteUploadInFlightRef.current = true;
+        setIsUploadingNote(true);
 
         const formData = new FormData();
         formData.append('note', file);
@@ -87,11 +92,14 @@ export const useProfile = () => {
         try {
             const response = await client.post('/notes/upload', formData);
             if (response.data.status === 'success') {
-                
+
                 fetchProfile();
             }
         } catch {
             toast.error('Upload failed.');
+        } finally {
+            noteUploadInFlightRef.current = false;
+            setIsUploadingNote(false);
         }
     };
 
@@ -210,6 +218,7 @@ export const useProfile = () => {
         setIsCropping,
         cropImage,
         isUploadingPic,
+        isUploadingNote,
         fileInputRef,
         cameraInputRef,
         pfpInputRef,

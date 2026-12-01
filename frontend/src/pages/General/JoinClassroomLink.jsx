@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
 import client from '../../api/client';
@@ -15,6 +15,7 @@ const JoinClassroomLink = () => {
     const { user, isAuthenticated } = useAuthStore();
     const code = searchParams.get('code');
     
+    const postedCode = useRef(null);
     const [status, setStatus] = useState(code ? 'loading' : 'error');
     const [message, setMessage] = useState(code ? 'Joining classroom...' : 'No classroom code provided.');
 
@@ -36,12 +37,20 @@ const JoinClassroomLink = () => {
             return;
         }
 
+        // Post once per code; StrictMode and user-object changes re-run this effect
+        if (postedCode.current === code) {
+            return;
+        }
+        postedCode.current = code;
+
         const joinClassroom = async () => {
             try {
                 const res = await client.post('/api/classroom/join', { code });
-                const name = res.data?.data?.classroom?.name || res.data?.classroom?.name || '';
+                const payload = res.data?.data || res.data;
+                const name = payload?.classroom?.name || '';
+                const verb = payload?.already_enrolled ? 'You are already in' : 'Successfully joined';
                 setStatus('success');
-                setMessage(name ? `Successfully joined "${name}"!` : 'Successfully joined classroom!');
+                setMessage(name ? `${verb} "${name}"!` : `${verb} classroom!`);
                 localStorage.removeItem('pendingClassroomCode');
                 setTimeout(() => navigate('/submit-work'), 2500);
             } catch (err) {

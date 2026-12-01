@@ -878,6 +878,26 @@ def test_project_approval_email_links_the_profile_on_the_frontend(
     assert "blossom.benmega.com" not in body
 
 
+def test_project_approve_twice_sends_one_email(client, sample_admin, sample_user):
+    from application.models.project import Project
+
+    project = Project(name="Twice Project", description="desc", user_id=sample_user.id)
+    db.session.add(project)
+    db.session.commit()
+    login_as_admin(client, sample_admin)
+
+    with patch("application.routes.admin.project_routes.send_admin_email") as send_admin_email:
+        first = client.post(
+            f"/api/admin/handle-project-review/{project.id}", json={"action": "approve"}
+        )
+        second = client.post(
+            f"/api/admin/handle-project-review/{project.id}", json={"action": "approve"}
+        )
+
+    assert first.status_code == 200 and second.status_code == 200
+    send_admin_email.assert_called_once()
+
+
 def test_project_rejection_sends_no_email(client, sample_admin, sample_user, test_app):
     from application.models.project import Project
 

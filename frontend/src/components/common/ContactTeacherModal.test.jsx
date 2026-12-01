@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ContactTeacherModal from './ContactTeacherModal';
@@ -199,5 +199,21 @@ describe('ContactTeacherModal', () => {
             expect(opener).toHaveFocus();
             opener.remove();
         });
+    });
+
+    it('sends the message once when the form is submitted twice before the first send resolves', async () => {
+        let resolvePost;
+        client.post.mockReturnValueOnce(new Promise((resolve) => { resolvePost = resolve; }));
+        render(<ContactTeacherModal isOpen={true} onClose={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText(/Message/i), { target: { value: 'Hello' } });
+
+        const form = screen.getByLabelText(/Message/i).closest('form');
+        await act(async () => {
+            fireEvent.submit(form);
+            fireEvent.submit(form);
+        });
+        await act(async () => { resolvePost({ data: { status: 'success' } }); });
+
+        expect(client.post).toHaveBeenCalledTimes(1);
     });
 });

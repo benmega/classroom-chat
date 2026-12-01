@@ -132,3 +132,72 @@ def test_mark_reviewed_requires_admin(client, init_db):
     )
 
     assert response.status_code == 403
+
+
+def _post_submission(client, request_id=None, content=b"hello world"):
+    data = {"file": (BytesIO(content), "homework.txt"), "note": "mine"}
+    if request_id is not None:
+        data["client_request_id"] = request_id
+    return client.post("/api/submissions", data=data, content_type="multipart/form-data")
+
+
+def _stored_submission_files(app):
+    import os
+
+    directory = os.path.join(app.config["UPLOAD_FOLDER"], "submissions")
+    return set(os.listdir(directory)) if os.path.isdir(directory) else set()
+
+
+def test_resubmit_with_same_request_id_stores_one_file(app, client, init_db):
+    """A double click on Send uploads the file once."""
+    sample_user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+    files_before = _stored_submission_files(app)
+
+    first = _post_submission(client, "3f2b8a4e-0c1d-4e5f-9a6b-7c8d9e0f1a2b")
+    second = _post_submission(client, "3f2b8a4e-0c1d-4e5f-9a6b-7c8d9e0f1a2b")
+
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert second.get_json()["data"]["submission"]["id"] == first.get_json()["data"]["submission"]["id"]
+    assert Submission.query.filter_by(user_id=sample_user.id).count() == 1
+    assert len(_stored_submission_files(app) - files_before) == 1
+
+
+def test_new_request_id_is_a_new_submission(client, init_db):
+    sample_user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    assert _post_submission(client, "request-one").status_code == 201
+    assert _post_submission(client, "request-two").status_code == 201
+    assert _post_submission(client).status_code == 201
+
+    assert Submission.query.filter_by(user_id=sample_user.id).count() == 3
+
+
+def test_racing_resubmit_removes_its_file(app, client, init_db, monkeypatch):
+    """Two uploads of one file racing past the lookup: one row, one file kept."""
+    from application.routes import submission_routes
+
+    sample_user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+    assert _post_submission(client, "race-key-1").status_code == 201
+    files_before = _stored_submission_files(app)
+
+    # The second request does not see the first one until its commit fails
+    real_lookup = submission_routes._earlier_submission
+    calls = []
+
+    def blind_first_lookup(user_id, client_request_id):
+        calls.append(client_request_id)
+        return None if len(calls) == 1 else real_lookup(user_id, client_request_id)
+
+    monkeypatch.setattr(submission_routes, "_earlier_submission", blind_first_lookup)
+    response = _post_submission(client, "race-key-1")
+
+    assert response.status_code == 200
+    assert Submission.query.filter_by(user_id=sample_user.id).count() == 1
+    assert _stored_submission_files(app) == files_before

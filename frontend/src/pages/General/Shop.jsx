@@ -33,6 +33,7 @@ const Shop = () => {
     const [items, setItems] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [purchasingId, setPurchasingId] = useState(null);
+    const purchasingRef = React.useRef(false);
     const [chatColor, setChatColor] = useState('#fac815');
     const [borderColor, setBorderColor] = useState('#fac815');
     const borderColorRef = React.useRef('#fac815');
@@ -92,6 +93,8 @@ const Shop = () => {
     };
 
     const handlePurchase = async (itemId, itemName) => {
+        if (purchasingRef.current) return;
+        purchasingRef.current = true;
         setPurchasingId(itemId);
         try {
             await client.post(`/api/shop/purchase/${itemId}`);
@@ -101,6 +104,7 @@ const Shop = () => {
         } catch (error) {
             toast.error(getErrorMessage(error, `Failed to purchase ${itemName}`));
         } finally {
+            purchasingRef.current = false;
             setPurchasingId(null);
         }
     };
@@ -479,7 +483,7 @@ const Shop = () => {
                                 ) : (
                                     <button 
                                         className={`shop-btn-purchase ${!isAffordable ? 'disabled' : ''}`}
-                                        disabled={!isAffordable || purchasingId === item.id}
+                                        disabled={!isAffordable || purchasingId !== null}
                                         onClick={() => handlePurchase(item.id, item.name)}
                                     >
                                         {purchasingId === item.id ? <Loader2 className="spinner" size={16} /> : `${Number(item.base_price.toFixed(3))} Packets`}

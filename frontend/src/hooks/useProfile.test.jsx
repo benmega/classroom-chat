@@ -391,4 +391,21 @@ describe('useProfile', () => {
             expect(toast.error).toHaveBeenCalledWith('Error cropping image.');
         });
     });
+
+    it('uploads a note once when two files arrive before the first upload resolves', async () => {
+        const hook = await mountLoaded();
+        let resolveUpload;
+        client.post.mockReturnValueOnce(new Promise((resolve) => { resolveUpload = resolve; }));
+        const event = () => ({ target: { files: [new File(['n'], 'n.txt')] } });
+
+        await act(async () => {
+            const first = hook.result.current.handleFileUpload(event());
+            const second = hook.result.current.handleFileUpload(event());
+            resolveUpload({ data: { status: 'success' } });
+            await Promise.all([first, second]);
+        });
+
+        expect(client.post.mock.calls.filter(([url]) => url === '/notes/upload')).toHaveLength(1);
+        expect(hook.result.current.isUploadingNote).toBe(false);
+    });
 });

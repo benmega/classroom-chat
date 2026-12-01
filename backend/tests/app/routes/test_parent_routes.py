@@ -81,8 +81,42 @@ def test_connect_via_code_success_and_already_linked(client, app):
     assert data["data"]["student"]["nickname"] == "Child Four"
 
     res2 = client.post("/api/parents/connect/code", json={"code": "LINK4_PTEST"})
-    assert res2.status_code == 400
-    assert "Already linked" in res2.get_json().get("error", "")
+    assert res2.status_code == 200
+    data2 = res2.get_json()["data"]
+    assert data2["already_linked"] is True
+    assert data2["student"]["nickname"] == "Child Four"
+
+    with app.app_context():
+        from application.models.connection_attempt import ConnectionAttempt
+
+        assert ConnectionAttempt.query.filter_by(success=False).count() == 0
+
+
+def test_connect_via_code_race_integrity_error_is_success(client, app, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+
+    with app.app_context():
+        parent = UserFactory(role="parent")
+        UserFactory(username="child_race", role="student", nickname="Racer", connection_code="RACE_PTEST")
+        db.session.commit()
+        p_id = parent.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = p_id
+
+    real_commit = db.session.commit
+    calls = {"n": 0}
+
+    def flaky_commit():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise IntegrityError("INSERT", {}, Exception("duplicate"))
+        return real_commit()
+
+    monkeypatch.setattr(db.session, "commit", flaky_commit)
+    res = client.post("/api/parents/connect/code", json={"code": "RACE_PTEST"})
+    assert res.status_code == 200
+    assert res.get_json()["data"]["already_linked"] is True
 
 
 def test_disconnect_student(client, app):
