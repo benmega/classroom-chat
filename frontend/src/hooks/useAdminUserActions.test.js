@@ -93,6 +93,41 @@ describe('useAdminUserActions', () => {
         showConfirm.mockResolvedValue(true);
     });
 
+    describe('in-flight guard', () => {
+        it('submits once when called again before the first request settles', async () => {
+            let resolve;
+            client.post.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+            const actions = setup();
+
+            let first;
+            let second;
+            await act(async () => {
+                first = actions.adjustPackets(formWith({ username: 'kid', amount: '5' }), onSuccess);
+                second = actions.adjustPackets(formWith({ username: 'kid', amount: '5' }), onSuccess);
+                resolve({ data: { success: true } });
+                await Promise.all([first, second]);
+            });
+
+            expect(client.post).toHaveBeenCalledTimes(1);
+            expect(await first).toBe(true);
+            expect(await second).toBe(false);
+            expect(onSuccess).toHaveBeenCalledTimes(1);
+        });
+
+        it('accepts a new submit after the previous one failed', async () => {
+            client.post.mockRejectedValueOnce(rejection({ message: 'nope' }));
+            client.post.mockResolvedValueOnce({ data: { success: true } });
+            const actions = setup();
+
+            await act(async () => { await actions.adjustDucks(formWith({ username: 'kid', amount: '1' })); });
+            let ok;
+            await act(async () => { ok = await actions.adjustDucks(formWith({ username: 'kid', amount: '1' })); });
+
+            expect(ok).toBe(true);
+            expect(client.post).toHaveBeenCalledTimes(2);
+        });
+    });
+
     describe('createUser', () => {
         it('trims the fields, posts the form and reports success', async () => {
             client.post.mockResolvedValueOnce({ data: { success: true } });

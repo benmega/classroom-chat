@@ -190,3 +190,102 @@ def test_configure_perk_wallpaper_and_animated_border(client, init_db):
     db.session.refresh(user)
     assert user.animated_border_color == "#fac815"
 
+
+
+def _shopper(client, username, packets):
+    user = User(username=username, packets=packets, is_approved=True)
+    user.set_password("pass123")
+    db.session.add(user)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+        sess["_user_id"] = str(user.id)
+    return user
+
+
+def _items(*names_prices):
+    out = []
+    for name, price in names_prices:
+        item = StoreItem.query.filter_by(name=name).first()
+        if item is None:
+            item = StoreItem(name=name, description="t", base_price=price)
+            db.session.add(item)
+        else:
+            item.base_price = price
+        out.append(item)
+    db.session.commit()
+    return out
+
+
+def test_purchase_deducts_from_the_database_balance_not_a_stale_orm_view(client, init_db):
+    from sqlalchemy import text
+
+    user = _shopper(client, "stale_shopper", 100.0)
+    (item,) = _items(("Auto Bitshift", 10.0))
+    uid = user.id
+
+    # Another request spent 50 packets; this session's loaded user still says 100.
+    db.session.execute(text("UPDATE users SET packets = 50 WHERE id = :i"), {"i": uid})
+    assert user.packets == 100.0
+
+    resp = client.post(f"/api/shop/purchase/{item.id}")
+
+    assert resp.status_code == 200
+    assert resp.json["new_balance"] == 40.0
+    db.session.expire_all()
+    assert db.session.get(User, uid).packets == 40.0
+
+
+def test_two_purchases_of_different_items_deduct_both(client, init_db):
+    user = _shopper(client, "double_buyer", 100.0)
+    first, second = _items(("Auto Bitshift", 30.0), ("Auto Challenge Claimer", 25.0))
+    uid = user.id
+
+    assert client.post(f"/api/shop/purchase/{first.id}").status_code == 200
+    assert client.post(f"/api/shop/purchase/{second.id}").status_code == 200
+
+    db.session.expire_all()
+    assert db.session.get(User, uid).packets == 45.0
+
+
+def test_purchase_refused_when_the_atomic_check_fails_even_if_orm_view_is_stale(client, init_db):
+    from sqlalchemy import text
+
+    user = _shopper(client, "stale_poor", 100.0)
+    (item,) = _items(("Auto Bitshift", 10.0))
+    uid = user.id
+
+    db.session.execute(text("UPDATE users SET packets = 5 WHERE id = :i"), {"i": uid})
+    assert user.packets == 100.0
+
+    resp = client.post(f"/api/shop/purchase/{item.id}")
+
+    assert resp.status_code == 400
+    assert "Not enough packets" in resp.json["message"]
+    db.session.expire_all()
+    refreshed = db.session.get(User, uid)
+    assert refreshed.packets == 5.0
+    assert refreshed.has_auto_bitshift is False
+
+
+def test_same_item_race_returns_already_own_and_refunds(client, init_db):
+    from unittest.mock import MagicMock, patch
+
+    from application.models.user_item_purchase import UserItemPurchase
+
+    user = _shopper(client, "racer", 100.0)
+    (item,) = _items(("Auto Bitshift", 10.0))
+    uid = user.id
+    db.session.add(UserItemPurchase(user_id=uid, item_id=item.id, times_purchased=1))
+    db.session.commit()
+
+    # The ownership pre-check sees nothing, as if a rival request committed after it.
+    fake = MagicMock(side_effect=UserItemPurchase)
+    fake.query.filter_by.return_value.first.return_value = None
+    with patch("application.routes.shop_routes.UserItemPurchase", fake):
+        resp = client.post(f"/api/shop/purchase/{item.id}")
+
+    assert resp.status_code == 400
+    assert resp.json["message"] == "You already own this item!"
+    db.session.expire_all()
+    assert db.session.get(User, uid).packets == 100.0

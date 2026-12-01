@@ -5,6 +5,16 @@ from ..utilities.stored_files import remove_files_of_deleted_rows
 
 class Submission(db.Model):
     __tablename__ = "submissions"
+    # One submission per id the uploading client picked: a double click or a
+    # retried upload finds the first one instead of storing the file twice
+    __table_args__ = (
+        db.Index(
+            "uq_submissions_user_id_client_request_id",
+            "user_id",
+            "client_request_id",
+            unique=True,
+        ),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
@@ -22,6 +32,7 @@ class Submission(db.Model):
     file_size = db.Column(db.Integer, nullable=False)
     note = db.Column(db.String(500), nullable=True)
     teacher_note = db.Column(db.String(500), nullable=True)
+    client_request_id = db.Column(db.String(64), nullable=True)
     status = db.Column(
         db.String(20), default="pending", index=True
     )  # pending, reviewed

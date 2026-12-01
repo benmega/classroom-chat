@@ -1,46 +1,35 @@
-# Project Issue Cycle Workflows
+# Issue workflow and agent skills
 
-Issues are tracked in **GitHub Issues** for `benmega/classroom-chat`, driven with the `gh` CLI. (The old
-`issues/` markdown directory is retired.) Two workflows help an agent **find**, **document**, **resolve**
-and **close** issues. Their definitions live in `.agents/skills/` (one `SKILL.md` per workflow).
+Issues live in GitHub Issues for `benmega/classroom-chat` and are driven with the `gh` CLI. Each agent skill is one `.agents/skills/<name>/SKILL.md`.
 
 ## Labels
 
-Use `bug`, `enhancement`, `documentation`, plus optional `priority:critical|high|medium|low` and `type:*`
-labels (`gh label list` shows what exists in the repo). **Never add the `ai-plan` or `ai-draft` labels**: they
-trigger the automated AI workflow (`.github/workflows/ai-coder.yml`).
+Use `bug`, `enhancement`, `documentation`, plus optional `priority:critical|high|medium|low` and `type:*` (`gh label list` shows what exists). Never add `ai-plan` or `ai-draft`: they start the automated AI run in `.github/workflows/ai-coder.yml` (scripts in `.github/scripts/`).
 
----
+## Skills
 
-## 1. UI Bug Testing (Discovery)
+| Skill | Use |
+| --- | --- |
+| `test-ui-desktop`, `test-ui-mobile` | Audit the UI at one viewport class, file each bug as an issue |
+| `extract-issues` | Turn a review transcript into issues |
+| `solve-issue` | Locate, fix and close one open issue |
+| `solve-all-issues` | Run `solve-issue` across all open issues |
+| `login`, `login_automation` | Sign in as admin, student or parent (dev-login); the second holds the role map and form selectors |
+| `cleanup-code`, `cleanup-comments`, `remove-dead-code` | Tech debt, stale comments, unreferenced code |
+| `git-review` | Post-mortem analysis of recently merged branches |
+| `polish-ui` | Critique and redesign one UI element against the aesthetic guidelines |
+| `preflight-check` | Run the preflight script (tests, lint, build) and fix what fails |
+| `request-assets` | Build a wishlist (CSV) of missing images, icons and sounds for a human to supply |
 
-- **Workflows**: `.agents/skills/test-ui-desktop/SKILL.md` and `.agents/skills/test-ui-mobile/SKILL.md` (desktop and mobile viewports are audited separately)
-- **Extraction from a review transcript**: `.agents/skills/extract-issues/SKILL.md`
+## Discovery
 
-### Discovery details
-1. **Exploration**: The agent uses a browser tool to explore the application routes in desktop and mobile viewports (log in via `.agents/skills/login/SKILL.md`).
-2. **Audit**: Checks for functional bugs (broken forms) and visual flaws (element overlap).
-3. **Documentation**: Checks for duplicates with `gh issue list --state open --search "<keywords>"`, then files each bug:
+1. Explore the routes at desktop and mobile viewports in a browser, signed in through `login`.
+2. Check for duplicates: `gh issue list --state open --search "<keywords>"`.
+3. File each bug: `gh issue create --title "Short description" --label bug --body-file issue.md`. The body has Description, Requirements, Repro Steps and Verification Results.
 
-```bash
-gh issue create --title "Short description" --label bug --body-file issue.md
-```
+## Resolution
 
-The body should have Description, Requirements, Repro Steps and Verification Results (see the `extract-issues` skill).
-
----
-
-## 2. Solve Issues (Resolution)
-
-- **Workflows**: `.agents/skills/solve-issue/SKILL.md` (one issue) and `.agents/skills/solve-all-issues/SKILL.md` (all open issues).
-
-### Resolution details
-1. **Selection**: `gh issue list --state open` (pick the oldest or highest priority); read it with `gh issue view <number>`.
-2. **Implementation**: Targeted fix in `frontend` or `backend`, then verification (pytest / vitest / UI check).
-3. **Closing**: Commit and open a PR whose body contains `Fixes #<number>`; the issue closes on merge. Add a comment with the root cause and changed files (`gh issue comment <number> --body-file notes.md`).
-4. **Follow-ups**: If part of the work remains, file a new issue for it and link it from the original.
-
----
-
-> [!TIP]
-> You can tell the agent: "Run the desktop UI test workflow for the admin panel" to focus on one area.
+1. Pick an issue with `gh issue list --state open` (oldest or highest priority); read it with `gh issue view <number>`.
+2. Fix it in `frontend` or `backend` and verify (pytest, vitest, UI check).
+3. Open a PR whose body contains `Fixes #<number>`; the issue closes on merge. Comment the root cause and changed files (`gh issue comment <number> --body-file notes.md`).
+4. File a new issue for any remaining work and link it from the original.

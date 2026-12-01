@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import client from '../api/client';
 import toast from 'react-hot-toast';
@@ -26,6 +26,7 @@ export const useAdminUserDashboard = (userId) => {
     const [templates, setTemplates] = useState({});
     const [selectedTemplateName, setSelectedTemplateName] = useState('');
     const [templatesSaving, setTemplatesSaving] = useState(false);
+    const assignInFlightRef = useRef(false);
 
     const [passChapterLoading, setPassChapterLoading] = useState(false);
     const [selectedChapterId, setSelectedChapterId] = useState('');
@@ -224,6 +225,8 @@ export const useAdminUserDashboard = (userId) => {
             return;
         }
 
+        if (assignInFlightRef.current) return;
+        assignInFlightRef.current = true;
         setTemplatesSaving(true);
         const template = templates[selectedTemplateName];
         const formData = new FormData();
@@ -242,6 +245,7 @@ export const useAdminUserDashboard = (userId) => {
             console.error('Assign error:', error);
             toast.error(getErrorMessage(error, 'Failed to assign project.'));
         } finally {
+            assignInFlightRef.current = false;
             setTemplatesSaving(false);
         }
     };

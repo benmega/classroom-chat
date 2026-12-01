@@ -128,17 +128,17 @@ def test_logout(client, init_db):
     assert sample_user.is_online is False
 
 
-def test_logout_get_is_still_accepted_for_one_release(client, init_db):
-    """A frontend bundle from before the switch to POST still signs out (deprecated path)."""
+def test_logout_get_is_not_allowed(client, init_db):
+    """Signing out is POST only: a GET falls through to the SPA catch-all and leaves the session signed in."""
     sample_user = UserFactory()
     with client.session_transaction() as sess:
         sess["user"] = sample_user.id
 
     response = client.get("/user/logout")
 
-    assert response.status_code == 302
+    assert response.status_code != 302
     with client.session_transaction() as sess:
-        assert "user" not in sess
+        assert sess["user"] == sample_user.id
 
 
 def test_signup_get(client, init_db):
@@ -825,16 +825,6 @@ def test_logout_post_of_an_expired_session_is_answered_as_signed_out(csrf_client
 
     assert resp.status_code == 200
     assert resp.json["status"] == "success"
-    assert _session_user(csrf_client) is None
-
-
-def test_logout_get_skips_the_csrf_check(csrf_client):
-    """The deprecated GET carries no token, as a bundle from before the switch sends none."""
-    _sign_in(csrf_client)
-
-    resp = csrf_client.get("/user/logout")
-
-    assert resp.status_code == 302
     assert _session_user(csrf_client) is None
 
 

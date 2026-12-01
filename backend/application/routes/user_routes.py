@@ -178,25 +178,29 @@ def tutorial_complete():
 
 
 @csrf.exempt
-@user.route("/logout", methods=["GET", "POST"])
+@user.route("/logout", methods=["POST"])
 def logout():
     user_id = session.get("user")
-    # Signing out is a POST, checked for a CSRF token here rather than by the
-    # automatic hook: a session that has already expired has no token left to
-    # validate and nothing to end, so it is answered as signed out instead of
-    # with a 400. GET is deprecated and stays accepted for one release, for a
-    # frontend bundle built before the switch.
+    # Checked for a CSRF token here rather than by the automatic hook: a
+    # session that has already expired has no token left to validate and
+    # nothing to end, so it is answered as signed out instead of with a 400.
     if request.method == "POST" and user_id and current_app.config["WTF_CSRF_ENABLED"]:
         csrf.protect()
+    # The session ends first: a failure in the clean-up below (a locked
+    # database, say) must not leave the user signed in.
+    session.pop("user", None)
     if user_id:
         # An open socket keeps the rooms and session it had at handshake time,
         # so it must not outlive this login (a different user may sign in next)
         from application.socket_events import disconnect_user_sockets
 
-        disconnect_user_sockets(user_id)
-        User.set_online(user_id, False)
+        try:
+            disconnect_user_sockets(user_id)
+            User.set_online(user_id, False)
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Logout clean-up failed for user %s", user_id)
 
-    session.pop("user", None)
     if request.is_json or request.accept_mimetypes.accept_json:
         return jsonify({"status": "success", "message": "Logged out"}), 200
     flash("You have been logged out.", "success")
