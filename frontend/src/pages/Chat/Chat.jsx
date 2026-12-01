@@ -54,7 +54,8 @@ const Chat = ({ filterClassroomId = null }) => {
     file,
     setFile,
     handleScroll,
-    cooldown
+    cooldown,
+    isSending
   } = useFeedLogic(filterClassroomId);
 
   const fileInputRef = React.useRef(null);
@@ -378,7 +379,7 @@ const Chat = ({ filterClassroomId = null }) => {
                     </div>
                     <button
                       type="submit"
-                      disabled={(!newMessage.trim() && !file) || cooldown > 0}
+                      disabled={(!newMessage.trim() && !file) || cooldown > 0 || isSending}
                       className="chat-send-btn"
                       aria-label="Post message"
                     >

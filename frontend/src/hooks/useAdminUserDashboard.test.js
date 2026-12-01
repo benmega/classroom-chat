@@ -548,5 +548,21 @@ describe('useAdminUserDashboard', () => {
         
         expect(result.current.user.nickname).toBe('newnick');
     });
-});
 
+    it('assigns a project once when the form is submitted twice before the first post resolves', async () => {
+        const result = await loadStudent();
+        await act(async () => { result.current.setSelectedTemplateName('Template1'); });
+        let resolvePost;
+        client.post.mockReturnValueOnce(new Promise((resolve) => { resolvePost = resolve; }));
+
+        await act(async () => {
+            const first = result.current.handleAssignProjectSubmit({ preventDefault: vi.fn() });
+            const second = result.current.handleAssignProjectSubmit({ preventDefault: vi.fn() });
+            resolvePost({ data: { status: 'success' } });
+            await Promise.all([first, second]);
+        });
+
+        expect(client.post).toHaveBeenCalledTimes(1);
+        expect(client.post).toHaveBeenCalledWith('/user/project/new', expect.any(FormData));
+    });
+});

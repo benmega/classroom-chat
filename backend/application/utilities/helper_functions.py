@@ -5,11 +5,27 @@ Summary: General utility helpers for file uploads and formatting.
 """
 
 import logging
+import re
 from datetime import datetime, timezone
 
 from application.config import Config
 
 logger = logging.getLogger(__name__)
+
+_CLIENT_REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
+
+
+def clean_client_request_id(value):
+    """The id a client sent to make a create request idempotent, or None.
+
+    The client picks one id per thing it means to create and sends it again on
+    every retry of that thing, so the server can tell a retry (or a double
+    click) from a new request. Anything that is not a plausible id is ignored:
+    the request then goes through as one without an id.
+    """
+    if isinstance(value, str) and _CLIENT_REQUEST_ID.fullmatch(value):
+        return value
+    return None
 
 
 def utcnow_naive():

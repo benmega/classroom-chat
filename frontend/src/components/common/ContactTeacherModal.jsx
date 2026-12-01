@@ -12,6 +12,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
     const [isSending, setIsSending] = useState(false);
     const [sent, setSent] = useState(false);
     const dialogRef = useRef(null);
+    const sendInFlightRef = useRef(false);
 
     const handleClose = () => {
         setSubject("");
@@ -28,6 +29,8 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!body.trim()) return;
+        if (sendInFlightRef.current) return;
+        sendInFlightRef.current = true;
         setIsSending(true);
         try {
             await client.post("/api/parents/contact-teacher", { subject: subject.trim(), body: body.trim() });
@@ -36,6 +39,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
         } catch (err) {
             toast.error(getErrorMessage(err, "Failed to send message."));
         } finally {
+            sendInFlightRef.current = false;
             setIsSending(false);
         }
     };

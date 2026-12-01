@@ -1261,4 +1261,23 @@ describe('useProjectManagement', () => {
             resolveVideoUpload({ data: { status: 'success' } });
         });
     });
+
+    it('posts a project once when submit fires twice before the first save resolves', async () => {
+        mockParams = {};
+        serveProject();
+        let resolvePost;
+        client.post.mockReturnValueOnce(new Promise((resolve) => { resolvePost = resolve; }));
+        const { result } = await mountProject();
+
+        await act(async () => {
+            const first = result.current.handleSubmit({ preventDefault: vi.fn() });
+            const second = result.current.handleSubmit({ preventDefault: vi.fn() });
+            resolvePost({ data: { status: 'success', data: { project_id: 9 } } });
+            await Promise.all([first, second]);
+        });
+
+        expect(client.post).toHaveBeenCalledTimes(1);
+        expect(client.post).toHaveBeenCalledWith('/user/project/new', expect.any(FormData));
+        expect(result.current.isSaving).toBe(false);
+    });
 });

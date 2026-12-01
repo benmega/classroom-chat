@@ -713,6 +713,38 @@ class User(db.Model):
         # Note: The caller must commit the session
         return True
 
+    def add_packets(self, amount, min_balance=None):
+        """Credit (or debit) packets in one SQL UPDATE (``packets = packets + amount``).
+
+        Returns False when ``min_balance`` is set and the change would leave
+        packets below it (nothing is written).  Like ``add_ducks`` this avoids
+        read-modify-write on the loaded instance, so concurrent purchases and
+        admin adjustments cannot overwrite each other.  The instance is
+        refreshed afterwards; the caller must commit the session.
+        """
+        if not math.isfinite(amount):
+            raise ValueError("amount must be a finite number")
+        if self.id is None or self not in db.session:
+            new_balance = (self.packets or 0.0) + amount
+            if min_balance is not None and new_balance < min_balance:
+                return False
+            self.packets = new_balance
+            return True
+
+        new_balance = func.coalesce(User.packets, 0.0) + amount
+        update_stmt = update(User).where(User.id == self.id)
+        if min_balance is not None:
+            update_stmt = update_stmt.where(new_balance >= min_balance)
+        result = db.session.execute(
+            update_stmt.values(packets=new_balance).execution_options(
+                synchronize_session=False
+            )
+        )
+        if result.rowcount != 1:
+            return False
+        db.session.refresh(self, ["packets"])
+        return True
+
     def award_daily_duck(self, amount=1):
         if self.role in ("parent", "observer"):
             return False

@@ -104,6 +104,39 @@ describe('Shop', () => {
     });
   });
 
+  it('disables every purchase button while one purchase is in flight and posts once', async () => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    let posts = 0;
+    server.use(
+      http.get('*/api/shop/items', () => HttpResponse.json([
+        { id: 21, name: 'Item A', description: 'desc', base_price: 10, is_purchased: false },
+        { id: 22, name: 'Item B', description: 'desc', base_price: 20, is_purchased: false },
+      ])),
+      http.post('*/api/shop/purchase/:id', async () => {
+        posts += 1;
+        await gate;
+        return HttpResponse.json({ success: true });
+      })
+    );
+
+    renderWithProviders(<Shop />);
+    const first = (await screen.findByText('10 Packets')).closest('button');
+    const second = screen.getByText('20 Packets').closest('button');
+
+    fireEvent.click(first);
+    fireEvent.click(first);
+    fireEvent.click(second);
+
+    await waitFor(() => expect(second).toBeDisabled());
+    expect(first).toBeDisabled();
+    expect(posts).toBe(1);
+
+    release();
+    await waitFor(() => expect(first).not.toBeDisabled());
+    expect(second).not.toBeDisabled();
+  });
+
   it('handles purchase error', async () => {
     server.use(
       http.get('*/api/shop/items', () => {

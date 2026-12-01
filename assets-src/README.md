@@ -1,28 +1,15 @@
 # assets-src
 
-Full-resolution source images that are **not served** by the app.
+Full-resolution source images. The app does not serve this folder; each file has a smaller served copy.
 
-## achievement_badges/
+| Source | Served copy | Used by |
+|-|-|-|
+| `achievement_badges/*.png` (mostly 512x512) | `frontend/static/images/achievement_badges/`, at most 256px (twice the 128px sprite cell) | sprite sheet |
+| `courses/course-default.png` (2880x2357) | `frontend/public/images/courses/course-default.webp`, 800px wide, quality 80 | `frontend/src/constants/courseImages.js`, for courses with no art of their own |
+| `images/ozaria.png` (1200x675) | `frontend/public/images/ozaria.webp`, quality 82 | `frontend/src/pages/General/LandingSlideshow.jsx` |
 
-Original badge artwork (mostly 512x512, four are about 1300px). The served copies in
-`frontend/static/images/achievement_badges/` are downscaled to at most 256px, which is
-twice the 128px sprite cell.
+To change an image, edit the source here and re-export the served copy over the old one, same file name.
 
-`backend/tools/make_sprite_sheet.py` builds the sprite from the **served** copies, not
-from this folder, because admin badge uploads are written only to the served folder.
-To change a badge's artwork, add the original here, then save a copy of at most 256px
-under the same file name in the served folder and rebuild the sprite.
+`backend/tools/make_sprite_sheet.py` builds the badge sprite from the served folder, not from here, because admin badge uploads are written only there. After changing a badge, rebuild the sprite.
 
-## courses/
-
-`course-default.png` is the original 2880x2357 classroom photo (9 MB). The app serves
-`frontend/public/images/courses/course-default.webp`, the same picture at 800px wide (about 60 KB),
-for every course that has no art of its own (`frontend/src/constants/courseImages.js`).
-To change it, edit the original here and re-export a WebP at 800px wide (quality 80) over the served copy.
-
-## images/
-
-`ozaria.png` is the original 1200x675 Ozaria slide (1.0 MB). The app serves
-`frontend/public/images/ozaria.webp`, the same picture as WebP at quality 82 (about 73 KB), from
-`frontend/src/pages/General/LandingSlideshow.jsx`. To change it, edit the original here and re-export
-the WebP over the served copy.
+`asset_wishlist.csv` lists artwork still to produce (prompt, target path, status).

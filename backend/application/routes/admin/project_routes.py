@@ -1,10 +1,14 @@
 from application.decorators.admin_required import admin_only
-from application.extensions import db
+from application.extensions import db, limiter
 from application.models.project import (
     DEFAULT_PROJECT_TYPE,
     INVALID_PROJECT_TYPE_MESSAGE,
     Project,
     read_project_type,
+)
+from application.services.comment_generator import (
+    CommentGenerationError,
+    generate_project_comment,
 )
 from application.services.email_service import send_admin_email
 from application.utilities.spa import frontend_url
@@ -160,6 +164,7 @@ def handle_project_review(project_id):
         )
     elif action == "approve":
         student = project.user
+        newly_approved = project.status != "approved"
         if student:
             previous_award = project.packets_awarded or 0.0
             diff = packet_reward - previous_award
@@ -179,19 +184,20 @@ def handle_project_review(project_id):
                 _complete_linked_challenge(student, project)
             )
 
-        if student:
+        if student and newly_approved:
             from application.services.achievement_engine import evaluate_user
 
             evaluate_user(student, force=True)
 
-        student_nickname = student.nickname if student else "A student"
-        student_slug = student.slug if student else ""
+        if newly_approved:
+            student_nickname = student.nickname if student else "A student"
+            student_slug = student.slug if student else ""
 
-        profile_link = frontend_url(f"profile/{student_slug}")
+            profile_link = frontend_url(f"profile/{student_slug}")
 
-        subject = f"Project Approved: {project.name}"
-        body = f"We are pleased to inform you that {student_nickname} has successfully completed a new project: {project.name}.\n\nYou can review their accomplishment at the link below:\n{profile_link}"
-        send_admin_email(subject, body)
+            subject = f"Project Approved: {project.name}"
+            body = f"We are pleased to inform you that {student_nickname} has successfully completed a new project: {project.name}.\n\nYou can review their accomplishment at the link below:\n{profile_link}"
+            send_admin_email(subject, body)
 
         return jsonify(
             {
@@ -203,6 +209,19 @@ def handle_project_review(project_id):
         )
 
     return jsonify({"status": "error", "message": "Invalid action."}), 400
+
+
+@admin_bp.route("/generate-project-comment/<int:project_id>", methods=["POST"])
+@admin_only
+@limiter.limit("60 per hour")
+def generate_project_comment_route(project_id):
+    """Draft a parent-facing teacher comment for a project; nothing is saved."""
+    project = Project.query.get_or_404(project_id)
+    try:
+        comment = generate_project_comment(project)
+    except CommentGenerationError as error:
+        return jsonify({"status": "error", "message": error.message}), error.status
+    return jsonify({"status": "success", "data": {"comment": comment}})
 
 
 @admin_bp.route("/assign-project", methods=["POST"])

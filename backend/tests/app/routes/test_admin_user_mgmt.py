@@ -524,6 +524,30 @@ def test_adjust_packets_accepts_a_valid_amount(client, sample_admin, sample_user
     assert db.session.get(User, sample_user.id).packets == 3 + MAX_ADMIN_ADJUSTMENT
 
 
+def test_adjust_packets_is_applied_in_sql_not_from_a_stale_orm_value(
+    client, sample_admin, sample_user
+):
+    from sqlalchemy import text
+
+    login_as_admin(client, sample_admin)
+    sample_user.packets = 3
+    db.session.commit()
+    uid = sample_user.id
+
+    # A concurrent writer moved the balance; the loaded instance still says 3.
+    db.session.execute(text("UPDATE users SET packets = 10 WHERE id = :i"), {"i": uid})
+    assert sample_user.packets == 3
+
+    resp = client.post(
+        "/api/admin/adjust_packets",
+        data={"username": sample_user.username, "amount": "-4.5"},
+    )
+
+    assert resp.status_code == 200
+    db.session.expire_all()
+    assert db.session.get(User, uid).packets == 5.5
+
+
 def test_parent_linking(client, sample_admin, init_db):
     login_as_admin(client, sample_admin)
 

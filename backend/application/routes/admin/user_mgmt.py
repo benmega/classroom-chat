@@ -434,8 +434,12 @@ def adjust_packets():
 
     user = User.query.filter_by(username=username).first()
     if user:
-        user.packets = (user.packets or 0.0) + amount
-        db.session.commit()
+        try:
+            user.add_packets(amount)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            return jsonify({"success": False, "message": "Internal server error"}), 500
         return jsonify(
             {"success": True, "message": f"Updated {username}'s packets by {amount}."}
         )

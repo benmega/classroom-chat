@@ -4,6 +4,7 @@ from application.models.store_item import StoreItem
 from application.models.user import User
 from application.models.user_item_purchase import UserItemPurchase
 from flask import Blueprint, jsonify, session
+from sqlalchemy.exc import IntegrityError
 
 shop_bp = Blueprint("shop_routes", __name__)
 
@@ -50,38 +51,37 @@ def purchase_item(item_id):
     if existing_purchase:
         return jsonify({"message": "You already own this item!"}), 400
 
-    # Check balance using Decimal to avoid floating point errors
-    from decimal import Decimal
+    item_price = float(item.base_price)
 
-    user_packets = Decimal(str(current_user.packets))
-    item_price = Decimal(str(item.base_price))
-
-    if user_packets < item_price:
+    # Deduct with one conditional UPDATE so concurrent purchases cannot read
+    # the same balance; it shares a transaction with the purchase row below.
+    if not current_user.add_packets(-item_price, min_balance=0.0):
         return jsonify({"message": "Not enough packets!"}), 400
 
-    # Deduct balance
-    new_packets = user_packets - item_price
-    current_user.packets = float(new_packets)
+    try:
+        # Create purchase record
+        purchase = UserItemPurchase(user_id=user_id, item_id=item.id, times_purchased=1)
+        db.session.add(purchase)
 
-    # Create purchase record
-    purchase = UserItemPurchase(user_id=user_id, item_id=item.id, times_purchased=1)
-    db.session.add(purchase)
+        # Apply perks immediately
+        if item.name == "Chat Font Color":
+            current_user.has_chat_font = True
+        elif item.name == "Animated Profile Border":
+            current_user.has_animated_border = True
+        elif item.name == "Auto Bitshift":
+            current_user.has_auto_bitshift = True
+        elif item.name == "Custom Profile Wallpaper":
+            current_user.has_custom_wallpaper = True
+        elif item.name == "Auto Challenge Claimer":
+            current_user.has_auto_claimer = True
+        elif item.name == "Permanent Double Duck":
+            current_user.has_double_duck = True
 
-    # Apply perks immediately
-    if item.name == "Chat Font Color":
-        current_user.has_chat_font = True
-    elif item.name == "Animated Profile Border":
-        current_user.has_animated_border = True
-    elif item.name == "Auto Bitshift":
-        current_user.has_auto_bitshift = True
-    elif item.name == "Custom Profile Wallpaper":
-        current_user.has_custom_wallpaper = True
-    elif item.name == "Auto Challenge Claimer":
-        current_user.has_auto_claimer = True
-    elif item.name == "Permanent Double Duck":
-        current_user.has_double_duck = True
-
-    db.session.commit()
+        db.session.commit()
+    except IntegrityError:
+        # A concurrent request bought the same item; the deduction rolls back too.
+        db.session.rollback()
+        return jsonify({"message": "You already own this item!"}), 400
 
     return jsonify(
         {

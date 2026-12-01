@@ -488,6 +488,7 @@ describe('useFeedLogic', () => {
           target_live: false,
           target_classrooms: [],
           target_users: [],
+          client_request_id: expect.any(String),
         },
         expect.any(Function)
       );
@@ -527,6 +528,7 @@ describe('useFeedLogic', () => {
         target_live: true,
         target_classrooms: ['class-4'],
         target_users: [12],
+        client_request_id: expect.any(String),
       });
     });
 
@@ -608,6 +610,20 @@ describe('useFeedLogic', () => {
       await send(result);
 
       expect(socket.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the next message a new request id once the server confirmed one', async () => {
+      authState.user = admin;
+      const { result } = await mountFeed();
+      typeMessage(result, 'same');
+      await send(result);
+      acknowledge({ success: true });
+      typeMessage(result, 'same');
+
+      await send(result);
+
+      const [first, second] = socket.sendMessage.mock.calls.map(([payload]) => payload.client_request_id);
+      expect(second).not.toBe(first);
     });
 
     it('can send again once the server has answered', async () => {
@@ -696,6 +712,32 @@ describe('useFeedLogic', () => {
 
         expect(socket.sendMessage).toHaveBeenCalledTimes(2);
         expect(socket.sendMessage.mock.calls[1][0].content).toBe('try again');
+      });
+
+      it('sends the retry with the same request id, so the server posts it once', async () => {
+        const { result } = await mountFeed();
+        typeMessage(result, 'try again');
+        await send(result);
+        acknowledge(unconfirmed);
+
+        await send(result);
+
+        const [first, second] = socket.sendMessage.mock.calls.map(([payload]) => payload.client_request_id);
+        expect(first).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+        expect(second).toBe(first);
+      });
+
+      it('gives an edited message a new request id', async () => {
+        const { result } = await mountFeed();
+        typeMessage(result, 'try again');
+        await send(result);
+        acknowledge(unconfirmed);
+        typeMessage(result, 'try again!');
+
+        await send(result);
+
+        const [first, second] = socket.sendMessage.mock.calls.map(([payload]) => payload.client_request_id);
+        expect(second).not.toBe(first);
       });
 
       it('keeps the text, too, when the socket was down and nothing could be sent', async () => {
@@ -804,6 +846,36 @@ describe('useFeedLogic', () => {
         await send(result);
 
         expect(toast.error).toHaveBeenCalledWith(shown);
+      });
+
+      it('uploads once when Send is pressed again while the upload runs', async () => {
+        let finish;
+        client.post.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+        const { result } = await mountFeed();
+        act(() => result.current.setFile(file));
+
+        let first;
+        act(() => { first = result.current.handleSendMessage(); });
+        expect(result.current.isSending).toBe(true);
+        await send(result);
+        await act(async () => { finish({ data: {} }); await first; });
+
+        expect(client.post).toHaveBeenCalledTimes(1);
+        expect(result.current.isSending).toBe(false);
+      });
+
+      it('retries a failed upload with the same request id', async () => {
+        client.post.mockRejectedValueOnce(new Error('Network Error'));
+        const { result } = await mountFeed();
+        act(() => result.current.setFile(file));
+        typeMessage(result, 'note');
+
+        await send(result);
+        await send(result);
+
+        const [first, second] = client.post.mock.calls.map(([, body]) => body.get('client_request_id'));
+        expect(first).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+        expect(second).toBe(first);
       });
 
       it('keeps the file and the note when the upload fails', async () => {

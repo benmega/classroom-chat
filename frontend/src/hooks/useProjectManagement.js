@@ -87,6 +87,7 @@ export const useProjectManagement = () => {
     // isCustomImage for a model snapshot that resolves after the student picked a cover of their own
     const customCoverRef = useRef(false);
     const nextLocalFileIdRef = useRef(1);
+    const submitInFlightRef = useRef(false);
     const initialTemplateIdRef = useRef(null);
     const templateChangedRef = useRef(false);
 
@@ -444,6 +445,8 @@ export const useProjectManagement = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submitInFlightRef.current) return;
+        submitInFlightRef.current = true;
         setIsSaving(true);
 
         const formData = new FormData();
@@ -521,6 +524,7 @@ export const useProjectManagement = () => {
             console.error('Save error:', error);
             toast.error(getErrorMessage(error, 'An error occurred.'));
         } finally {
+            submitInFlightRef.current = false;
             setIsSaving(false);
             setUploadProgress(null);
         }

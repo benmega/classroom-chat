@@ -22,7 +22,10 @@ import {
     ChevronUp,
     Edit,
     RotateCcw,
-    Box
+    Box,
+    Sparkles,
+    Copy,
+    Check
 } from 'lucide-react';
 import client from '../../api/client';
 import toast from 'react-hot-toast';
@@ -106,6 +109,48 @@ const ReviewSection = ({ label, isOpen, onToggle, children }) => (
     </div>
 );
 
+// Subtle icon button that copies `text`; the check icon confirms for a moment instead of a toast.
+const CopyButton = ({ text, label }) => {
+    const [copied, setCopied] = useState(false);
+
+    useEffect(() => {
+        if (!copied) return undefined;
+        const timer = setTimeout(() => setCopied(false), 1500);
+        return () => clearTimeout(timer);
+    }, [copied]);
+
+    const handleCopy = async () => {
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+        } catch {
+            toast.error('Copy failed');
+        }
+    };
+
+    return (
+        <button type="button" className="review-copy-btn" onClick={handleCopy} aria-label={copied ? 'Copied' : label} title={copied ? 'Copied' : label}>
+            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+        </button>
+    );
+};
+
+// Key parts a project is flagged for lacking. Source files count as code, so an uploaded project is not flagged for
+// lacking a pasted snippet; a 3D project is judged on its model instead. A payload without project_type (an older
+// cached one) is a code project.
+const projectIssues = (p) => {
+    const files = p.files || [];
+    const is3d = p.project_type === '3d';
+    const { sources } = groupProjectFiles(files);
+    return {
+        missingCode: !is3d && !p.code_snippet && !p.github_link && sources.length === 0,
+        missingModel: is3d && !primaryModelFile(files),
+        missingVideo: !p.video_url,
+    };
+};
+
+const hasProjectIssues = (p) => Object.values(projectIssues(p)).some(Boolean);
+
 const ToReview = () => {
     useDocumentTitle('To review · Admin');
     const cachedReview = adminCache.get('admin_to_review');
@@ -123,6 +168,7 @@ const ToReview = () => {
     const [isLoading, setIsLoading] = useState(() => !cachedReview);
     const [activeTab, setActiveTab] = useState('all');
     const [isProcessing, setIsProcessing] = useState(null);
+    const [generatingCommentId, setGeneratingCommentId] = useState(null);
 
     const [projectComments, setProjectComments] = useState({});
     const [projectRewards, setProjectRewards] = useState({});
@@ -268,6 +314,25 @@ const ToReview = () => {
             toast.error(getErrorMessage(err, 'Failed to review project.'));
         } finally {
             setIsProcessing(null);
+        }
+    };
+
+    const handleGenerateComment = async (projectId) => {
+        if (projectComments[projectId]?.trim() && !await showConfirm(
+            'Replace the feedback you have typed with a generated comment?',
+            { title: 'Generate Comment', confirmText: 'Replace' }
+        )) return;
+
+        setGeneratingCommentId(projectId);
+        try {
+            const response = await client.post(`/api/admin/generate-project-comment/${projectId}`);
+            const comment = response.data?.data?.comment;
+            if (!comment) throw new Error('Empty comment');
+            setProjectComments(prev => ({ ...prev, [projectId]: comment }));
+        } catch (err) {
+            toast.error(getErrorMessage(err, 'Failed to generate comment.'));
+        } finally {
+            setGeneratingCommentId(null);
         }
     };
 
@@ -547,7 +612,12 @@ const ToReview = () => {
     const getDisplayItems = () => {
         if (activeTab === 'all') return getUnifiedList();
         if (activeTab === 'messages') return parentMessages.map(m => ({ ...m, type: 'parent_message', key: `parent-msg-${m.id}` }));
-        if (activeTab === 'projects') return projects.map(p => ({ ...p, type: 'project', key: `project-${p.id}` }));
+        // Projects with nothing missing first; the sort is stable, so each group keeps its incoming order.
+        if (activeTab === 'projects') {
+            return projects
+                .map(p => ({ ...p, type: 'project', key: `project-${p.id}` }))
+                .sort((a, b) => hasProjectIssues(a) - hasProjectIssues(b));
+        }
         if (activeTab === 'certificates') return certificates.map(c => ({ ...c, type: 'certificate', key: `cert-${c.id}` }));
         if (activeTab === 'users') return pendingUsers.map(u => ({ ...u, type: 'user', key: `user-${u.id}` }));
         if (activeTab === 'trades') return trades.map(t => ({ ...t, type: 'trade', key: `trade-${t.id}` }));
@@ -571,10 +641,7 @@ const ToReview = () => {
         const files = p.files || [];
         const { models, sources, assets } = groupProjectFiles(files);
         const primaryModel = primaryModelFile(files);
-        // Source files count as code, so an uploaded project is not flagged for lacking a pasted snippet; a 3D project
-        // is judged on its model instead.
-        const missingCode = !is3d && !p.code_snippet && !p.github_link && sources.length === 0;
-        const missingModel = is3d && !primaryModel;
+        const { missingCode, missingModel, missingVideo } = projectIssues(p);
         return (
             <div className="review-card project-review-card" key={p.key}>
                 <div className="review-card-header">
@@ -634,7 +701,7 @@ const ToReview = () => {
                                         <AlertCircle size={12} /> Missing 3D model
                                     </span>
                                 )}
-                                {!p.video_url && (
+                                {missingVideo && (
                                     <span className="missing-indicator">
                                         <AlertCircle size={12} /> Missing Video
                                     </span>
@@ -716,9 +783,12 @@ const ToReview = () => {
                                 {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                             </button>
                             {isExpanded && (
-                                <pre className="code-snippet-box">
-                                    <code>{p.code_snippet}</code>
-                                </pre>
+                                <div className="copyable">
+                                    <pre className="code-snippet-box">
+                                        <code>{p.code_snippet}</code>
+                                    </pre>
+                                    <CopyButton text={p.code_snippet} label="Copy code" />
+                                </div>
                             )}
                         </div>
                     )}
@@ -733,8 +803,11 @@ const ToReview = () => {
                                 {expandedSections[`transcript-${p.id}`] ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                             </button>
                             {expandedSections[`transcript-${p.id}`] && (
-                                <div className="transcript-view">
-                                    {p.video_transcript}
+                                <div className="copyable">
+                                    <div className="transcript-view">
+                                        {p.video_transcript}
+                                    </div>
+                                    <CopyButton text={p.video_transcript} label="Copy transcript" />
                                 </div>
                             )}
                         </div>
@@ -749,7 +822,17 @@ const ToReview = () => {
 
                     <div className="review-action-section">
                         <div className="feedback-field">
-                            <label htmlFor={`feedback-${p.id}`} className="field-label">Teacher Feedback (Required to Approve)</label>
+                            <div className="feedback-label-row">
+                                <label htmlFor={`feedback-${p.id}`} className="field-label">Teacher Feedback (Required to Approve)</label>
+                                <button
+                                    type="button"
+                                    className="btn-generate-comment"
+                                    onClick={() => handleGenerateComment(p.id)}
+                                    disabled={generatingCommentId === p.id}
+                                >
+                                    <Sparkles size={13} aria-hidden="true" /> {generatingCommentId === p.id ? 'Generating...' : 'Generate comment'}
+                                </button>
+                            </div>
                             <div className="input-with-icon">
                                 <MessageSquare size={16} className="input-icon" />
                                 <input 
