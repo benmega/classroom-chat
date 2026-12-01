@@ -89,6 +89,14 @@ User uploads live in `userData/` at the repo root (profile pictures, wallpapers,
 - Project files (`utilities/project_files.py`): every file of an upload is validated first (type and size per kind, project count and total, UTF-8 for source files, STL and GLB magic bytes, the image pipeline for image assets), then all are written as `project_files/<uuid>.<ext>` or none are.
 - A stored file follows its row's transaction (`utilities/stored_files.py`, shared with submissions): removed once a delete or replacement commits, and removed again if the transaction that wrote it does not. A project image still used by a template or another project is kept.
 
+## Repeated requests
+
+A double click or a retry must have the effect of one request.
+
+- Creates that a resend could duplicate (chat messages, work submissions) take a `client_request_id`: the client picks one per thing it sends and reuses it for every resend of that thing (`frontend/src/utils/requestId.js`). A unique index on `(user_id, client_request_id)` makes the server answer a resend with the first row, also when two copies race.
+- Balances change in one SQL `UPDATE` (`User.add_ducks`, `User.add_packets`), never read-modify-write on a loaded row, so concurrent changes cannot overwrite each other.
+- Set-state actions (join a classroom, link a child, approve) answer a repeat with success and send their emails and events only on the change of state; a unique constraint turns a race into that same answer.
+
 ## Looks unused, is loaded dynamically
 
 - Anything decorated with `@bp.route`, `@socketio.on`, `@scheduler.task`, `@app.before_request`, `@app.errorhandler`, `@app.context_processor` or `@app.template_filter` is registered by the decoration and never called by name.
