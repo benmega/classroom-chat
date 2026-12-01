@@ -2,7 +2,7 @@
 
 A gamified learning platform for a coding classroom. Students earn Ducks, a virtual currency, for completing CodeCombat and Ozaria levels, chat with their class in real time, build a profile and project portfolio, and spend what they earn in a shop. Teachers run it from an admin area; parents sign in to follow their child's progress.
 
-The idea behind the Ducks is in [docs/EDUCATIONAL_DESIGN.md](docs/EDUCATIONAL_DESIGN.md). The app is playful on purpose: read [PERSONALITY_GUIDE.md](PERSONALITY_GUIDE.md) before removing anything that looks like an Easter egg.
+Why Bit Shift makes students do binary sums is in [docs/EDUCATIONAL_DESIGN.md](docs/EDUCATIONAL_DESIGN.md). The app is playful on purpose: read [PERSONALITY_GUIDE.md](PERSONALITY_GUIDE.md) before removing anything that looks like an Easter egg.
 
 ## What it does
 
@@ -10,17 +10,18 @@ The idea behind the Ducks is in [docs/EDUCATIONAL_DESIGN.md](docs/EDUCATIONAL_DE
 - **Ducks**: a student claims a level by sending its CodeCombat or Ozaria URL to `POST /challenge/submit` (bookmarklet on those sites, or the app). The level is logged and Ducks are awarded, scaled by an admin-set multiplier; one more Duck arrives with the first login of the day. The "Permanent Double Duck" perk doubles daily, challenge and approved-project Ducks, not achievement Ducks.
 - **Bit Shift**: a student turns some Ducks into binary "bit" and "byte" ducks and submits it as a trade; an admin approves (which deducts the Ducks) or rejects it.
 - **Shop**: Packets, earned from reviewed projects or granted by an admin, buy perks (chat colour, profile border, wallpaper, auto bitshift, auto challenge claimer, double Ducks).
-- **Progress**: achievement badges, course certificates submitted by URL and reviewed by an admin, a skill tree per course track, and multiple-choice [student tests](docs/student_tests.md) at `/tests`.
+- **Progress**: achievement badges, course certificates submitted by URL and reviewed by an admin, a zoomable skill tree per course track with a per-course level breakdown, a contribution graph on the profile, and multiple-choice [student tests](docs/student_tests.md) at `/tests`.
 - **Profiles and projects**: public profiles, skills, and projects with code or 3D files and an optional video (stored in S3, transcribed by [a Lambda](infrastructure/lambda_transcriber/)). Admins assign standard project templates to students.
 - **Classrooms**: students join with a code (attempts are rate-limited and logged), ask an admin to approve a course instance the system does not recognise, and send homework files to an inbox (`/api/submissions`). An admin can switch a class into "sandbox" mode, a list of games, or set a classroom device up as a kiosk (`/admin/classes/:classId/kiosk`) where students photograph handwritten notes.
 - **Parents**: sign in through AWS Cognito, link to a child with a connection code, see progress reports.
-- **Admin**: dashboard, users, classes, review queues, the Duck transaction log, and a generic CRUD panel (react-admin) at `/admin/advanced-crud`.
+- **Observers**: a read-only role that sees every student's report card from `/observer/dashboard`, but cannot chat, take tests, create projects or earn Ducks. Admins create parent and observer accounts from the Users page.
+- **Admin**: dashboard, users, classes, review queues, the Duck transaction log, and a generic CRUD panel (react-admin) at `/admin/advanced-crud`. On To Review, "Generate comment" drafts a parent-facing project comment with OpenAI (`OPENAI_API_KEY`) and returns it unsaved.
 
 ## Stack
 
 - Backend: Flask 3.1 with SQLAlchemy 2 on SQLite, Flask-SocketIO on gevent, Flask-Migrate (Alembic), Flask-Limiter, Flask-WTF (CSRF), APScheduler.
 - Frontend: React 19, Vite, React Router 7, Zustand, Axios, socket.io-client, react-admin.
-- Hosting: S3 and CloudFront for the built frontend, EC2 with nginx and gunicorn for the API, Cognito for parent accounts, SES for email. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Hosting: S3 and CloudFront for the built frontend, EC2 with nginx and gunicorn for the API, Cognito for parent accounts, SES for email, OpenAI for comment drafts. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Setup
 
@@ -35,6 +36,9 @@ cp .env.example .env                      # the defaults are fine for developmen
 
 cd ../frontend
 npm install
+
+cd ..
+powershell scripts/install-hooks.ps1      # once per clone: the pre-push lint hook
 ```
 
 The manual scripts in `backend/tools`, `backend/reports` and `scripts/` need `pip install -r requirements-tools.txt` and `playwright install chromium`. With `FLASK_ENV=production` the backend refuses to start without a real `SECRET_KEY` and `ADMIN_PASSWORD`; every variable is explained in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example).
@@ -94,6 +98,16 @@ Uploaded files go to `userData/` at the repository root (git-ignored).
 
 Branches flow `working`, then `main`, then `deploy`. A push to `deploy` runs `tests.yml` and `lint.yml`, then two workflows. `deploy.yml` writes `backend/.env` from GitHub secrets on the EC2 host over SSH and runs `deploy.sh`: pull, install, nginx config, database backup, migrations, seeds, restart, and a health check on `/server/health` with automatic rollback. `deploy-frontend.yml` builds the frontend and syncs it to S3, then invalidates CloudFront. The details and the one-time server setup are in [docs/infrastructure_and_devops.md](docs/infrastructure_and_devops.md).
 
-## Documentation
+## Where to read next
 
-[docs/README.md](docs/README.md) indexes everything else.
+| To | Read |
+| --- | --- |
+| See what runs where | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Change the backend | [docs/backend_design.md](docs/backend_design.md), [docs/database_schema.md](docs/database_schema.md), [docs/api_reference.md](docs/api_reference.md) |
+| Change the frontend | [docs/frontend_design.md](docs/frontend_design.md), [docs/route_map.md](docs/route_map.md), [docs/AESTHETIC_GUIDELINES.md](docs/AESTHETIC_GUIDELINES.md) |
+| Branch, push and avoid the usual surprises | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
+| Deploy, or change hosting or migrations | [docs/infrastructure_and_devops.md](docs/infrastructure_and_devops.md) |
+| Work with AI agents on issues | [docs/issue_resolver_guide.md](docs/issue_resolver_guide.md), [.agents/AGENTS.md](.agents/AGENTS.md) |
+| Everything else | [docs/README.md](docs/README.md) |
+
+Rules for contributors and agents, including how the docs are kept, are in [.agents/AGENTS.md](.agents/AGENTS.md) and [.agents/rules/](.agents/rules/).
