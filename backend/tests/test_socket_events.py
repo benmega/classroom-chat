@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy.exc import OperationalError
 from application import socket_events
 from application.constants import GLOBAL_CLASSROOM_ID
 from application.extensions import db, socketio
@@ -10,6 +9,7 @@ from application.models.configuration import Configuration
 from application.models.message import Message
 from application.models.session_log import SessionLog
 from application.models.user import User
+from sqlalchemy.exc import OperationalError
 from tests.factories import ClassroomFactory, UserFactory
 
 
