@@ -527,3 +527,39 @@
         min-height: 44px;
     }
 }
+
+@media (max-width: 800px) {
+    .observer-dashboard .observer-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .observer-dashboard .observer-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .observer-dashboard .observer-track-tabs {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 0.5rem;
+        scroll-snap-type: x proximity;
+        padding-bottom: 0.25rem;
+        contain: inline-size;
+    }
+
+    .observer-dashboard .observer-track-tab {
+        flex: none;
+        white-space: nowrap;
+    }
+
+    .observer-dashboard .observer-total-levels {
+        display: none;
+    }
+}
+
+@media (max-width: 360px) {
+    .observer-dashboard .observer-card-actions {
+        flex-direction: column;
+    }
+}

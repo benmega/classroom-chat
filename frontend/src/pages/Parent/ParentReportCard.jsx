@@ -381,7 +381,7 @@ const ParentReportCard = () => {
                             isPhone ? (
                             <section className="dashboard-panel report-sec-ach">
                                 <details className="report-fold">
-                                    <summary><h2><Award size={20} /> Achievements</h2></summary>
+                                    <summary><h2><Award size={20} /> Achievements</h2><span className="report-fold-count">{reportData.unlocked_achievements.length}</span></summary>
                                 {achievementStrip}
                                 </details>
                             </section>
@@ -424,14 +424,25 @@ const ParentReportCard = () => {
                         />
 
                         {reportData.contribution_data?.rows?.some(row => row && row.some(cell => cell && cell.level > 0)) && (
-                            <section className="dashboard-panel">
-                                <div className="panel-header">
-                                    <h2><Activity size={20} /> Coding Activity</h2>
-                                </div>
-                                <div className="contribution-container">
+                            isPhone ? (
+                                <section className="dashboard-panel report-sec-graph">
+                                    <details className="report-fold">
+                                        <summary><h2><Activity size={20} /> Coding Activity</h2></summary>
+                                        <div className="contribution-container">
                                     <ContributionGraph data={reportData.contribution_data} />
                                 </div>
-                            </section>
+                                    </details>
+                                </section>
+                            ) : (
+                                <section className="dashboard-panel">
+                                    <div className="panel-header">
+                                        <h2><Activity size={20} /> Coding Activity</h2>
+                                    </div>
+                                    <div className="contribution-container">
+                                    <ContributionGraph data={reportData.contribution_data} />
+                                </div>
+                                </section>
+                            )
                         )}
 
                         <DigitalNotebook 

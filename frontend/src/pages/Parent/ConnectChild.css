@@ -90,3 +90,9 @@
         display: none;
     }
 }
+
+@media (max-width: 800px) {
+    .connect-child-page.join-class-page {
+        padding: 1rem;
+    }
+}

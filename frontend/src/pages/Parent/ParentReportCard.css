@@ -911,3 +911,63 @@ a.report-tests-row:hover .report-tests-title {
         display: none;
     }
 }
+
+@media (max-width: 800px) {
+    .report-card-page .projects-grid-container,
+    .report-card-page .note-grid-container {
+        max-height: none;
+        overflow: visible;
+    }
+
+    .report-card-page .report-dashboard-grid .dashboard-panel.report-sec-graph {
+        display: flex;
+        order: 7;
+    }
+
+    .report-card-page .report-sec-graph .contribution-container {
+        direction: rtl;
+    }
+
+    .report-card-page .report-sec-graph .graph-header,
+    .report-card-page .report-sec-graph .graph-grid,
+    .report-card-page .report-sec-graph .graph-footer {
+        direction: ltr;
+    }
+
+    .report-card-page .report-fold-count {
+        margin-left: auto;
+        font-size: var(--font-sm);
+        font-weight: 700;
+        color: var(--text-secondary);
+    }
+
+    .report-card-page .report-fold > summary:has(.report-fold-count)::after {
+        margin-left: 0.5rem;
+    }
+
+    .report-card-page .report-tests-row {
+        grid-template-columns: minmax(0, 1fr) 6rem 3rem;
+    }
+
+    .report-card-page .report-tests-title {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .report-card-page .report-tests-date {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+
+    .report-card-page .report-tests-score {
+        grid-column: 2;
+        grid-row: 1;
+        text-align: right;
+    }
+
+    .report-card-page .report-tests-percent {
+        grid-column: 3;
+        grid-row: 1;
+        text-align: right;
+    }
+}

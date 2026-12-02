@@ -502,6 +502,7 @@ const ParentDashboard = () => {
                                                     )}
                                                 </div>
                                             </div>
+                                            {isPhone && <ChevronRight size={18} aria-hidden="true" className="child-row-chevron" />}
                                         </div>
                                     );
                                 })}

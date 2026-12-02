@@ -1007,3 +1007,29 @@
         font-size: var(--font-sm);
     }
 }
+
+@media (max-width: 800px) {
+    .parent-dashboard .child-row > :first-child {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .parent-dashboard .child-row-chevron {
+        flex-shrink: 0;
+        color: var(--text-muted);
+    }
+
+    .parent-dashboard .panel-header-styled svg {
+        display: none;
+    }
+
+    .parent-dashboard .panel-title-small {
+        font-size: var(--font-xl);
+    }
+
+    .parent-dashboard .connect-input:focus {
+        box-shadow: none;
+        outline: 2px solid var(--primary-accessible);
+        outline-offset: 0;
+    }
+}
