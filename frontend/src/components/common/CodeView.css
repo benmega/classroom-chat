@@ -147,3 +147,11 @@
 .code-view .hljs-strong {
     font-weight: 700;
 }
+
+@media (max-width: 800px) {
+    /* !important: callers pass maxHeight as an inline style */
+    .code-view {
+        font-size: var(--font-xs);
+        max-height: 60dvh !important;
+    }
+}

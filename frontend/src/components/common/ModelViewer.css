@@ -191,3 +191,18 @@
         transition: none;
     }
 }
+
+@media (max-width: 800px) {
+    .model-viewer__hint {
+        font-size: var(--font-xs);
+    }
+
+    .model-viewer__download {
+        min-height: 44px;
+    }
+
+    /* A vertical swipe over a model scrolls the page instead of being trapped; a sideways drag still turns it */
+    .model-viewer__stage canvas {
+        touch-action: pan-y !important;
+    }
+}
