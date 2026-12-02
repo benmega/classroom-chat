@@ -193,7 +193,7 @@
         max-height: 70dvh;
         overflow-y: auto;
         border-radius: 16px;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 0 100vmax rgba(15, 23, 42, 0.5);
         padding: 12px;
     }
 
@@ -233,10 +233,19 @@
         flex-shrink: 0;
     }
 
+    /* Footer stays inside the sheet while the list scrolls */
     .column-filter-actions {
+        position: sticky;
+        bottom: 0;
         gap: 8px;
         margin-top: 8px;
         padding-top: 8px;
+        background: var(--bg-primary);
+        box-shadow: 0 12px 0 var(--bg-primary);
+    }
+
+    .column-filter-apply-btn {
+        background: var(--primary-accessible);
     }
 
     .column-filter-apply-btn,

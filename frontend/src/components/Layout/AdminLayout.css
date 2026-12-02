@@ -589,8 +589,9 @@
     }
 
     /* One group: its label is noise */
-    .admin-nav-group-label {
-        display: none;
+    /* .mobile-only in index.css is display: flex !important */
+    .admin-sidebar .admin-nav-group-label {
+        display: none !important;
     }
 
     /* Item containers full width */
