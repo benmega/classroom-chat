@@ -96,6 +96,7 @@
 
 @media (max-width: 800px) {
   .access-denied-page {
+    justify-content: flex-start;
     min-height: 100dvh;
     padding: 16px;
   }

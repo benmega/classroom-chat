@@ -12,7 +12,7 @@ const Signup = () => {
     useDocumentTitle('Sign up');
     const [searchParams] = useSearchParams();
     const location = useLocation();
-    const isNarrow = useMediaQuery('(max-width: 360px)');
+    const isNarrow = useMediaQuery('(max-width: 400px)');
     const defaultRole = searchParams.get('role') || 'student';
     
     const [selectedRole, setSelectedRole] = useState(defaultRole);

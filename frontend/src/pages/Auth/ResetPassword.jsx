@@ -12,7 +12,8 @@ const ResetPassword = () => {
     useDocumentTitle('Reset password');
     const [searchParams] = useSearchParams();
     const email = searchParams.get('email');
-    const isNarrow = useMediaQuery('(max-width: 360px)');
+    const isNarrow = useMediaQuery('(max-width: 400px)');
+    const isNarrowest = useMediaQuery('(max-width: 360px)');
     
     const [code, setCode] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -122,7 +123,7 @@ const ResetPassword = () => {
                                 value={confirmPassword} 
                                 onChange={(e) => setConfirmPassword(e.target.value)} 
                                 required
-                                placeholder="Confirm New Password"
+                                placeholder={isNarrowest ? "Confirm Password" : "Confirm New Password"}
                                 aria-label="Confirm new password"
                                 autoComplete="new-password"
                                 className="auth-input has-password-toggle"
