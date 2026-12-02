@@ -179,3 +179,69 @@
     background: var(--bg-secondary);
     color: var(--slate-800);
 }
+
+@media (max-width: 640px) {
+    /* Bottom sheet: always on screen, within thumb reach */
+    .column-filter-dropdown {
+        position: fixed;
+        top: auto;
+        left: 8px;
+        right: 8px;
+        bottom: calc(8px + env(safe-area-inset-bottom));
+        margin: 0;
+        min-width: 0;
+        max-height: 70dvh;
+        overflow-y: auto;
+        border-radius: 16px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        padding: 12px;
+    }
+
+    .column-filter-sort-btn {
+        min-height: 44px;
+        font-size: 1rem;
+    }
+
+    .column-filter-select-row {
+        padding: 0 0 4px;
+    }
+
+    .column-filter-link-btn {
+        min-height: 44px;
+        padding: 0 8px;
+        font-size: 0.875rem;
+    }
+
+    /* Clear Filter below does the same */
+    .column-filter-select-row .column-filter-link-btn:last-child {
+        display: none;
+    }
+
+    .column-filter-options {
+        max-height: min(40dvh, 280px);
+    }
+
+    .column-filter-option {
+        min-height: 44px;
+        padding: 0 8px;
+        font-size: 1rem;
+    }
+
+    .column-filter-option input {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+    }
+
+    .column-filter-actions {
+        gap: 8px;
+        margin-top: 8px;
+        padding-top: 8px;
+    }
+
+    .column-filter-apply-btn,
+    .column-filter-clear-btn {
+        min-height: 44px;
+        font-size: 0.875rem;
+    }
+}

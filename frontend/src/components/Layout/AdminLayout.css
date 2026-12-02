@@ -518,7 +518,7 @@
    ========================================================================== */
 @media (max-width: 800px) {
     .admin-app-container {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .admin-mobile-top-bar,
@@ -532,14 +532,15 @@
         top: 0;
         left: 0;
         height: 100dvh;
-        width: 280px;
+        width: min(280px, 85vw);
         align-items: flex-start;
-        padding: 1.25rem 0.75rem 1.25rem 0;
+        padding: calc(0.75rem + env(safe-area-inset-top)) 0 0;
         transform: translateX(-100%);
         transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         box-shadow: none;
         overflow-y: auto;
         overflow-x: hidden;
+        overscroll-behavior: contain;
     }
 
     .admin-app-container.mobile-open .admin-sidebar {
@@ -561,7 +562,7 @@
         border-radius: 0;
         justify-content: flex-start;
         padding: 0 1.25rem;
-        margin-bottom: 0.5rem;
+        margin-bottom: 0;
     }
 
     .admin-rail-logo img {
@@ -574,58 +575,78 @@
 
     .admin-mobile-close {
         display: flex;
+        top: calc(0.5rem + env(safe-area-inset-top));
+        right: 0.5rem;
     }
 
     /* Center section */
     .admin-rail-center {
         width: 100%;
         align-items: flex-start;
-        gap: 2px;
+        gap: 0;
         margin-top: 0.5rem;
         overflow-y: visible;
     }
 
+    /* One group: its label is noise */
     .admin-nav-group-label {
-        display: block;
+        display: none;
     }
 
     /* Item containers full width */
     .admin-rail-item-container {
         height: auto;
+        min-height: 48px;
         width: 100%;
         justify-content: flex-start;
+    }
+
+    .admin-rail-center .admin-rail-item-container:last-child {
+        margin-top: 0.5rem;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--admin-dark-border);
     }
 
     .admin-rail-indicator {
         display: none;
     }
 
-    /* Nav items full-width rows */
+    /* Nav items: full-width 48px rows (height, not min-height: index.css forces min-height 44px !important on buttons) */
     .admin-rail-item {
         width: 100%;
-        height: auto;
+        height: 48px;
         justify-content: flex-start;
-        padding: 0.8rem 1.25rem;
-        border-radius: 12px;
-        gap: 14px;
+        padding: 0 1.25rem;
+        border-radius: 0;
+        gap: 16px;
+        text-decoration: none;
     }
 
-    .admin-rail-item:hover {
-        border-radius: 12px;
-    }
-
+    .admin-rail-item:hover,
+    .admin-rail-item:focus-visible,
     .admin-rail-item.active {
-        border-radius: 12px;
+        border-radius: 0;
+        text-decoration: none;
+    }
+
+    /* Current page: a bar as well as the fill, so colour is not the only signal */
+    .admin-rail-item.active {
+        box-shadow: inset 4px 0 0 var(--text-on-primary);
+    }
+
+    .admin-rail-item.active .admin-nav-label {
+        font-weight: 800;
     }
 
     .admin-rail-icon-wrap {
-        flex-shrink: 0;
+        width: 24px;
+        flex: 0 0 24px;
     }
 
     /* Show labels on mobile */
     .admin-nav-label {
         display: inline;
-        font-size: 0.925rem;
+        font-size: 1rem;
         font-weight: 600;
         color: inherit;
     }
@@ -637,15 +658,22 @@
 
     .admin-nav-badge.mobile-badge {
         display: inline-flex;
+        font-size: 12px;
+        height: 20px;
+        padding: 0 6px;
     }
 
-    /* Bottom section */
+    /* Bottom section stays reachable while the list scrolls */
     .admin-rail-bottom {
+        position: sticky;
+        bottom: 0;
         width: 100%;
         align-items: flex-start;
+        background: var(--admin-dark-bg);
         border-top: 1px solid var(--admin-dark-border);
-        padding-top: 0.75rem;
-        margin-top: 1rem;
+        padding-top: 0;
+        padding-bottom: env(safe-area-inset-bottom);
+        margin-top: auto;
     }
 
     /* Tooltips off on mobile */
@@ -659,11 +687,37 @@
     /* Mobile top bar + hamburger visible */
     .admin-mobile-top-bar {
         display: flex;
+        height: calc(var(--admin-top-bar-height) + env(safe-area-inset-top));
+        padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
     }
 
+    .admin-hamburger {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+    }
+
+    /* Pages never scroll sideways: a wide child is clipped, not a 1400px scroller */
     .admin-body {
+        min-width: 0;
+        overflow-x: hidden;
+        padding: 16px max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+
+    .admin-access-denied-container {
         padding: 1rem;
-        padding-bottom: 80px;
+    }
+
+    .admin-access-denied-card {
+        padding: 1.5rem;
+    }
+
+    .admin-access-denied-card h1 {
+        font-size: 1.5rem;
+    }
+
+    .admin-access-denied-card p {
+        display: none;
     }
 }
 
