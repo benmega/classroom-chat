@@ -659,7 +659,7 @@ const CourseProgressTree = () => {
             {!isParent && (
                 <>
                     {/* Quick Submit Widget */}
-                    <div style={{
+                    <div className="progress-fab-group" style={{
                         position: 'fixed',
                         bottom: '6rem',
                         right: '2rem',
@@ -670,7 +670,7 @@ const CourseProgressTree = () => {
                     }}>
                         <Link 
                             to="/activity" 
-                            className="btn-icon"
+                            className="btn-icon progress-history-link"
                             style={{ 
                                 background: 'var(--bg-secondary)', 
                                 border: '1px solid var(--border-subtle)', 
@@ -690,7 +690,7 @@ const CourseProgressTree = () => {
                         {showClaimDucks && (
                         <button
                             id="claim-ducks-btn"
-                            className="btn-premium" 
+                            className="btn-premium progress-claim-btn"
                             onClick={() => {
                                 if (isSubmitModalOpen) {
                                     const btn = document.getElementById('claim-ducks-submit-btn');

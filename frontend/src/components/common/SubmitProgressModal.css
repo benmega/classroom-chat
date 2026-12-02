@@ -322,3 +322,29 @@
     }
 }
 
+
+@media (max-width: 800px) {
+    .submit-challenge-popover {
+        left: 1rem !important;
+        right: 1rem !important;
+        width: auto !important;
+        bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    .submit-challenge-popover .form-card {
+        background: transparent;
+        max-height: calc(100dvh - 12rem);
+        overflow-y: auto;
+    }
+
+    .submit-helper-btn {
+        width: 44px !important;
+        height: 44px !important;
+        top: -52px !important;
+    }
+
+    .submit-cert-note,
+    .helper-intro {
+        display: none !important;
+    }
+}
