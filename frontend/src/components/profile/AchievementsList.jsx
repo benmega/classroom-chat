@@ -9,7 +9,7 @@ const AchievementsList = ({ achievements }) => {
     if (!achievements || achievements.length === 0) return null;
 
     return (
-        <section className="dashboard-panel">
+        <section className="dashboard-panel panel-achievements">
             <div className="panel-header d-flex justify-between align-center">
                 <h2><Award size={20} /> Recent Achievements</h2>
                 <Link to="/achievements" title="View All Achievements" className="text-secondary d-flex align-center">

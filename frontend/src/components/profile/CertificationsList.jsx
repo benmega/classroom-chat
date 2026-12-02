@@ -8,7 +8,7 @@ const CertificationsList = ({ certificates }) => {
     if (!certificates || certificates.length === 0) return null;
 
     return (
-        <section className="dashboard-panel">
+        <section className="dashboard-panel panel-certs">
             <div className="panel-header d-flex justify-between align-center">
                 <h2><Award size={20} /> Certifications</h2>
                 <Link to="/submit-work#certificate" title="Submit Certificate" className="text-secondary d-flex align-center">

@@ -1,11 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { User, History, LogIn } from 'lucide-react';
+import { User, History, LogIn, Camera } from 'lucide-react';
 import SmartImage from '../common/SmartImage';
 import { formatLargeNumber } from '../../utils/formatters';
 import { getApiUrl } from '../../utils/apiUrl';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const ProfileHeader = ({ target, isOwner, pfpInputRef, onPfpChange, editLink, onJoinClassroomClick }) => {
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const borderSpeed = '1.5s';
     // Only the owner can change the photo, so only for them is the avatar a button.
     const avatarButtonProps = isOwner ? {
@@ -45,6 +47,7 @@ const ProfileHeader = ({ target, isOwner, pfpInputRef, onPfpChange, editLink, on
                     {isOwner && (
                         <>
                             <div className="upload-overlay">
+                                {isPhone && <Camera size={16} className="upload-icon" aria-hidden="true" />}
                                 <span>Change Photo</span>
                             </div>
                             <input 
@@ -71,11 +74,11 @@ const ProfileHeader = ({ target, isOwner, pfpInputRef, onPfpChange, editLink, on
                         <div className="profile-header-actions">
                             {(!target.classrooms || target.classrooms.length === 0) && onJoinClassroomClick && (
                                 <button className="btn-settings" onClick={onJoinClassroomClick}>
-                                    <LogIn size={14} /> Join Classroom
+                                    <LogIn size={14} /> Join<span className="btn-extra"> Classroom</span>
                                 </button>
                             )}
                             <Link to={editLink || "/settings"} className="btn-settings">
-                                <User size={14} /> Edit Profile
+                                <User size={14} /> Edit<span className="btn-extra"> Profile</span>
                             </Link>
                             {target.has_activity && (
                                 <Link to="/activity" className="btn-settings">
