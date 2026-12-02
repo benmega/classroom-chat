@@ -218,3 +218,44 @@
     color: var(--error-color);
     margin-bottom: 1rem;
 }
+
+@media (max-width: 800px) {
+    .admin-advanced-panel .advanced-grid {
+        gap: 8px;
+    }
+
+    .admin-advanced-panel .action-button {
+        flex-direction: row;
+        justify-content: flex-start;
+        min-height: 64px;
+        padding: 12px 16px;
+        gap: 12px;
+    }
+
+    .admin-advanced-panel .action-button svg {
+        width: 24px;
+        height: 24px;
+        margin: 0;
+    }
+
+    .advanced-modal-console {
+        padding: 12px;
+        font-size: var(--font-xs);
+        min-height: 50dvh;
+    }
+
+    .advanced-modal-console pre {
+        overflow-wrap: anywhere;
+    }
+
+    .advanced-modal-console.advanced-modal-danger {
+        min-height: 0;
+        padding: 24px 16px;
+        font-size: var(--font-sm);
+    }
+
+    .advanced-modal-footer {
+        padding: 12px 16px;
+        gap: 8px;
+    }
+}

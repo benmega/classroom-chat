@@ -162,3 +162,103 @@
 .skeleton-card-left { display: flex; align-items: center; gap: 12px; }
 .skeleton-card-right { display: flex; align-items: center; gap: 8px; }
 :where(.admin-student-activity) .mb-4px { margin-bottom: 4px; }
+
+@media (max-width: 800px) {
+    .admin-student-activity {
+        padding: 0;
+    }
+
+    .admin-student-activity .admin-header {
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+        padding: 0;
+        background: transparent;
+        border: 0;
+    }
+
+    .admin-student-activity .header-title h1 {
+        font-size: 1.25rem;
+    }
+
+    .admin-student-activity .header-title svg {
+        display: none;
+    }
+
+    .admin-student-activity .header-actions,
+    .admin-student-activity .toggle-label {
+        flex: 1 0 100%;
+    }
+
+    .admin-student-activity .toggle-label {
+        min-height: 44px;
+    }
+
+    .admin-student-activity .toggle-label input {
+        width: 20px;
+        height: 20px;
+    }
+
+    .admin-student-activity .admin-content {
+        padding: 0;
+        overflow: visible;
+    }
+
+    .admin-student-activity .activity-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .admin-student-activity .activity-card {
+        padding: 12px;
+        gap: 8px;
+    }
+
+    .admin-student-activity .activity-card:hover {
+        transform: none;
+        box-shadow: none;
+    }
+
+    .admin-student-activity .avatar-container {
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+    }
+
+    .admin-student-activity .activity-card-header {
+        gap: 12px;
+    }
+
+    .admin-student-activity .student-info h3 {
+        font-size: var(--font-md);
+    }
+
+    .admin-student-activity .student-info .username {
+        display: none;
+    }
+
+    .admin-student-activity .activity-time {
+        font-size: var(--font-xs);
+    }
+
+    .admin-student-activity .activity-card-body {
+        padding-top: 0;
+        border-top: 0;
+        gap: 2px;
+    }
+
+    .admin-student-activity .current-activity,
+    .admin-student-activity .no-activity {
+        font-size: var(--font-sm);
+    }
+
+    .admin-student-activity .activity-card:has(.no-activity) {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .admin-student-activity .skeleton-card {
+        padding: 12px;
+    }
+}

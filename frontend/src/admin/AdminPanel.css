@@ -24,3 +24,99 @@
     list-style: none;
     margin: 0;
 }
+
+@media (max-width: 800px) {
+    .layout.admin-crud-layout,
+    .layout.admin-crud-layout .RaLayout-appFrame {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .admin-crud-layout .RaLayout-content,
+    .admin-crud-layout .list-page,
+    .admin-crud-layout .RaList-main {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .admin-crud-layout .RaLayout-content {
+        padding: 0;
+    }
+
+    .admin-crud-layout .list-page {
+        padding-bottom: 88px;
+    }
+
+    .admin-crud-layout .MuiFab-root {
+        bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+
+    .admin-crud-layout .RaDatagrid-root {
+        overflow-x: auto;
+    }
+
+    .admin-crud-layout .RaDatagrid-table :is(th, td):nth-child(n + 5) {
+        display: none;
+    }
+
+    .admin-crud-layout .RaDatagrid-table td {
+        max-width: 40vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--font-sm);
+    }
+
+    .admin-crud-layout .RaDatagrid-table th,
+    .admin-crud-layout .MuiTablePagination-root {
+        font-size: var(--font-xs);
+    }
+
+    .admin-top-menu {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 8px;
+        max-height: none;
+        overflow-x: auto;
+        padding: 8px 0;
+        border-radius: 0;
+    }
+
+    .admin-top-menu > * {
+        flex: 0 0 auto;
+        width: auto;
+        min-height: 44px;
+    }
+
+    .admin-top-menu .MuiListItemIcon-root,
+    .admin-top-menu .MuiSvgIcon-root {
+        display: none;
+    }
+
+    /* index.css paints every text input white, which hides MUI's floating label */
+    .admin-crud-layout .MuiInputBase-input,
+    .admin-crud-layout .MuiInputBase-input:hover:not(:focus),
+    .admin-crud-layout .MuiInputBase-input:focus {
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        color: inherit;
+        padding: 25px 12px 8px;
+    }
+
+    .admin-crud-layout .MuiInputBase-inputMultiline {
+        padding: 0;
+    }
+
+    .admin-crud-layout .MuiFormControlLabel-root {
+        color: inherit;
+        margin-bottom: 0;
+    }
+
+    .admin-crud-layout .RaToolbar-mobileToolbar,
+    .admin-crud-layout .RaToolbar-root {
+        background: var(--text-primary);
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+}
