@@ -1044,3 +1044,119 @@
     }
 }
 
+
+@media (max-width: 800px) {
+    .admin-class-dashboard {
+        padding: 0;
+    }
+
+    .admin-class-dashboard .back-navigation {
+        margin-bottom: 4px;
+    }
+
+    .admin-class-dashboard .back-btn-text {
+        min-height: 44px;
+        font-size: var(--font-sm);
+    }
+
+    .admin-class-dashboard .classroom-tabs .tab-btn {
+        flex: 1 1 0;
+        padding: 0 8px;
+        font-size: var(--font-sm);
+    }
+
+    .admin-class-dashboard .sandbox-inactive-badge {
+        display: none;
+    }
+
+    .admin-class-dashboard .admin-sandbox-toolbar {
+        padding: 0;
+        margin-bottom: 12px;
+        border: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    .admin-class-dashboard .btn-sandbox-enable,
+    .admin-class-dashboard .btn-sandbox-end {
+        min-height: 44px;
+        font-size: var(--font-sm);
+    }
+
+    .admin-class-dashboard .stream-chat-wrapper {
+        height: calc(100dvh - 440px);
+    }
+
+    .admin-class-dashboard .language-toggles {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px !important;
+        padding: 0 !important;
+    }
+
+    .admin-class-dashboard .classwork-pane .assignments-card:first-child .card-custom-header {
+        display: none;
+    }
+
+    .admin-class-dashboard .card-custom-header h3 {
+        font-size: var(--font-md);
+    }
+
+    .admin-class-dashboard .roster-item .status-dot.offline {
+        background: transparent;
+        border: 2px solid var(--text-muted);
+        box-sizing: border-box;
+    }
+
+    .admin-class-dashboard .unenroll-btn {
+        font-size: var(--font-sm);
+    }
+
+    .enroll-modal-link-label {
+        display: none;
+    }
+
+    .enroll-modal-link-text {
+        word-break: break-all;
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-class-dashboard .classroom-banner {
+        gap: 12px;
+        padding: 16px;
+        margin-bottom: 12px;
+        background: linear-gradient(135deg, var(--primary-accessible) 0%, var(--secondary-color) 100%);
+    }
+
+    .admin-class-dashboard .banner-content h1 {
+        font-size: var(--font-xl);
+        color: var(--text-on-primary);
+    }
+
+    .admin-class-dashboard .banner-actions {
+        width: 100%;
+        gap: 8px;
+    }
+
+    .admin-class-dashboard .banner-join-code {
+        flex: none;
+        padding: 0 12px;
+        min-height: 44px;
+    }
+
+    .admin-class-dashboard .join-code-label {
+        font-size: var(--font-xs);
+    }
+
+    .admin-class-dashboard .join-code-val {
+        font-size: var(--font-lg, 1.125rem);
+    }
+
+    .admin-class-dashboard .banner-actions .secondary-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 44px;
+        font-size: var(--font-sm);
+    }
+}

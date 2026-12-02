@@ -774,3 +774,185 @@
     align-items: center;
     justify-content: center;
 }
+
+@media (max-width: 800px) {
+    .admin-users-page .kebab-dropdown {
+        position: fixed;
+        top: auto;
+        right: 12px;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        left: 12px;
+        margin: 0;
+        max-height: calc(100dvh - 24px);
+        overflow-y: auto;
+    }
+
+    .admin-users-page .kebab-item {
+        min-height: 48px;
+        font-size: var(--font-md);
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-users-page .page-header.standardized .header-actions:has(.search-bar) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        justify-items: start;
+        gap: 8px;
+    }
+
+    .admin-users-page .header-actions .search-bar {
+        grid-column: 1 / -1;
+        justify-self: stretch;
+    }
+
+    .admin-users-page .header-actions .admin-role-tabs {
+        min-width: 0;
+        max-width: 100%;
+        justify-content: flex-start;
+        padding-bottom: 0;
+    }
+
+    .admin-users-page .header-actions .role-tab {
+        padding: 0 12px;
+    }
+
+    .admin-users-page .header-actions .primary-btn {
+        align-self: center;
+        justify-self: end;
+        background: var(--primary-accessible);
+        border-color: var(--primary-accessible);
+    }
+
+    /* One line per user: name, ducks, status dot, menu */
+    .admin-users-page .users-table tbody tr {
+        position: relative;
+        gap: 0 8px;
+        padding: 8px 12px;
+    }
+
+    .admin-users-page .users-table tbody td {
+        margin-top: 0;
+    }
+
+    .admin-users-page .users-table tbody td.col-profile,
+    .admin-users-page .users-table tbody td.col-actions,
+    .admin-users-page .users-table tbody td:has(> .economy-info),
+    .admin-users-page .users-table tbody td:has(> .status-indicator) {
+        order: 1;
+    }
+
+    .admin-users-page .users-table tbody td:has(> .type-badge) {
+        order: 3;
+        margin-top: 4px;
+    }
+
+    .admin-users-page .users-table tbody td:has(> .type-badge .user-role-badge.student) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+    }
+
+    .admin-users-page .user-role-badge {
+        font-size: var(--font-xs);
+    }
+
+    .admin-users-page .economy-info .packet-count,
+    .admin-users-page .economy-info .level-info {
+        display: none;
+    }
+
+    .admin-users-page .economy-info .duck-count {
+        font-size: var(--font-sm);
+        white-space: nowrap;
+    }
+
+    .admin-users-page .status-indicator {
+        font-size: 0;
+        gap: 0;
+    }
+
+    .admin-users-page .status-indicator .dot {
+        width: 10px;
+        height: 10px;
+        box-sizing: border-box;
+    }
+
+    .admin-users-page .status-indicator.offline .dot {
+        background: transparent;
+        border: 2px solid var(--text-muted);
+    }
+
+    .admin-users-page .user-profile-cell {
+        gap: 8px;
+    }
+
+    .admin-users-page .user-profile-cell .avatar {
+        width: 32px;
+        height: 32px;
+    }
+
+    .admin-users-page .user-profile-cell .name,
+    .admin-users-page .user-profile-cell .handle {
+        max-width: none;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .admin-users-page .user-profile-cell .handle {
+        font-size: var(--font-xs);
+    }
+
+    .admin-users-page .children-count-badge {
+        font-size: var(--font-xs);
+    }
+
+    .admin-users-page .pagination-container {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 12px;
+    }
+
+    .admin-users-page .pagination-info {
+        flex: 1 1 100%;
+        font-size: var(--font-sm);
+    }
+
+    .admin-users-page .pagination-controls {
+        width: 100%;
+        flex-direction: row;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .admin-users-page .pagination-btn {
+        width: auto;
+        min-width: 44px;
+        justify-content: center;
+        gap: 0;
+        padding: 0 12px;
+        font-size: 0;
+    }
+
+    .admin-users-page .page-indicator {
+        font-size: var(--font-sm);
+    }
+}
+
+@media (min-width: 641px) and (max-width: 800px) {
+    .admin-users-page .user-role-badge {
+        font-size: var(--font-xs);
+    }
+
+    .admin-users-page .user-profile-cell a.name {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}
