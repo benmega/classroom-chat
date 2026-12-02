@@ -232,6 +232,14 @@
         gap: 12px;
     }
 
+    .admin-advanced-panel .btn-danger.action-button {
+        margin-top: 16px;
+        background: transparent;
+        color: var(--error-color);
+        border: 2px solid var(--error-color);
+        box-shadow: none;
+    }
+
     .admin-advanced-panel .action-button svg {
         width: 24px;
         height: 24px;

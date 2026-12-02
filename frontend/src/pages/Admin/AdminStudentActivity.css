@@ -171,7 +171,7 @@
     .admin-student-activity .admin-header {
         flex-wrap: wrap;
         gap: 8px;
-        margin-bottom: 12px;
+        margin-bottom: 8px;
         padding: 0;
         background: transparent;
         border: 0;
@@ -206,12 +206,17 @@
 
     .admin-student-activity .activity-grid {
         grid-template-columns: 1fr;
-        gap: 8px;
+        gap: 6px;
     }
 
     .admin-student-activity .activity-card {
-        padding: 12px;
-        gap: 8px;
+        display: grid;
+        grid-template-columns: 32px auto minmax(0, 1fr);
+        align-items: center;
+        column-gap: 8px;
+        row-gap: 0;
+        padding: 8px 12px;
+        border-radius: var(--radius-md);
     }
 
     .admin-student-activity .activity-card:hover {
@@ -219,43 +224,67 @@
         box-shadow: none;
     }
 
-    .admin-student-activity .avatar-container {
-        width: 40px;
-        height: 40px;
-        flex-shrink: 0;
+    .admin-student-activity .activity-card-header,
+    .admin-student-activity .activity-card-body {
+        display: contents;
     }
 
-    .admin-student-activity .activity-card-header {
-        gap: 12px;
+    .admin-student-activity .avatar-container {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        width: 32px;
+        height: 32px;
+    }
+
+    .admin-student-activity .status-dot {
+        width: 10px;
+        height: 10px;
+        bottom: -2px;
+        right: -2px;
+    }
+
+    .admin-student-activity .status-dot.offline {
+        background-color: var(--bg-secondary);
+        border-color: var(--text-muted);
+    }
+
+    .admin-student-activity .student-info {
+        grid-column: 2;
+        grid-row: 1;
+        max-width: 40vw;
+        min-height: 24px;
     }
 
     .admin-student-activity .student-info h3 {
         font-size: var(--font-md);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .admin-student-activity .student-info .username {
         display: none;
     }
 
-    .admin-student-activity .activity-time {
-        font-size: var(--font-xs);
-    }
-
-    .admin-student-activity .activity-card-body {
-        padding-top: 0;
-        border-top: 0;
-        gap: 2px;
-    }
-
     .admin-student-activity .current-activity,
     .admin-student-activity .no-activity {
+        grid-column: 3;
+        grid-row: 1;
+        min-width: 0;
         font-size: var(--font-sm);
     }
 
-    .admin-student-activity .activity-card:has(.no-activity) {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
+    .admin-student-activity .current-activity span,
+    .admin-student-activity .no-activity {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .admin-student-activity .activity-time {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        font-size: var(--font-xs);
     }
 
     .admin-student-activity .skeleton-card {

@@ -377,11 +377,43 @@
 }
 
 @media (max-width: 800px) {
-    .admin-transactions-page .back-link {
+    .admin-transactions-page {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr);
+        column-gap: 4px;
+    }
+
+    .admin-transactions-page > * {
+        grid-column: 1 / -1;
+    }
+
+    .admin-transactions-page > .back-link {
+        grid-column: 1;
+        grid-row: 1;
+        align-self: start;
+        justify-content: center;
         min-height: 44px;
         min-width: 44px;
         margin-bottom: 0;
         font-size: 0;
+    }
+
+    .admin-transactions-page > .page-header {
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+
+    .admin-transactions-page > .back-link {
+        z-index: 1;
+    }
+
+    .admin-transactions-page > .page-header h1 {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding-left: 48px;
+        white-space: normal;
+        overflow: visible;
     }
 
     .admin-transactions-page .back-link svg {
@@ -405,13 +437,21 @@
         flex: 0 0 auto;
     }
 
+    .admin-transactions-page .date-filter-chip {
+        padding: 0;
+        background: transparent;
+        border: 0;
+        justify-content: flex-start;
+    }
+
     .admin-transactions-page .date-filter-chip > span {
         display: none;
     }
 
     .admin-transactions-page .date-filter-clear {
-        flex: 1;
         min-height: 44px;
+        padding: 0 16px;
+        border-radius: 99px;
         font-size: var(--font-sm);
     }
 
@@ -420,8 +460,9 @@
     }
 
     :where(.admin-transactions-page) .filter-tabs .tab-btn {
-        flex: 1;
+        flex: 1 1 auto;
         padding: 8px 6px;
+        white-space: nowrap;
         font-size: var(--font-xs);
     }
 }
@@ -474,9 +515,22 @@
         overflow: hidden;
     }
 
-    .transactions-table .date-text,
-    .transactions-table .user-handle {
+    .transactions-table .date-text {
         font-size: var(--font-xs);
+    }
+
+    .transactions-table .user-handle {
+        display: none;
+    }
+
+    .transactions-table tbody tr:hover {
+        background: transparent;
+    }
+
+    .transactions-table-container .pagination-btn:disabled {
+        opacity: 1;
+        color: var(--text-muted);
+        background: var(--bg-secondary);
     }
 
     .amount-badge,

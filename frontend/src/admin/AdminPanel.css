@@ -32,6 +32,25 @@
         max-width: 100%;
     }
 
+    /* The admin top bar owns the one menu button; react-admin's own bar and sidebar toggle open nothing here */
+    .layout.admin-crud-layout .RaAppBar-root,
+    .layout.admin-crud-layout .MuiAppBar-root {
+        display: none;
+    }
+
+    .layout.admin-crud-layout {
+        height: auto;
+        min-height: 100%;
+    }
+
+    .layout.admin-crud-layout .RaLayout-appFrame {
+        margin-top: 0;
+    }
+
+    .admin-crud-layout .RaLayout-contentWithSidebar {
+        padding: 0;
+    }
+
     .admin-crud-layout .RaLayout-content,
     .admin-crud-layout .list-page,
     .admin-crud-layout .RaList-main {
@@ -40,30 +59,23 @@
     }
 
     .admin-crud-layout .RaLayout-content {
-        padding: 0;
-    }
-
-    .admin-crud-layout .list-page {
-        padding-bottom: 88px;
+        padding: 0 0 96px;
     }
 
     .admin-crud-layout .MuiFab-root {
         bottom: calc(16px + env(safe-area-inset-bottom));
     }
 
-    .admin-crud-layout .RaDatagrid-root {
-        overflow-x: auto;
-    }
-
-    .admin-crud-layout .RaDatagrid-table :is(th, td):nth-child(n + 5) {
+    .admin-crud-layout .RaDatagrid-table :is(th, td):nth-child(n + 4) {
         display: none;
     }
 
+    .admin-crud-layout .RaDatagrid-table :is(th, td) {
+        padding: 8px 6px;
+        overflow-wrap: anywhere;
+    }
+
     .admin-crud-layout .RaDatagrid-table td {
-        max-width: 40vw;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
         font-size: var(--font-sm);
     }
 
@@ -80,6 +92,7 @@
         overflow-x: auto;
         padding: 8px 0;
         border-radius: 0;
+        mask-image: linear-gradient(to right, black calc(100% - 40px), transparent);
     }
 
     .admin-top-menu > * {
@@ -116,7 +129,8 @@
 
     .admin-crud-layout .RaToolbar-mobileToolbar,
     .admin-crud-layout .RaToolbar-root {
-        background: var(--text-primary);
+        background: rgb(18, 18, 18);
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
         padding-bottom: env(safe-area-inset-bottom);
     }
 }
