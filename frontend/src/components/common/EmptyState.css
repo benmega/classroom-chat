@@ -30,3 +30,14 @@
 .ui-empty__action {
     margin-top: 0.75rem;
 }
+
+@media (max-width: 800px) {
+    .ui-empty {
+        padding: 24px 16px;
+    }
+
+    .ui-empty__icon svg {
+        width: 32px;
+        height: 32px;
+    }
+}

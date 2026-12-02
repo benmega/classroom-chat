@@ -252,3 +252,53 @@
     justify-content: flex-end;
     gap: 12px;
 }
+
+@media (max-width: 800px) {
+    .admin-modal-overlay {
+        padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    }
+
+    .admin-modal-content {
+        position: relative;
+        max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+
+    .modal-header {
+        padding: 8px 8px 8px 16px;
+        min-height: 56px;
+    }
+
+    .modal-header h3 {
+        font-size: var(--font-xl);
+    }
+
+    .close-btn {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+    }
+
+    /* The title-less variant positions its close button inline (top/right 15px) */
+    .admin-modal-content > .close-btn {
+        top: 8px !important;
+        right: 8px !important;
+    }
+
+    .admin-modal-content > .close-btn + .modal-body {
+        padding-top: 56px;
+    }
+
+    .modal-body {
+        padding: 16px;
+        overscroll-behavior: contain;
+    }
+
+    :where(.admin-modal-overlay) .modal-actions {
+        position: sticky;
+        bottom: 0;
+        flex-wrap: wrap;
+        background: var(--bg-primary);
+        box-shadow: 0 16px 0 var(--bg-primary);
+        z-index: 1;
+    }
+}

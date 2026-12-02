@@ -134,3 +134,9 @@
     margin: 0;
   }
 }
+
+@media (max-width: 600px) {
+  .spotlight-card {
+    bottom: max(2rem, calc(env(safe-area-inset-bottom) + 1rem));
+  }
+}

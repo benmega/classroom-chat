@@ -50,18 +50,6 @@ header.guest-mode {
     }
 }
 
-@media (max-width: 400px) {
-    .header-content {
-        padding: 0.5rem 0.75rem;
-        flex-wrap: nowrap;
-        gap: 0.5rem;
-    }
-    .hamburger-toggle {
-        padding: 0.4rem;
-        margin-right: 0.25rem;
-    }
-}
-
 #logo-container {
     display: flex;
     align-items: center;
@@ -250,12 +238,6 @@ a.stat-badge:hover {
     }
     .user-search-container {
         display: none;
-    }
-}
-
-@media (max-width: 480px) {
-    .header-content {
-        padding: 0.5rem 1rem;
     }
 }
 
@@ -528,21 +510,6 @@ main.main-full {
 
 .page-transition {
   animation: fadeInMain 0.2s ease forwards;
-}
-
-@media (max-width: 768px) {
-    main {
-        padding: 1rem;
-        /* iOS safe area: avoid content under home indicator */
-        padding-bottom: max(1rem, env(safe-area-inset-bottom));
-    }
-}
-
-@media (max-width: 500px) {
-    main {
-        padding: 0.5rem;
-        padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-    }
 }
 
 footer {
@@ -1127,3 +1094,287 @@ footer {
     }
 }
 
+/* ==========================================================================
+   Phone shell (<= 800px). Kept last so it wins over the base rules above.
+   ========================================================================== */
+@media (max-width: 800px) {
+    /* The bare header{} rule above also hits page-level headers inside <main> */
+    main header {
+        flex-shrink: 1;
+        background: transparent;
+        border-bottom: 0;
+        width: auto;
+        z-index: auto;
+    }
+
+    .site-header {
+        flex-shrink: 0;
+        width: 100%;
+        height: calc(57px + env(safe-area-inset-top));
+        padding-top: env(safe-area-inset-top);
+        background: var(--bg-primary);
+        border-bottom: 1px solid var(--border-subtle);
+        z-index: var(--z-header);
+    }
+
+    .site-header.guest-mode {
+        background: transparent;
+        border-bottom: 1px solid transparent;
+    }
+
+    .site-header .header-content {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        height: 56px;
+        min-height: 0;
+        padding: 0 16px;
+        gap: 8px;
+    }
+
+    .site-header .hamburger-toggle {
+        grid-column: 1;
+        justify-self: start;
+        width: 44px;
+        height: 44px;
+        margin: 0 0 0 -10px;
+        padding: 0;
+    }
+
+    .site-header #logo-container {
+        grid-column: 2;
+        max-width: none;
+    }
+
+    .site-header nav {
+        grid-column: 3;
+        justify-self: end;
+    }
+
+    .site-header nav ul {
+        gap: 4px;
+    }
+
+    .site-header .logo-link {
+        position: relative;
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+        text-decoration: none;
+    }
+
+    .site-header .logo-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .site-header .nav-button {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 16px;
+        text-decoration: none;
+    }
+
+    /* Ducks and packets: icon and number only. The label stays for screen readers. */
+    .nav-stat-item:has(> a.stat-badge) {
+        display: flex;
+    }
+
+    .site-header a.stat-badge {
+        height: 44px;
+        min-width: 44px;
+        padding: 0 8px;
+        gap: 4px;
+        justify-content: center;
+    }
+
+    .site-header .stat-badge .stat-label {
+        display: block;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    .user-search-container {
+        display: none;
+    }
+
+    main {
+        padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+    }
+
+    .mobile-sidebar:not(.open) {
+        box-shadow: none;
+    }
+
+    :where(.app-container) .sidebar-header {
+        box-sizing: border-box;
+        height: calc(56px + env(safe-area-inset-top));
+        padding: env(safe-area-inset-top) 8px 0 16px;
+    }
+
+    .sidebar-logo img {
+        height: 40px;
+    }
+
+    :where(.app-container) .sidebar-nav {
+        padding: 8px;
+    }
+
+    :where(.app-container) .sidebar-nav ul {
+        align-items: stretch;
+        gap: 0;
+    }
+
+    :where(.app-container) .sidebar-nav li a,
+    .sidebar-nav .sidebar-link-btn {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 12px;
+        width: 100%;
+        min-height: 48px !important;
+        padding: 0 16px;
+        text-align: left;
+        text-decoration: none;
+        font-size: var(--font-md);
+        font-weight: 600;
+        color: var(--text-secondary);
+        border-radius: var(--radius-lg);
+    }
+
+    :where(.app-container) .sidebar-nav li a[aria-current="page"] {
+        background: var(--primary-light);
+        color: var(--primary-accessible);
+        font-weight: 700;
+        box-shadow: inset 4px 0 0 var(--primary-dark);
+    }
+
+    :where(.app-container) .sidebar-nav li a svg,
+    .sidebar-nav .sidebar-link-btn svg {
+        width: 24px;
+        height: 24px;
+        flex: 0 0 24px;
+    }
+
+    .sidebar-nav .sidebar-link-btn svg {
+        color: var(--primary-dark);
+    }
+
+    .sidebar-badge-row {
+        width: 100%;
+    }
+
+    .sidebar-child-avatar,
+    .sidebar-child-avatar-fallback {
+        width: 24px;
+        height: 24px;
+    }
+
+    .sidebar-child-avatar-fallback {
+        font-size: 12px;
+    }
+
+    .sidebar-nav-section-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    .nav-unread-badge,
+    .mobile-badge {
+        font-size: 12px;
+        min-width: 20px;
+        height: 20px;
+    }
+
+    .sidebar-footer {
+        padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    }
+
+    .sidebar-logout {
+        min-height: 48px !important;
+        padding: 0 16px;
+        gap: 12px;
+        justify-content: flex-start;
+        text-align: left;
+        font-size: var(--font-md);
+    }
+
+    .sidebar-logout svg {
+        width: 24px;
+        height: 24px;
+        flex: 0 0 24px;
+    }
+
+    /* ContactTeacherModal: inline-styled, so the overrides need !important */
+    .ct-overlay {
+        padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)) !important;
+    }
+
+    .ct-panel {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        overflow: hidden;
+        padding: 0 !important;
+    }
+
+    .ct-head {
+        flex-shrink: 0;
+        padding: 8px 8px 8px 16px;
+        margin: 0 !important;
+        min-height: 56px;
+    }
+
+    .ct-form,
+    .ct-sent {
+        min-height: 0;
+        overflow-y: auto;
+        padding: 0 16px 16px !important;
+    }
+
+    .ct-form input,
+    .ct-form textarea {
+        min-height: 44px;
+    }
+
+    .ct-actions {
+        position: sticky;
+        bottom: 0;
+        background: var(--bg-primary);
+        padding-top: 8px;
+        margin-top: 0 !important;
+    }
+
+    .ct-intro,
+    .ct-opt,
+    .ct-sentmsg {
+        display: none;
+    }
+}
+
+/* Packets only where two badges fit beside the menu button and logo */
+@media (max-width: 400px) {
+    .nav-stat-item:has(> a.stat-badge.packets) {
+        display: none;
+    }
+}

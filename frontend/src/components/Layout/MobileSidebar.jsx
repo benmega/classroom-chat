@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { Home, User, Shield, FileCheck, History, RefreshCw, X, LogOut, MessageSquare, ShoppingCart, Map, Award, Settings, HelpCircle, ClipboardCheck } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
 import { getApiUrl } from '../../utils/apiUrl';
@@ -59,20 +59,20 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
                     <ul>
                         {isObserver ? (
                             <li>
-                                <Link to="/observer/dashboard" onClick={close}>
+                                <NavLink end to="/observer/dashboard" onClick={close}>
                                     <Home size={18} /> Dashboard
-                                </Link>
+                                </NavLink>
                             </li>
                         ) : isParent ? (
 
                             <>
                                 <li>
-                                    <Link to="/parent/dashboard" onClick={close}>
+                                    <NavLink end to="/parent/dashboard" onClick={close}>
                                         <Home size={18} /> Dashboard
-                                    </Link>
+                                    </NavLink>
                                 </li>
                                 <li>
-                                    <button onClick={() => { onContactTeacher(); close(); }} className="sidebar-link-btn" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%', background: 'none', border: 'none', padding: '0.75rem 1rem', color: 'var(--text-primary)', fontSize: '0.95rem', cursor: 'pointer', textAlign: 'left' }}>
+                                    <button onClick={() => { onContactTeacher(); close(); }} className="sidebar-link-btn">
                                         <HelpCircle size={18} /> Message Teacher
                                     </button>
                                 </li>
@@ -85,7 +85,7 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
                                             const displayName = child.nickname || child.username;
                                             return (
                                                 <li key={child.id}>
-                                                    <Link to={`/parent/report/${child.id}`} onClick={close}>
+                                                    <NavLink end to={`/parent/report/${child.id}`} onClick={close}>
                                                         {child.profile_picture_url && !child.profile_picture_url.includes('Default_pfp.jpg') ? (
                                                             <img
                                                                 src={getApiUrl(child.profile_picture_url)}
@@ -98,7 +98,7 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
                                                             </div>
                                                         )}
                                                         {displayName}'s Report
-                                                    </Link>
+                                                    </NavLink>
                                                 </li>
                                             );
                                         })}
@@ -109,69 +109,69 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
 
                             <>
                                 <li>
-                                    <Link to="/chat" onClick={close}>
-                                        <div className="nav-badge-container" style={{ display: 'inline-flex', alignItems: 'center', width: '100%' }}>
+                                    <NavLink end to="/chat" onClick={close}>
+                                        <div className="nav-badge-container sidebar-badge-row">
                                             <MessageSquare size={18} />
                                             <span style={{ marginLeft: '12px', flexGrow: 1 }}>Chat</span>
                                             {unreadCount > 0 && (
                                                 <span className="nav-unread-badge mobile-badge">{unreadCount}</span>
                                             )}
                                         </div>
-                                    </Link>
+                                    </NavLink>
                                 </li>
 
                                 <li>
-                                    <Link to="/profile" onClick={close}><User size={18} /> Profile</Link>
+                                    <NavLink end to="/profile" onClick={close}><User size={18} /> Profile</NavLink>
                                 </li>
 
                                 <li>
-                                    <Link to={user?.slug ? `/course-progress/${user.slug}` : '/profile'} onClick={close}>
+                                    <NavLink to={user?.slug ? `/course-progress/${user.slug}` : '/profile'} onClick={close}>
                                         <Map size={18} /> Learning Path
-                                    </Link>
+                                    </NavLink>
                                 </li>
 
                                 <li>
-                                    <Link to="/tests" onClick={close}><ClipboardCheck size={18} /> Tests</Link>
+                                    <NavLink end to="/tests" onClick={close}><ClipboardCheck size={18} /> Tests</NavLink>
                                 </li>
 
                                 {(user?.achievement_count ?? 0) > 0 && (
                                     <li>
-                                        <Link to="/achievements" onClick={close}><Award size={18} /> Achievements</Link>
+                                        <NavLink end to="/achievements" onClick={close}><Award size={18} /> Achievements</NavLink>
                                     </li>
                                 )}
 
                                 {user?.role === 'admin' && (
-                                    <li><Link to="/admin" onClick={close}><Shield size={18} /> Admin Panel</Link></li>
+                                    <li><NavLink end to="/admin" onClick={close}><Shield size={18} /> Admin Panel</NavLink></li>
                                 )}
 
                                 {user?.has_activity && (
                                     <li>
-                                        <Link to="/activity" onClick={close}>
-                                            <div className="nav-badge-container" style={{ display: 'inline-flex', alignItems: 'center', width: '100%' }}>
+                                        <NavLink end to="/activity" onClick={close}>
+                                            <div className="nav-badge-container sidebar-badge-row">
                                                 <History size={18} />
                                                 <span style={{ marginLeft: '12px', flexGrow: 1 }}>Activity</span>
                                                 {activityUnreadCount > 0 && (
                                                     <span className="nav-unread-badge mobile-badge">{activityUnreadCount}</span>
                                                 )}
                                             </div>
-                                        </Link>
+                                        </NavLink>
                                     </li>
                                 )}
 
                                 {(user?.duck_balance ?? 0) > 0 && (
-                                    <li><Link to="/bit-shift" onClick={close}><RefreshCw size={18} /> Bit Shift</Link></li>
+                                    <li><NavLink end to="/bit-shift" onClick={close}><RefreshCw size={18} /> Bit Shift</NavLink></li>
                                 )}
 
                                 {Math.abs(user?.packets ?? 0) > 0.00001 && (
-                                    <li><Link to="/shop" onClick={close}><ShoppingCart size={18} /> Reward Shop</Link></li>
+                                    <li><NavLink end to="/shop" onClick={close}><ShoppingCart size={18} /> Reward Shop</NavLink></li>
                                 )}
 
-                                <li><Link to="/submit-work" onClick={close}><FileCheck size={18} /> Submit Work</Link></li>
+                                <li><NavLink end to="/submit-work" onClick={close}><FileCheck size={18} /> Submit Work</NavLink></li>
                             </>
                         )}
 
 
-                        <li><Link to="/settings" onClick={close}><Settings size={18} /> Settings</Link></li>
+                        <li><NavLink end to="/settings" onClick={close}><Settings size={18} /> Settings</NavLink></li>
                     </ul>
                 </nav>
 

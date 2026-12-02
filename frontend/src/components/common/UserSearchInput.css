@@ -167,3 +167,19 @@
     font-weight: 600;
 }
 
+
+@media (max-width: 800px) {
+    .search-results-dropdown-common {
+        max-height: min(50dvh, 320px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .search-result-item-common {
+        min-height: 44px;
+    }
+
+    .result-username-common {
+        font-size: var(--font-xs);
+    }
+}

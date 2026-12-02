@@ -48,6 +48,7 @@ const ConfirmDialog = () => {
     return (
         <div
             ref={dialogRef}
+            className="cd-overlay"
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
@@ -68,7 +69,7 @@ const ConfirmDialog = () => {
             onClick={(e) => { if (e.target === e.currentTarget) handleCancel(); }}
         >
             <div
-                className="glass-panel"
+                className="glass-panel cd-panel"
                 style={{
                     width: '100%',
                     maxWidth: '420px',
@@ -79,13 +80,13 @@ const ConfirmDialog = () => {
                     textAlign: 'center'
                 }}
             >
-                <h3 id="confirm-dialog-title" style={{ margin: '0 0 1rem', fontSize: '1.25rem', color: 'var(--text-primary)' }}>
+                <h3 id="confirm-dialog-title" className="cd-title" style={{ margin: '0 0 1rem', fontSize: '1.25rem', color: 'var(--text-primary)' }}>
                     {config.options?.title || 'Are you sure?'}
                 </h3>
-                <p style={{ margin: '0 0 1.5rem', color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.5 }}>
+                <p className="cd-message" style={{ margin: '0 0 1.5rem', color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.5 }}>
                     {config.message}
                 </p>
-                <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <div className="cd-actions" style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                     {/* A destructive confirmation starts on Cancel, any other on Confirm */}
                     <button
                         type="button"
