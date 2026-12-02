@@ -573,7 +573,7 @@
     }
 }
 @media (max-width: 800px) {
-    .targeting-label-for,
+    .targeting-label-for:not([style]),
     .targeting-text,
     .send-label {
         position: absolute;
@@ -600,24 +600,67 @@
         display: contents;
     }
 
+    .feed-targeting > .targeting-label-for[style] {
+        order: 0;
+    }
+
     .feed-actions {
         margin-left: auto;
         gap: 0.25rem;
     }
 
+    .feed-toolbar::before {
+        content: "";
+        order: 1;
+        flex-basis: 100%;
+        height: 0;
+    }
+
+    .feed-toolbar .multiselect-dropdown {
+        order: 0;
+    }
+
+    .targeting-option,
+    .feed-actions {
+        order: 2;
+    }
+
     .targeting-option {
-        min-width: 44px;
-        min-height: 44px;
+        position: relative;
+        width: 44px;
+        height: 44px;
         justify-content: center;
-        gap: 0.25rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        color: var(--text-secondary);
     }
 
     .targeting-option input[type="checkbox"] {
-        width: 20px;
-        height: 20px;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+    }
+
+    .targeting-option:has(input:checked) {
+        background: var(--primary-light);
+        border-color: var(--primary-accessible);
+        color: var(--primary-dark);
+    }
+
+    .targeting-option:has(input:focus-visible) {
+        outline: 2px solid var(--primary-accessible);
+        outline-offset: 2px;
+    }
+
+    .toolbar-btn svg {
+        stroke: currentColor;
     }
 
     .chat-send-btn {
+        position: relative;
         background: var(--primary-accessible);
         min-width: 44px;
         justify-content: center;
@@ -634,13 +677,8 @@
     }
 
     .avatar-link {
-        position: relative;
-    }
-
-    .avatar-link::after {
-        content: "";
-        position: absolute;
-        inset: -4px;
+        padding: 4px;
+        margin: -4px;
     }
 
     .delete-message-btn {
