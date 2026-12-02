@@ -420,3 +420,20 @@
         display: none;
     }
 }
+
+@media (max-width: 800px) {
+    .project-info-page .info-text-box {
+        position: relative;
+    }
+
+    .project-info-page > .btn-secondary {
+        justify-content: flex-start;
+        min-height: 44px;
+        padding: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        color: var(--text-secondary);
+        font-weight: 600;
+    }
+}

@@ -1958,3 +1958,15 @@ a.cert-item:hover {
         background: var(--bg-primary);
     }
 }
+
+@media (max-width: 800px) {
+    .profile-page .header-background {
+        width: 100%;
+        aspect-ratio: auto;
+    }
+
+    .profile-page .btn-settings,
+    .profile-page .note-actions {
+        position: relative;
+    }
+}
