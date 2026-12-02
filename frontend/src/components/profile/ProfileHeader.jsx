@@ -74,11 +74,11 @@ const ProfileHeader = ({ target, isOwner, pfpInputRef, onPfpChange, editLink, on
                         <div className="profile-header-actions">
                             {(!target.classrooms || target.classrooms.length === 0) && onJoinClassroomClick && (
                                 <button className="btn-settings" onClick={onJoinClassroomClick}>
-                                    <LogIn size={14} /> Join<span className="btn-extra"> Classroom</span>
+                                    <LogIn size={14} /> {isPhone ? <span>Join<span className="btn-extra"> Classroom</span></span> : 'Join Classroom'}
                                 </button>
                             )}
                             <Link to={editLink || "/settings"} className="btn-settings">
-                                <User size={14} /> Edit<span className="btn-extra"> Profile</span>
+                                <User size={14} /> {isPhone ? <span>Edit<span className="btn-extra"> Profile</span></span> : 'Edit Profile'}
                             </Link>
                             {target.has_activity && (
                                 <Link to="/activity" className="btn-settings">
