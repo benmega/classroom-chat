@@ -387,3 +387,143 @@
     border-radius: var(--radius-lg);
     padding: 1.25rem;
 }
+
+@media (max-width: 800px) {
+    .observer-dashboard {
+        padding: 0;
+    }
+
+    .observer-dashboard .observer-header {
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.75rem;
+    }
+
+    .observer-dashboard .observer-title {
+        font-size: var(--font-xl);
+    }
+
+    .observer-dashboard .observer-subtitle {
+        display: none;
+    }
+
+    .observer-dashboard .observer-readonly-badge {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .observer-dashboard .observer-count-pill {
+        flex-shrink: 0;
+        font-size: var(--font-sm);
+    }
+
+    .observer-dashboard .observer-toolbar {
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+
+    .observer-dashboard .observer-search-box {
+        max-width: none;
+        flex: 1 1 100%;
+    }
+
+    .observer-dashboard .observer-search-box .observer-search-input {
+        padding: 0 0.75rem 0 2.5rem;
+        min-height: 44px;
+    }
+
+    .observer-dashboard .observer-track-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    .observer-dashboard .observer-track-tab {
+        min-height: 44px;
+        font-size: var(--font-sm);
+    }
+
+    .observer-dashboard .observer-grid {
+        gap: 0.75rem;
+    }
+
+    .observer-dashboard .observer-card {
+        padding: 0.75rem;
+        gap: 0.5rem;
+    }
+
+    .observer-dashboard .observer-avatar {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+
+    .observer-dashboard .observer-handle,
+    .observer-dashboard .observer-status-pill,
+    .observer-dashboard .observer-track-pill,
+    .observer-dashboard .observer-activity {
+        font-size: var(--font-xs);
+    }
+
+    .observer-dashboard .observer-total-levels {
+        font-size: var(--font-sm);
+    }
+
+    .observer-dashboard .observer-status-pill.offline,
+    .observer-dashboard .observer-recent-project {
+        display: none;
+    }
+
+    .observer-dashboard .observer-activity-text {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+
+    .observer-dashboard .observer-card-actions {
+        padding-top: 0;
+    }
+
+    .observer-dashboard .observer-action-btn {
+        min-height: 44px;
+        font-size: var(--font-sm);
+    }
+
+    .observer-dashboard .observer-empty-state {
+        padding: 1.5rem 1rem;
+    }
+
+    .observer-dashboard .observer-error-banner ~ .observer-empty-state {
+        display: none;
+    }
+
+    .observer-dashboard .observer-pagination {
+        justify-content: center;
+        margin-top: 1rem;
+    }
+
+    .observer-dashboard .observer-pagination-info {
+        text-align: center;
+        font-size: var(--font-xs);
+        width: 100%;
+    }
+
+    .observer-dashboard .observer-pagination-controls {
+        width: 100%;
+    }
+
+    .observer-dashboard .observer-page-btn {
+        flex: 1;
+        justify-content: center;
+        min-height: 44px;
+    }
+}

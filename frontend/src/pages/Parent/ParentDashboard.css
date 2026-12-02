@@ -871,3 +871,139 @@
     margin-bottom: 25px;
     box-shadow: var(--shadow-soft);
 }
+
+@media (max-width: 800px) {
+    .parent-dashboard {
+        height: auto;
+        min-height: 0;
+        overflow: visible;
+    }
+
+    .parent-dashboard .parent-body {
+        padding: 0;
+        gap: 1rem;
+    }
+
+    .parent-dashboard .parent-dashboard-layout {
+        gap: 1rem !important;
+        margin-top: 0;
+    }
+
+    .parent-dashboard .parent-dashboard-layout .right-column {
+        order: -1;
+    }
+
+    .parent-dashboard .dashboard-panel {
+        margin-bottom: 0;
+    }
+
+    .parent-dashboard .dashboard-panel-styled,
+    .parent-dashboard .dashboard-panel-styled-small {
+        padding: 1rem;
+    }
+
+    .parent-dashboard .panel-header-styled,
+    .parent-dashboard .panel-header-styled-small {
+        margin-bottom: 0.75rem;
+        padding-bottom: 0.75rem;
+    }
+
+    .parent-dashboard .panel-title-text {
+        font-size: var(--font-xl);
+    }
+
+    .parent-dashboard .panel-subtitle-text,
+    .parent-dashboard .text-xs {
+        font-size: var(--font-xs);
+    }
+
+    .parent-dashboard .text-0-85rem {
+        font-size: var(--font-sm);
+    }
+
+    .parent-dashboard .activity-empty-card {
+        padding: 0.75rem !important;
+    }
+
+    .parent-dashboard .activity-empty-card h4 {
+        font-size: var(--font-md) !important;
+    }
+
+    .parent-dashboard .activity-empty-card p {
+        font-size: var(--font-sm);
+    }
+
+    .parent-dashboard .activity-timeline {
+        max-height: none !important;
+        padding-right: 0 !important;
+    }
+
+    .parent-dashboard .timeline-item .flex-1 > div:first-child {
+        white-space: normal !important;
+    }
+
+    .parent-dashboard .child-card-menu {
+        position: relative;
+        top: auto;
+        right: auto;
+    }
+
+    .parent-dashboard .child-menu-dropdown {
+        right: 0;
+        top: 100%;
+    }
+
+    .parent-dashboard .menu-btn {
+        opacity: 1;
+    }
+
+    .parent-dashboard .child-menu-dropdown .menu-item {
+        font-size: var(--font-sm);
+        min-height: 44px;
+    }
+
+    .parent-dashboard.parent-loading {
+        padding: 0;
+    }
+
+    .parent-dashboard.parent-loading .glass-panel {
+        padding: 1rem;
+        height: auto;
+    }
+
+    .parent-dashboard .link-dialog {
+        padding: 1.25rem !important;
+        width: calc(100% - 2rem) !important;
+    }
+
+    .parent-dashboard .link-dialog .btn-secondary,
+    .parent-dashboard .link-dialog .btn-premium {
+        font-size: var(--font-sm) !important;
+        min-height: 44px;
+    }
+
+    .parent-dashboard .link-dialog-hint {
+        display: none;
+    }
+
+    .parent-dashboard .parent-empty-body {
+        min-height: 0;
+        justify-content: flex-start;
+    }
+
+    .parent-dashboard .parent-empty {
+        padding: 1rem;
+    }
+
+    .parent-dashboard .parent-empty__lead {
+        display: none;
+    }
+
+    .parent-dashboard .parent-empty__emoji {
+        font-size: 2rem;
+    }
+
+    .parent-dashboard .parent-empty__steps {
+        font-size: var(--font-sm);
+    }
+}

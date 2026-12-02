@@ -67,3 +67,26 @@
     background: var(--primary-color-hover, var(--blue-600));
     transform: translateY(-1px);
 }
+
+@media (max-width: 800px) {
+    .connect-child-page {
+        min-height: 0;
+        padding: 0;
+        align-items: flex-start;
+    }
+
+    .connect-child-card {
+        padding: 1.5rem 1rem;
+    }
+
+    .connect-child-card .btn-primary {
+        width: 100%;
+        min-height: 44px;
+        background: var(--primary-accessible);
+    }
+
+    .connect-child-card .spinner ~ p,
+    .connect-child-card .redirect-text {
+        display: none;
+    }
+}
