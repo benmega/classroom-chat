@@ -1162,6 +1162,13 @@
         padding: 0;
     }
 
+    .to-review-page .review-tab-item:not(.active),
+    .to-review-page .reward-label-row,
+    .to-review-page .btn-generate-comment,
+    .to-review-page .project-review-card .card-actions .btn-secondary {
+        position: relative;
+    }
+
     .to-review-page .review-tab-item:not(.active) .tab-label-group > span,
     .to-review-page .reward-field .field-label,
     .to-review-page .btn-generate-comment .btn-label,
