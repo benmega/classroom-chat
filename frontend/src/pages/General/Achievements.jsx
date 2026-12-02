@@ -9,6 +9,7 @@ import './Achievements.css';
 import '../../assets/css/sprite.css'; 
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 
 const Achievements = () => {
@@ -16,6 +17,8 @@ const Achievements = () => {
     const [achievements, setAchievements] = useState([]);
     const [userAchievements, setUserAchievements] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
+    const isPhone = useMediaQuery('(max-width: 800px)');
+    const [openId, setOpenId] = useState(null);
 
     useEffect(() => {
         const fetchAchievements = async () => {
@@ -160,6 +163,18 @@ const Achievements = () => {
                                 key={ach.id}
                                 className={`achievement-card ${isEarned ? 'earned' : 'locked'} ach-type-${ach.type}`}
                                 title={tooltipText}
+                                {...(isPhone && ach.description ? {
+                                    role: 'button',
+                                    tabIndex: 0,
+                                    'aria-expanded': openId === ach.id,
+                                    onClick: () => setOpenId(openId === ach.id ? null : ach.id),
+                                    onKeyDown: (e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            setOpenId(openId === ach.id ? null : ach.id);
+                                        }
+                                    },
+                                } : {})}
                             >
                                 <div className="ach-card-top">
                                     <div className="badge-wrapper">
@@ -174,12 +189,16 @@ const Achievements = () => {
                                     <div className="ach-info">
                                         <h3 className="achievement-name">{ach.name}</h3>
                                         {nextAchievement && (
-                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px', fontWeight: '600' }}>
+                                            <div className={`ach-next${!isEarned ? ' ach-next-self' : ''}`} style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px', fontWeight: '600' }}>
                                                 Next: {nextAchievement.name}
                                             </div>
                                         )}
                                     </div>
                                 </div>
+
+                                {isPhone && openId === ach.id && ach.description && (
+                                    <p className="ach-desc">{ach.description}</p>
+                                )}
 
                                 {nextAchievement ? (
                                     <div className="ach-card-footer">

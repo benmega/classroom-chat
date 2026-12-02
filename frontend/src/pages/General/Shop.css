@@ -318,3 +318,100 @@
     background: var(--bg-tertiary);
     color: var(--text-primary);
 }
+
+@media (max-width: 800px) {
+    .shop-page {
+        padding: 0;
+    }
+
+    .shop-items-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .shop-item-card:nth-last-child(-n+2) {
+        grid-column: auto;
+    }
+
+    .shop-item-card:hover {
+        transform: none;
+    }
+
+    .shop-item-header {
+        margin: 0.25rem 0;
+    }
+
+    .shop-preview.image-preview img,
+    .shop-item-card:nth-last-child(-n+2) .shop-preview.image-preview img {
+        aspect-ratio: 3 / 1;
+    }
+
+    .shop-item-info-btn {
+        width: 44px;
+        height: 44px;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .shop-item-info-btn:focus-visible {
+        outline: 2px solid var(--primary-accessible);
+        outline-offset: -4px;
+    }
+
+    .shop-item-info {
+        order: 2;
+        margin: 0 0 0.5rem;
+        padding: 0 0.5rem;
+        text-align: center;
+        font-size: var(--font-sm);
+        color: var(--text-secondary);
+    }
+
+    .shop-btn-purchase,
+    .shop-btn-equipped {
+        font-size: 1rem;
+        min-height: 44px;
+    }
+
+    .shop-btn-purchase {
+        background: var(--primary-accessible);
+    }
+
+    .shop-item-actions .shop-btn-equipped {
+        color: var(--primary-accessible);
+        border-color: var(--primary-accessible);
+        opacity: 1;
+    }
+
+    .shop-item-actions .shop-btn-equipped[style] {
+        background: var(--success-text) !important;
+        color: var(--text-on-primary) !important;
+    }
+
+    .shop-item-content [style*="font-size"],
+    .shop-item-actions [style*="font-size"] {
+        font-size: var(--font-sm) !important;
+    }
+
+    .mini-name {
+        font-size: var(--font-sm);
+    }
+
+    .mini-username {
+        font-size: var(--font-xs);
+    }
+
+    .shop-item-content [type="range"] {
+        height: 44px;
+    }
+
+    .shop-item-content [type="color"],
+    .shop-item-actions [type="color"] {
+        width: 44px !important;
+        height: 44px !important;
+    }
+
+    .shop-item-content .shop-channel-value {
+        display: none;
+    }
+}

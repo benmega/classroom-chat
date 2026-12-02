@@ -522,3 +522,92 @@
     }
     
 }
+
+@media (max-width: 800px) {
+    .achievements-page {
+        padding: 0;
+    }
+
+    .achievement-card:hover {
+        transform: none;
+        box-shadow: none;
+    }
+
+    .achievement-card[role="button"] {
+        cursor: pointer;
+    }
+
+    .achievement-card[role="button"]:focus-visible {
+        outline: 2px solid var(--primary-accessible);
+        outline-offset: 2px;
+    }
+
+    .ach-card-top {
+        padding: 0.65rem 0.8rem;
+        gap: 0.8rem;
+    }
+
+    :where(.achievements-page) .badge-wrapper {
+        width: 56px;
+        height: 56px;
+    }
+
+    :where(.achievements-page) .badge-wrapper .badge {
+        transform: translate(-50%, -50%) scale(0.4375);
+    }
+
+    .achievement-name {
+        font-size: 1rem;
+    }
+
+    .ach-info > div {
+        font-size: var(--font-sm) !important;
+    }
+
+    .ach-next-self {
+        display: none;
+    }
+
+    .ach-desc {
+        margin: 0;
+        padding: 0 0.8rem 0.65rem;
+        font-size: var(--font-sm);
+        color: var(--text-secondary);
+    }
+
+    .ach-card-footer {
+        padding: 0.5rem 0.8rem;
+    }
+
+    .ach-progress-bar-wrapper {
+        height: 24px;
+    }
+
+    .ach-progress-bar-fill {
+        background: color-mix(in srgb, var(--primary-color) 35%, transparent);
+    }
+
+    .ach-progress-text {
+        font-size: var(--font-sm);
+    }
+
+    .ach-reward-indicator {
+        font-size: var(--font-sm);
+    }
+
+    .ach-card-footer.completed {
+        padding: 0.4rem 0.8rem;
+    }
+
+    .ach-completed-text {
+        font-size: var(--font-sm);
+    }
+
+    .empty-achievements {
+        padding: 2rem 1rem;
+    }
+
+    .empty-achievements p {
+        display: none;
+    }
+}

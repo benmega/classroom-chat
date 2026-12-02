@@ -10,6 +10,7 @@ import './Shop.css'; // Let's use a standard CSS file
 import WallpaperCropModal from '../../components/profile/WallpaperCropModal';
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const hexToRgb = (hex) => {
     if (!hex || typeof hex !== 'string' || !hex.startsWith('#') || hex.length !== 7) return {r:250, g:204, b:21};
@@ -33,6 +34,8 @@ const Shop = () => {
     const [items, setItems] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [purchasingId, setPurchasingId] = useState(null);
+    const isPhone = useMediaQuery('(max-width: 800px)');
+    const [infoId, setInfoId] = useState(null);
     const purchasingRef = React.useRef(false);
     const [chatColor, setChatColor] = useState('#fac815');
     const [borderColor, setBorderColor] = useState('#fac815');
@@ -293,10 +296,30 @@ const Shop = () => {
                                         {item.name.replace('Profile ', '').replace('Permanent ', '').replace('Challenge ', '').replace('Font ', '')}
                                     </h3>
                                 </div>
-                                <div title={item.description} style={{ cursor: 'help', color: 'var(--text-muted)', display: 'flex', position: 'absolute', right: 0 }}>
+                                <div
+                                    title={item.description}
+                                    className="shop-item-info-btn"
+                                    style={{ cursor: 'help', color: 'var(--text-muted)', display: 'flex', position: 'absolute', right: 0 }}
+                                    {...(isPhone ? {
+                                        role: 'button',
+                                        tabIndex: 0,
+                                        'aria-label': item.name,
+                                        'aria-expanded': infoId === item.id,
+                                        onClick: () => setInfoId(infoId === item.id ? null : item.id),
+                                        onKeyDown: (e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                setInfoId(infoId === item.id ? null : item.id);
+                                            }
+                                        },
+                                    } : {})}
+                                >
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
                                 </div>
                             </div>
+                            {isPhone && infoId === item.id && (
+                                <p className="shop-item-info">{item.description}</p>
+                            )}
                             
                             <div className="shop-item-content">
                                 
@@ -306,9 +329,10 @@ const Shop = () => {
                                             <strong>User:</strong> <span style={{ color: chatColor || 'var(--accent-color)', textShadow: '0 0 2px var(--shadow-dark)' }}>This is a test message to preview!</span>
                                         </div>
                                         <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Test color:</span>
+                                            <span id="shop-test-color-label" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Test color:</span>
                                             <input 
                                                 type="color" 
+                                                aria-labelledby="shop-test-color-label" 
                                                 value={chatColor} 
                                                 onChange={(e) => setChatColor(e.target.value)}
                                                 style={{ width: '24px', height: '24px', padding: '0', cursor: 'pointer', border: 'none', background: 'transparent' }}
@@ -332,13 +356,14 @@ const Shop = () => {
                                             <div style={{ marginTop: '15px', width: '100%' }}>
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                                        <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>RGB Color:</span>
+                                                        <span id="shop-rgb-label" style={{ fontSize: '0.9rem', fontWeight: 600 }}>RGB Color:</span>
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                             <span style={{ fontSize: '0.8rem', fontFamily: 'monospace', color: 'var(--text-muted)' }}>
                                                                 {borderColor.startsWith('#') ? borderColor.toUpperCase() : '#FAC815'}
                                                             </span>
                                                             <input 
                                                                 type="color" 
+                                                                aria-labelledby="shop-rgb-label"
                                                                 value={borderColor.startsWith('#') ? borderColor : '#fac815'} 
                                                                 onChange={(e) => {
                                                                     setBorderColor(e.target.value);
@@ -373,7 +398,7 @@ const Shop = () => {
                                                                     value={val}
                                                                     onChange={(e) => handleRgbChange(channel, e.target.value)}
                                                                     onBlur={handleBorderColorSubmit}
-                                                                    className="form-control"
+                                                                    className="form-control shop-channel-value"
                                                                     style={{ width: '60px', padding: '4px', fontSize: '0.9rem', textAlign: 'center' }}
                                                                 />
                                                             </div>
@@ -432,9 +457,10 @@ const Shop = () => {
                                 {item.is_purchased ? (
                                     item.name === "Chat Font Color" ? (
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', justifyContent: 'space-between' }}>
-                                            <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Color:</span>
+                                            <span id="shop-color-label" style={{ fontSize: '0.9rem', fontWeight: 600 }}>Color:</span>
                                             <input 
                                                 type="color" 
+                                                aria-labelledby="shop-color-label" 
                                                 value={chatColor} 
                                                 onChange={handleColorChange}
                                                 onBlur={handleColorSubmit}
