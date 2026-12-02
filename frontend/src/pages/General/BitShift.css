@@ -679,6 +679,19 @@
         font-size: 2.9px;
     }
 
+    .bits-grid > :nth-child(1) .duck-text {
+        font-size: 2.1px;
+    }
+
+    .bits-grid > :nth-child(2) .duck-text {
+        font-size: 2.3px;
+    }
+
+    .bits-grid > :nth-child(3) .duck-text,
+    .bytes-grid > :nth-child(1) .duck-text {
+        font-size: 2.6px;
+    }
+
     .byte-row-container.expanded {
         max-height: none;
     }

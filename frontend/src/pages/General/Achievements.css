@@ -593,6 +593,9 @@
 
     .ach-reward-indicator {
         font-size: var(--font-sm);
+        width: 5rem;
+        box-sizing: border-box;
+        justify-content: center;
     }
 
     .ach-card-footer.completed {
