@@ -41,7 +41,7 @@
     }
 
     .test-result-bar-top {
-        margin-bottom: 0.25rem;
+        margin: -8px 0 0.25rem;
     }
 
     .test-result-print {

@@ -346,6 +346,35 @@ const TakeTest = () => {
     const deadlineMs = Number.isNaN(parsedDeadline) ? null : parsedDeadline;
     const promptId = `take-test-prompt-${question.number}`;
 
+    const renderDots = (afterPick) =>
+        questions.map((q, i) => {
+            const isAnswered = Boolean(answers[q.number]);
+            const isMarked = flagged.includes(q.number);
+            const state = [isAnswered ? 'answered' : 'unanswered', isMarked ? 'flagged' : null]
+                .filter(Boolean)
+                .join(', ');
+            return (
+                <button
+                    key={q.number}
+                    type="button"
+                    className={[
+                        'take-test-dot',
+                        isAnswered ? 'answered' : '',
+                        isMarked ? 'flagged' : '',
+                        i === index ? 'current' : '',
+                    ].filter(Boolean).join(' ')}
+                    aria-label={`Question ${q.number}, ${state}`}
+                    aria-current={i === index ? 'step' : undefined}
+                    onClick={() => {
+                        setIndex(i);
+                        afterPick?.();
+                    }}
+                >
+                    {q.number}
+                </button>
+            );
+        });
+
     return (
         <div className="take-test-page">
             <header className="take-test-top">
@@ -442,63 +471,14 @@ const TakeTest = () => {
                         </div>
                         {paletteOpen && (
                             <nav id="take-test-palette" className="take-test-palette" aria-label="Questions">
-                                {questions.map((q, i) => {
-                                    const isAnswered = Boolean(answers[q.number]);
-                                    const isMarked = flagged.includes(q.number);
-                                    const state = [isAnswered ? 'answered' : 'unanswered', isMarked ? 'flagged' : null]
-                                        .filter(Boolean)
-                                        .join(', ');
-                                    return (
-                                        <button
-                                            key={q.number}
-                                            type="button"
-                                            className={[
-                                                'take-test-dot',
-                                                isAnswered ? 'answered' : '',
-                                                isMarked ? 'flagged' : '',
-                                                i === index ? 'current' : '',
-                                            ].filter(Boolean).join(' ')}
-                                            aria-label={`Question ${q.number}, ${state}`}
-                                            aria-current={i === index ? 'step' : undefined}
-                                            onClick={() => {
-                                                setIndex(i);
-                                                setPaletteOpen(false);
-                                            }}
-                                        >
-                                            {q.number}
-                                        </button>
-                                    );
-                                })}
+                                {renderDots(() => setPaletteOpen(false))}
                             </nav>
                         )}
                     </aside>
                 ) : (
                     <aside className="take-test-side">
                         <nav className="take-test-palette" aria-label="Questions">
-                            {questions.map((q, i) => {
-                                const isAnswered = Boolean(answers[q.number]);
-                                const isMarked = flagged.includes(q.number);
-                                const state = [isAnswered ? 'answered' : 'unanswered', isMarked ? 'flagged' : null]
-                                    .filter(Boolean)
-                                    .join(', ');
-                                return (
-                                    <button
-                                        key={q.number}
-                                        type="button"
-                                        className={[
-                                            'take-test-dot',
-                                            isAnswered ? 'answered' : '',
-                                            isMarked ? 'flagged' : '',
-                                            i === index ? 'current' : '',
-                                        ].filter(Boolean).join(' ')}
-                                        aria-label={`Question ${q.number}, ${state}`}
-                                        aria-current={i === index ? 'step' : undefined}
-                                        onClick={() => setIndex(i)}
-                                    >
-                                        {q.number}
-                                    </button>
-                                );
-                            })}
+                            {renderDots()}
                         </nav>
                         <div className="take-test-progress">{answeredCount}/{total}</div>
                         <button type="button" className="btn-primary take-test-submit" onClick={handleSubmit} disabled={submitting}>

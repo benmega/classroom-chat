@@ -25,7 +25,7 @@ const STATE_LABEL = { correct: 'Correct', wrong: 'Wrong', skipped: 'Skipped' };
 const anchorId = (number) => `test-result-q${number}`;
 
 // One tile per question: the letter chosen and, when wrong, the key. Jumps to the question.
-function AnswerGrid({ review, onJump }) {
+function AnswerGrid({ review, onJump, phone = false }) {
     return (
         <ol className="test-result-grid">
             {review.map((q) => {
@@ -46,7 +46,7 @@ function AnswerGrid({ review, onJump }) {
                                 {q.flagged && <Flag size={10} aria-hidden="true" />}
                             </span>
                             <span className="test-result-tile-letters">
-                                {state === 'correct' ? chosen : `${chosen}→${q.answer}`}
+                                {state === 'correct' ? chosen : phone ? q.answer : `${chosen}→${q.answer}`}
                             </span>
                         </button>
                     </li>
@@ -92,7 +92,7 @@ function ReviewQuestion({ question, chosenLabel, phone = false, open = false, on
                                 {isSelected && <span className="test-result-mark">{chosenLabel}</span>}
                                 {isAnswer && (
                                     <span className="test-result-mark test-result-mark--answer">
-                                        <Check size={14} aria-hidden="true" /> <span className="test-result-mark-text">Correct</span>
+                                        <Check size={14} aria-hidden="true" /> {phone ? <span className="test-result-mark-text">Correct</span> : 'Correct'}
                                     </span>
                                 )}
                             </span>
@@ -290,7 +290,7 @@ const QuizResultView = ({ attempt, showStudent = false }) => {
                     {review && review.length > 0 && (
                         <section className="test-result-section" aria-label="Answers">
                             <h2>Answers</h2>
-                            <AnswerGrid review={review} onJump={jumpTo} />
+                            <AnswerGrid review={review} onJump={jumpTo} phone={phone} />
                         </section>
                     )}
 

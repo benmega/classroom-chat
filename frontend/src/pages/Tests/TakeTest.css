@@ -243,11 +243,19 @@
 
     .take-test-top {
         position: sticky;
-        top: 0;
+        top: -16px;
         z-index: 2;
-        padding: 0.5rem 0;
-        margin-bottom: 0.5rem;
+        margin: -16px 0 0.5rem;
+        padding: calc(16px + 0.25rem) 0 0.25rem;
         background: var(--bg-secondary);
+    }
+
+    .take-test-title {
+        min-width: 0;
+        overflow: hidden;
+        font-size: var(--font-lg);
+        white-space: nowrap;
+        text-overflow: ellipsis;
     }
 
     .take-test-layout {
@@ -270,7 +278,7 @@
 
     .take-test-nav {
         position: sticky;
-        bottom: 0;
+        bottom: calc(-1 * max(16px, env(safe-area-inset-bottom)));
         margin: 1rem -1rem -1rem;
         padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom));
         background: var(--bg-primary);
