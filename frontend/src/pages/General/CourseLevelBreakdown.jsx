@@ -10,6 +10,7 @@ import {
 } from '../../constants/courseProgress';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useAuthStore from '../../store/useAuthStore';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const COURSE_CONCEPTS = {
     'cc-junior': {
@@ -137,6 +138,7 @@ const CourseLevelBreakdown = () => {
     const navigate = useNavigate();
     const { slug } = useParams();
     const { user: authUser } = useAuthStore();
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const selectedNode = location.state?.selectedNode;
 
     const [userObj, setUserObj] = useState(location.state?.userObj || null);
@@ -254,12 +256,14 @@ const CourseLevelBreakdown = () => {
                     </div>
                     <div>
                         <h1 className="text-primary mt-4px mb-4px">{selectedNode.title}</h1>
-                        {trackName && <span className="text-secondary text-sm">{trackName}</span>}
+                        {trackName && <span className="breakdown-track-name text-secondary text-sm">{trackName}</span>}
                     </div>
                 </div>
                 <div className="breakdown-progress-summary text-right">
                     <span className="text-2rem font-bold text-primary">{progressPercent}%</span>
-                    <span className="text-secondary text-sm d-block">{completedLevelsCount}/{totalLevelsCount}<span className="breakdown-completed-word"> Completed</span></span>
+                    <span className="text-secondary text-sm d-block">{isPhone
+                        ? <>{completedLevelsCount}/{totalLevelsCount}<span className="breakdown-completed-word"> Completed</span></>
+                        : <>{completedLevelsCount}/{totalLevelsCount} Completed</>}</span>
                     <div className="course-progress-bar h-12px w-200px mt-0-5rem bg-surface-sec radius-full overflow-hidden">
                         <div
                             className="course-progress-fill h-100"
@@ -292,9 +296,9 @@ const CourseLevelBreakdown = () => {
                                 <span className="text-secondary text-xs">{is3D ? 'Project' : 'Level'} {nextLevelIndex + 1} of {levels.length}</span>
                             </div>
                         ) : (
-                            <div className="text-center p-1-5rem bg-success-subtle radius-md border-success" style={{ borderColor: '#10b981' }}>
+                            <div className="breakdown-done-box text-center p-1-5rem bg-success-subtle radius-md border-success" style={{ borderColor: '#10b981' }}>
                                 <Trophy className="text-success mb-0-5rem" size={32} />
-                                <h4 className="m-0 text-success font-bold">{is3D && totalLevelsCount === 0 ? 'Projects coming soon' : '100% Done'}</h4>
+                                <h4 className={`m-0 text-success font-bold ${is3D && totalLevelsCount === 0 ? '' : 'breakdown-done-text'}`}>{is3D && totalLevelsCount === 0 ? 'Projects coming soon' : '100% Done'}</h4>
                             </div>
                         )}
 

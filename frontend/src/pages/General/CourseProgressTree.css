@@ -1480,3 +1480,113 @@
         border-radius: var(--radius-full, 999px);
     }
 }
+
+@media (max-width: 800px) {
+    .node-tooltip {
+        display: none;
+    }
+
+    .breakdown-page-wrapper .back-button,
+    .breakdown-empty .back-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        min-height: 44px;
+        padding: 0 0.25rem;
+        margin: 0 0 0.5rem;
+        font-size: var(--font-sm);
+        font-weight: 600;
+        color: var(--text-secondary);
+        background: transparent;
+        border: none;
+        text-decoration: none;
+    }
+
+    .breakdown-progress-summary,
+    .breakdown-done-box {
+        position: relative;
+    }
+
+    .breakdown-progress-summary > span {
+        display: inline;
+        font-size: 1.25rem;
+        font-weight: 700;
+        margin-right: 0.5rem;
+    }
+
+    .breakdown-track-name {
+        display: none;
+    }
+
+    .breakdown-done-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    .breakdown-done-box {
+        background: transparent;
+        border: 0;
+        padding: 0.5rem 0;
+    }
+
+    .next-level-card-content {
+        background: transparent;
+        border-left: 0 !important;
+        padding: 0;
+    }
+
+    .levels-grid-checklist {
+        gap: 0;
+    }
+
+    .level-row-item {
+        background: transparent;
+        border: 0;
+        border-bottom: 1px solid var(--border-subtle);
+        border-left: 0 !important;
+        border-radius: 0;
+        opacity: 1 !important;
+        padding: 0.75rem 0;
+    }
+
+    .level-row-item.status-completed {
+        flex-wrap: nowrap;
+        align-items: center;
+        min-height: 40px;
+        padding: 0.25rem 0;
+        opacity: 0.7 !important;
+    }
+
+    .level-row-item.status-completed > div:first-child {
+        flex: 1 1 0;
+    }
+
+    .level-row-item.status-completed .level-row-actions {
+        width: auto;
+    }
+
+    .level-row-item.status-completed .level-status-dot {
+        width: 1.5rem !important;
+        height: 1.5rem !important;
+    }
+
+    .level-row-actions .btn-project-action {
+        background: transparent;
+        color: var(--modeling3d-text);
+    }
+
+    .level-status-tag-3d {
+        padding: 0.25rem 0.5rem;
+    }
+}
+
+@media (max-width: 800px) {
+    .level-row-item:hover {
+        background: transparent;
+    }
+}
