@@ -429,11 +429,35 @@
         width: 6.4rem;
         height: 6.4rem;
     }
-    /* No hover on touch: the photo label is always shown */
+    /* No hover on touch: a camera badge on the avatar edge marks the tap target, the label is screen-reader only */
+    .edit-profile-page {
+        background: none;
+    }
+    .profile-settings-header .avatar-wrapper {
+        overflow: visible;
+    }
+    .profile-settings-header .preview-avatar {
+        border-radius: 50%;
+    }
     :where(.edit-profile-page) .upload-overlay {
         opacity: 1;
-        background: rgba(15, 23, 42, 0.45);
-        font-size: var(--font-xs);
+        background: transparent;
+        padding: 0;
+        border-radius: 50%;
+    }
+    .avatar-camera-badge {
+        position: absolute;
+        right: -4px;
+        bottom: -4px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: var(--primary-accessible);
+        color: var(--text-on-primary);
+        border: 2px solid var(--bg-primary);
     }
     .profile-username {
         font-size: 1.75rem;
@@ -451,6 +475,28 @@
     }
     .edit-profile-page .about-me-textarea {
         min-height: 100px;
+    }
+    .about-me-container-wrapper {
+        padding: 0;
+        background: none;
+        overflow: visible;
+    }
+    .about-me-wave-bg {
+        display: none;
+    }
+    .edit-profile-page .form-control,
+    .edit-profile-page .security-panel .form-control,
+    .edit-profile-page .about-me-textarea {
+        padding: 0.75rem 1rem;
+        border: 1.5px solid var(--border-subtle);
+        border-radius: 12px;
+        background: var(--bg-primary);
+    }
+    .edit-profile-page .security-panel .form-control {
+        padding-right: 3rem;
+    }
+    .edit-profile-page .form-control.readonly {
+        background: var(--slate-100);
     }
     .connection-code-box {
         padding: 1rem;

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 
-import { Save, X, Eye, EyeOff, Copy } from 'lucide-react';
+import { Save, X, Eye, EyeOff, Copy, Camera } from 'lucide-react';
 import client from '../../api/client';
 import toast from 'react-hot-toast';
 import useAuthStore from '../../store/useAuthStore';
@@ -11,6 +11,7 @@ import { getErrorMessage } from '../../utils/apiError';
 import { PROFILE_PICTURE_TYPES, validateProfilePicture } from '../../utils/profilePicture';
 import { ConnectionCardModal } from '../../components/admin/AdminModals';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const serverPreviewUrl = (u) => (
     u?.profile_picture ? getApiUrl(`/user/profile_pictures/${u.profile_picture}`) : getApiUrl('/static/images/Default_pfp.jpg')
@@ -19,6 +20,7 @@ const serverPreviewUrl = (u) => (
 const EditProfile = () => {
     useDocumentTitle('Settings');
     const { user, refreshUser } = useAuthStore();
+    const isPhone = useMediaQuery('(max-width: 800px)');
     
     const [nickname, setNickname] = useState('');
     const [bio, setBio] = useState('');
@@ -191,7 +193,14 @@ const EditProfile = () => {
                                 fallbackType="avatar"
                             />
                             <label htmlFor="pfp-upload" className="upload-overlay">
-                                <span>Change Photo</span>
+                                {isPhone ? (
+                                    <>
+                                        <span className="sr-only">Change Photo</span>
+                                        <span className="avatar-camera-badge" aria-hidden="true"><Camera size={18} /></span>
+                                    </>
+                                ) : (
+                                    <span>Change Photo</span>
+                                )}
                                 <input 
                                     key={profilePic ? 'pfp-selected' : 'pfp-empty'}
                                     type="file" 

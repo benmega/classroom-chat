@@ -994,3 +994,37 @@ label.file-upload-btn:has(input:focus-visible) {
         overflow-wrap: anywhere;
     }
 }
+
+@media (max-width: 800px) {
+    .manage-project-form .manage-project-grid {
+        grid-template-rows: minmax(min-content, 1fr) auto;
+    }
+    .manage-project-form .form-column {
+        padding: 1rem;
+        border-radius: var(--radius-lg);
+    }
+    .manage-project-form .form-wizard-header .step {
+        flex: 1 1 auto;
+        padding: 0.5rem 0.125rem;
+        font-size: var(--font-sm);
+    }
+    .manage-project-form .form-wizard-header:not(:has(.step:nth-child(4))) .step {
+        white-space: nowrap;
+    }
+    /* One row: tabs already move between steps, so Back and Next go once Update is there */
+    .manage-project-form .footer-actions:has(.btn-save) .btn-secondary-outline,
+    .manage-project-form .footer-actions .btn-primary:not(:last-child) {
+        display: none;
+    }
+    .manage-project-form .floating-action-bar {
+        flex-wrap: nowrap;
+    }
+    .manage-project-form .footer-actions {
+        flex: 1;
+        justify-content: flex-end;
+    }
+    .manage-project-form .btn-save {
+        padding: 12px;
+        gap: 6px;
+    }
+}
