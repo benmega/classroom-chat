@@ -218,3 +218,90 @@
     height: 100%;
     object-fit: cover;
 }
+
+@media (max-width: 800px) {
+    .admin-standard-projects-page > .card {
+        padding: 0 !important; /* beats the inline padding */
+        background: none;
+        border: 0;
+        box-shadow: none;
+    }
+
+    /* Compact rows instead of 1:1 squares; the achievement and course cards share these classes */
+    :where(.admin-body) .projects-grid {
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+    }
+
+    :where(.admin-body) .project-card {
+        aspect-ratio: auto;
+        flex-direction: row;
+        align-items: center;
+        min-height: 72px;
+    }
+
+    :where(.admin-body) .project-card:hover {
+        transform: none;
+        box-shadow: none;
+    }
+
+    .project-card-open {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .project-card-header {
+        width: 64px;
+        height: 64px;
+        flex: none;
+        margin: 4px;
+        overflow: hidden;
+        border-bottom: 0;
+        border-radius: var(--radius-md);
+    }
+
+    .project-card-body {
+        justify-content: center;
+        gap: 0.25rem;
+        min-width: 0;
+        padding: 0.5rem 56px 0.5rem 0.75rem;
+    }
+
+    .project-card-title {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+
+    .project-card-desc {
+        display: none;
+    }
+
+    .project-type-tag {
+        font-size: var(--font-xs);
+    }
+
+    .project-remove-btn {
+        top: 50%;
+        right: 4px;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        transform: translateY(-50%);
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .standard-project-form-row {
+        gap: 1rem;
+    }
+
+    .admin-input-subtle {
+        min-height: 44px;
+    }
+
+    .image-url-label {
+        font-size: var(--font-xs);
+    }
+}

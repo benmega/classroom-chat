@@ -138,3 +138,36 @@
   background: rgba(220, 38, 38, 0.1);
   color: var(--error-color, #dc2626);
 }
+
+@media (max-width: 800px) {
+  .csv-modal-container {
+    padding: 0;
+  }
+
+  .csv-modal-description {
+    display: none;
+  }
+
+  .csv-modal-intro {
+    justify-content: flex-end;
+  }
+
+  .btn-download-sample {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .csv-dropzone {
+    padding: 1.25rem 1rem;
+  }
+
+  .file-name {
+    max-width: 50vw;
+  }
+
+  .btn-remove-file {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

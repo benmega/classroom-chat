@@ -237,7 +237,7 @@ const AdminTests = () => {
                                     <tr key={quiz.slug}>
                                         <td>{quiz.title}</td>
                                         <td>{quiz.question_count}</td>
-                                        <td>{quiz.submitted_count}</td>
+                                        <td data-label="Submitted">{quiz.submitted_count}</td>
                                         <td>{quiz.average_percent == null ? '-' : `${quiz.average_percent}%`}</td>
                                         <td>
                                             <button
@@ -250,7 +250,7 @@ const AdminTests = () => {
                                             </button>
                                         </td>
                                         {TOGGLES.map((t) => (
-                                            <td key={t.key}>
+                                            <td key={t.key} data-label={t.label}>
                                                 <input
                                                     type="checkbox"
                                                     className="admin-tests-check"
@@ -260,7 +260,7 @@ const AdminTests = () => {
                                                 />
                                             </td>
                                         ))}
-                                        <td>
+                                        <td data-label="Time limit (min)">
                                             <TimeLimitInput
                                                 quiz={quiz}
                                                 onCommit={(minutes) => saveSetting(quiz, { time_limit_minutes: minutes })}

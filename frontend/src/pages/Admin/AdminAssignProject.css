@@ -114,3 +114,121 @@
     border-radius: 3px 3px 0 0;
 }
 
+
+@media (max-width: 800px) {
+    /* ManageProject.css clips its page to one screen; here the page scrolls with the admin body */
+    .admin-projects-page .manage-project-page {
+        flex: none;
+        height: auto;
+        overflow: visible;
+    }
+
+    .admin-projects-page .preview-pane {
+        display: none;
+    }
+
+    .admin-projects-page .form-group {
+        margin-bottom: 1rem;
+    }
+
+    .admin-projects-page .user-search-group {
+        position: relative;
+    }
+
+    .aap-dropdown {
+        max-height: 40dvh;
+    }
+
+    .aap-dropdown .search-result-item {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 44px;
+        padding: 0 0.75rem;
+    }
+
+    .search-input-wrapper-styled {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 44px;
+    }
+
+    .search-input-wrapper-styled:focus-within {
+        box-shadow: var(--focus-ring);
+    }
+
+    .search-input-wrapper-styled .search-input-field-styled,
+    .search-input-wrapper-styled:focus-within .search-input-field-styled {
+        min-width: 0;
+        padding: 0;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        outline: 2px solid transparent;
+    }
+
+    /* Icons, with the label only on the active tab; the text node stays in the DOM as the name */
+    .tab-navigation {
+        gap: 0.25rem;
+        margin-bottom: 1rem;
+    }
+
+    .tab-navigation .tab-btn {
+        flex: 0 0 44px;
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+        padding: 0;
+        font-size: 0;
+    }
+
+    .tab-navigation .tab-btn.active {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        font-size: 0.95rem;
+    }
+
+    .tab-navigation .tab-btn svg {
+        flex: none;
+        width: 22px;
+        height: 22px;
+    }
+
+    .code-section .hint {
+        display: none;
+    }
+
+    .code-editor {
+        min-height: 40dvh;
+    }
+
+    .sticky-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        display: flex;
+        gap: 0.5rem;
+        padding: 0.5rem 0;
+        background: var(--bg-secondary);
+        box-shadow: 0 16px 0 var(--bg-secondary);
+    }
+
+    .sticky-footer .btn-cancel {
+        padding: 0 1rem;
+        background: var(--bg-primary);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+    }
+
+    .sticky-footer .action-group {
+        flex: 1;
+    }
+
+    .sticky-footer .btn-save {
+        width: 100%;
+        justify-content: center;
+    }
+}

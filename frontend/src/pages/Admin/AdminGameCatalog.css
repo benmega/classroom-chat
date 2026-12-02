@@ -214,3 +214,119 @@
   background: var(--primary-light, #e0f7fa);
   text-decoration: underline;
 }
+
+@media (max-width: 800px) {
+  .admin-game-catalog .catalog-content-card {
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  :where(.admin-game-catalog) .table-responsive {
+    overflow: visible;
+  }
+
+  /* Each game becomes a card: title and play link on top, milestone, rating and verified below */
+  .catalog-table,
+  .catalog-table tbody {
+    display: block;
+  }
+
+  .catalog-table {
+    position: relative;
+  }
+
+  .catalog-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .catalog-table tbody tr,
+  .catalog-table tbody tr:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 0.5rem;
+    padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+  }
+
+  .catalog-table tbody td {
+    padding: 0;
+  }
+
+  .catalog-table tbody td:nth-child(2),
+  .catalog-table tbody td:nth-child(4),
+  .catalog-table tbody td:nth-child(6) {
+    display: none;
+  }
+
+  .catalog-table tbody td:nth-child(1) {
+    flex: 1 1 0;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .catalog-table tbody td:nth-child(8) {
+    order: 2;
+  }
+
+  .catalog-table tbody td:nth-child(3) {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .catalog-table tbody td:nth-child(5),
+  .catalog-table tbody td:nth-child(7) {
+    order: 4;
+  }
+
+  /* Sample CSV keeps its icon and its accessible name; the label is read, not shown */
+  .admin-game-catalog .d-flex .secondary-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .admin-game-catalog .d-flex .secondary-btn {
+    position: relative;
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .game-comment-text {
+    white-space: normal;
+  }
+
+  .game-launch-link {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .platform-tag,
+  .milestone-pill,
+  .challenge-tag,
+  .game-comment-text,
+  .badge-account-required {
+    font-size: var(--font-xs);
+  }
+
+  .rating-pill,
+  .badge-account-optional,
+  .badge-verified,
+  .game-launch-link {
+    font-size: var(--font-sm);
+  }
+}

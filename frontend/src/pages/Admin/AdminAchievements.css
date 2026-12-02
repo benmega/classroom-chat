@@ -263,3 +263,65 @@
     object-fit: contain;
 }
 
+
+@media (max-width: 800px) {
+    .admin-achievements-page > .card:not(.achievement-form-container) {
+        padding: 0 !important; /* beats the inline padding */
+        background: none;
+        border: 0;
+        box-shadow: none;
+    }
+
+    /* The badge sprite is 128px; the list thumbnail is 64px */
+    .admin-achievements-page .project-card-header .badge {
+        position: static;
+        flex: none;
+        margin: -32px;
+        transform: scale(0.5);
+        transform-origin: center;
+    }
+
+    .admin-achievements-page > .d-flex > h2 {
+        font-size: var(--font-xl);
+        line-height: 1.2;
+    }
+
+    /* The label stays in the DOM as the accessible name */
+    .admin-achievements-page > .d-flex > .secondary-btn {
+        width: 44px;
+        padding: 0;
+        justify-content: center;
+        font-size: 0;
+    }
+
+    :where(.admin-achievements-page) .achievement-form-container {
+        gap: 1rem;
+        padding: 1rem;
+    }
+
+    .admin-achievements-page .achievement-preview-panel,
+    .admin-achievements-page .hint {
+        display: none;
+    }
+
+    .admin-achievements-page .form-group label {
+        font-size: var(--font-sm);
+    }
+
+    .admin-achievements-page .form-group :is(input:not([type="file"]), select, textarea) {
+        min-height: 44px;
+    }
+
+    .admin-achievements-page .form-row {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .file-label {
+        min-height: 44px;
+    }
+
+    .admin-achievements-page .btn-submit {
+        min-height: 48px;
+    }
+}
