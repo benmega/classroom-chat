@@ -87,10 +87,33 @@
     color: var(--text-muted);
 }
 
-@media (max-width: 520px) {
+@media (max-width: 800px) {
     .tests-page {
-        padding: 1rem;
+        padding: 0;
     }
+
+    .tests-row-desc {
+        display: none;
+    }
+
+    .tests-row-scores {
+        gap: 8px;
+    }
+
+    .tests-score {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .tests-loading > * {
+        height: 130px !important;
+    }
+}
+
+@media (max-width: 520px) {
 
     .tests-row {
         flex-direction: column;

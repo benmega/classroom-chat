@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useMediaQuery from '../../hooks/useMediaQuery';
 import diagramStyles from './quizDiagramStyles';
 
 const MIN_HEIGHT = 40;
+const WIDE_SVG_PX = 520;
 
 const buildDocument = (html) =>
     `<!doctype html><html><head><meta charset="utf-8"><style>${diagramStyles}</style>` +
@@ -16,6 +18,8 @@ const DiagramFrame = ({ html, title = 'Diagram' }) => {
     const frameRef = useRef(null);
     const observerRef = useRef(null);
     const [height, setHeight] = useState(MIN_HEIGHT);
+    const [wide, setWide] = useState(false);
+    const phone = useMediaQuery('(max-width: 800px)');
     const srcDoc = useMemo(() => (html ? buildDocument(html) : ''), [html]);
 
     const disconnect = useCallback(() => {
@@ -33,6 +37,8 @@ const DiagramFrame = ({ html, title = 'Diagram' }) => {
     const handleLoad = useCallback(() => {
         disconnect();
         measure();
+        // Fixed-viewBox drawings shrink to unreadable text on a phone: give them room and scroll inside the frame.
+        setWide(Boolean(frameRef.current?.contentDocument?.querySelector?.('svg[viewBox]')));
         const body = frameRef.current?.contentDocument?.body;
         if (body && typeof ResizeObserver !== 'undefined') {
             observerRef.current = new ResizeObserver(measure);
@@ -44,7 +50,7 @@ const DiagramFrame = ({ html, title = 'Diagram' }) => {
 
     if (!html) return null;
 
-    return (
+    const frame = (
         <iframe
             ref={frameRef}
             className="quiz-diagram-frame"
@@ -52,9 +58,11 @@ const DiagramFrame = ({ html, title = 'Diagram' }) => {
             sandbox="allow-same-origin"
             srcDoc={srcDoc}
             onLoad={handleLoad}
-            style={{ height, width: '100%', border: 0, display: 'block' }}
+            style={{ height, width: phone && wide ? `max(100%, ${WIDE_SVG_PX}px)` : '100%', border: 0, display: 'block' }}
         />
     );
+
+    return phone ? <div style={{ overflowX: 'auto' }}>{frame}</div> : frame;
 };
 
 export default DiagramFrame;

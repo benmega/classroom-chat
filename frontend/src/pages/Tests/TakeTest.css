@@ -238,18 +238,87 @@
 
 @media (max-width: 800px) {
     .take-test-page {
-        padding: 1rem;
+        padding: 0;
+    }
+
+    .take-test-top {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 0.5rem 0;
+        margin-bottom: 0.5rem;
+        background: var(--bg-secondary);
     }
 
     .take-test-layout {
         grid-template-columns: minmax(0, 1fr);
     }
 
+    .take-test-card,
+    .take-test-side {
+        padding: 1rem;
+    }
+
     .take-test-side {
         position: static;
     }
 
+    .take-test-options,
+    .take-test-nav {
+        gap: 8px;
+    }
+
+    .take-test-nav {
+        position: sticky;
+        bottom: 0;
+        margin: 1rem -1rem -1rem;
+        padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom));
+        background: var(--bg-primary);
+        border-top: 1px solid var(--border-subtle);
+        border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    }
+
+    .take-test-diagram {
+        border: 0;
+        border-radius: 0;
+    }
+
+    .take-test-side-bar {
+        display: flex;
+        gap: 8px;
+    }
+
+    .take-test-progress-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        flex: 1;
+    }
+
+    .take-test-submit {
+        flex: 1;
+        width: auto;
+    }
+
     .take-test-palette {
-        grid-template-columns: repeat(10, 1fr);
+        grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+        gap: 8px;
+    }
+
+    .take-test-dot {
+        aspect-ratio: auto;
+        height: 44px;
+    }
+
+    .take-test-dot.flagged {
+        border-top-width: 1px;
+        box-shadow: inset 0 0 0 2px var(--amber-700);
+    }
+
+    .take-test-back {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
     }
 }

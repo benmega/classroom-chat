@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { ChevronDown } from 'lucide-react';
 import { saveAttempt, startAttempt, submitAttempt } from '../../api/quizzes';
 import { getErrorMessage } from '../../utils/apiError';
 import { showConfirm } from '../../utils/confirm';
@@ -9,6 +10,7 @@ import DiagramFrame from '../../components/quiz/DiagramFrame';
 import Skeleton from '../../components/common/Skeleton';
 import './TakeTest.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const SAVE_DEBOUNCE_MS = 800;
 const SAVE_INTERVAL_MS = 15000;
@@ -79,6 +81,8 @@ const TakeTest = () => {
     const [index, setIndex] = useState(0);
     const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
     const [submitting, setSubmitting] = useState(false);
+    const [paletteOpen, setPaletteOpen] = useState(false);
+    const phone = useMediaQuery('(max-width: 800px)');
 
     const attemptIdRef = useRef(null);
     const answersRef = useRef({});
@@ -235,6 +239,11 @@ const TakeTest = () => {
             if (dirtyRef.current) flush({ quiet: true });
         };
     }, [phase, flush]);
+
+    // A new question opens at its prompt, not wherever the last one was scrolled to.
+    useEffect(() => {
+        if (phone) document.getElementById('main-content')?.scrollTo?.({ top: 0 });
+    }, [index, phone]);
 
     const questions = attempt?.questions;
     const total = questions?.length ?? 0;
@@ -414,38 +423,89 @@ const TakeTest = () => {
                     </div>
                 </section>
 
-                <aside className="take-test-side">
-                    <nav className="take-test-palette" aria-label="Questions">
-                        {questions.map((q, i) => {
-                            const isAnswered = Boolean(answers[q.number]);
-                            const isMarked = flagged.includes(q.number);
-                            const state = [isAnswered ? 'answered' : 'unanswered', isMarked ? 'flagged' : null]
-                                .filter(Boolean)
-                                .join(', ');
-                            return (
-                                <button
-                                    key={q.number}
-                                    type="button"
-                                    className={[
-                                        'take-test-dot',
-                                        isAnswered ? 'answered' : '',
-                                        isMarked ? 'flagged' : '',
-                                        i === index ? 'current' : '',
-                                    ].filter(Boolean).join(' ')}
-                                    aria-label={`Question ${q.number}, ${state}`}
-                                    aria-current={i === index ? 'step' : undefined}
-                                    onClick={() => setIndex(i)}
-                                >
-                                    {q.number}
-                                </button>
-                            );
-                        })}
-                    </nav>
-                    <div className="take-test-progress">{answeredCount}/{total}</div>
-                    <button type="button" className="btn-primary take-test-submit" onClick={handleSubmit} disabled={submitting}>
-                        Submit
-                    </button>
-                </aside>
+                {phone ? (
+                    <aside className="take-test-side">
+                        <div className="take-test-side-bar">
+                            <button
+                                type="button"
+                                className="btn-secondary take-test-progress-toggle"
+                                aria-expanded={paletteOpen}
+                                aria-controls="take-test-palette"
+                                onClick={() => setPaletteOpen((open) => !open)}
+                            >
+                                {answeredCount}/{total}
+                                <ChevronDown size={16} aria-hidden="true" />
+                            </button>
+                            <button type="button" className="btn-primary take-test-submit" onClick={handleSubmit} disabled={submitting}>
+                                Submit
+                            </button>
+                        </div>
+                        {paletteOpen && (
+                            <nav id="take-test-palette" className="take-test-palette" aria-label="Questions">
+                                {questions.map((q, i) => {
+                                    const isAnswered = Boolean(answers[q.number]);
+                                    const isMarked = flagged.includes(q.number);
+                                    const state = [isAnswered ? 'answered' : 'unanswered', isMarked ? 'flagged' : null]
+                                        .filter(Boolean)
+                                        .join(', ');
+                                    return (
+                                        <button
+                                            key={q.number}
+                                            type="button"
+                                            className={[
+                                                'take-test-dot',
+                                                isAnswered ? 'answered' : '',
+                                                isMarked ? 'flagged' : '',
+                                                i === index ? 'current' : '',
+                                            ].filter(Boolean).join(' ')}
+                                            aria-label={`Question ${q.number}, ${state}`}
+                                            aria-current={i === index ? 'step' : undefined}
+                                            onClick={() => {
+                                                setIndex(i);
+                                                setPaletteOpen(false);
+                                            }}
+                                        >
+                                            {q.number}
+                                        </button>
+                                    );
+                                })}
+                            </nav>
+                        )}
+                    </aside>
+                ) : (
+                    <aside className="take-test-side">
+                        <nav className="take-test-palette" aria-label="Questions">
+                            {questions.map((q, i) => {
+                                const isAnswered = Boolean(answers[q.number]);
+                                const isMarked = flagged.includes(q.number);
+                                const state = [isAnswered ? 'answered' : 'unanswered', isMarked ? 'flagged' : null]
+                                    .filter(Boolean)
+                                    .join(', ');
+                                return (
+                                    <button
+                                        key={q.number}
+                                        type="button"
+                                        className={[
+                                            'take-test-dot',
+                                            isAnswered ? 'answered' : '',
+                                            isMarked ? 'flagged' : '',
+                                            i === index ? 'current' : '',
+                                        ].filter(Boolean).join(' ')}
+                                        aria-label={`Question ${q.number}, ${state}`}
+                                        aria-current={i === index ? 'step' : undefined}
+                                        onClick={() => setIndex(i)}
+                                    >
+                                        {q.number}
+                                    </button>
+                                );
+                            })}
+                        </nav>
+                        <div className="take-test-progress">{answeredCount}/{total}</div>
+                        <button type="button" className="btn-primary take-test-submit" onClick={handleSubmit} disabled={submitting}>
+                            Submit
+                        </button>
+                    </aside>
+                )}
             </div>
         </div>
     );

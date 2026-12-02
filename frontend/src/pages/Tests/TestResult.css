@@ -35,6 +35,20 @@
     color: var(--text-muted);
 }
 
+@media (max-width: 800px) {
+    .test-result-page {
+        padding: 0 0 1rem;
+    }
+
+    .test-result-bar-top {
+        margin-bottom: 0.25rem;
+    }
+
+    .test-result-print {
+        display: none;
+    }
+}
+
 @media print {
     .test-result-bar-top {
         display: none;
