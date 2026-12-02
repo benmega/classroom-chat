@@ -651,6 +651,44 @@
         min-width: 0;
     }
 
+    /* One even 16px rhythm between sections */
+    .admin-dashboard .stats-grid {
+        margin-bottom: 16px;
+    }
+
+    .admin-dashboard .dashboard-layout {
+        gap: 16px;
+    }
+
+    .admin-dashboard .main-content {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .admin-dashboard .insights-grid {
+        gap: 16px;
+        margin-top: 16px;
+    }
+
+    .admin-dashboard .card {
+        margin-bottom: 0;
+    }
+
+    /* Flatten the controls: no card around the rows, no card around the multiplier */
+    .admin-dashboard .admin-controls-card {
+        padding: 0;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+    }
+
+    .admin-dashboard .setting-item.multiplier {
+        padding: 0;
+        background: transparent;
+        border: 0;
+    }
+
     .admin-dashboard .stat-card.clickable:hover,
     .admin-dashboard .action-item:hover {
         transform: none;

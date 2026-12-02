@@ -1131,13 +1131,18 @@
 }
 
 @media (max-width: 800px) {
-    /* Tabs: icons only, wrapping; the active tab keeps its label and the count badge sits on the corner */
+    /* Tabs: one row of equal icon columns; the active tab's label is a caption under the row */
     .to-review-page .review-tabs-pane {
-        flex-direction: row;
-        flex-wrap: wrap;
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0;
         overflow: visible;
         white-space: normal;
-        gap: 8px;
+        padding: 0 0 28px;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
     }
 
     .to-review-page .review-dashboard-layout {
@@ -1146,19 +1151,18 @@
     }
 
     .to-review-page .review-tab-item {
-        position: relative;
         justify-content: center;
-        width: 44px;
+        width: auto;
+        min-width: 0 !important;
+        height: 44px;
         padding: 0;
     }
 
     .to-review-page .review-tab-item.active {
-        width: auto;
-        padding: 0 12px;
+        padding: 0;
     }
 
     .to-review-page .review-tab-item:not(.active) .tab-label-group > span,
-    .to-review-page .feedback-field .field-label,
     .to-review-page .reward-field .field-label,
     .to-review-page .btn-generate-comment .btn-label,
     .to-review-page .project-review-card .card-actions .btn-label {
@@ -1173,23 +1177,27 @@
         border: 0;
     }
 
-    .to-review-page .review-tab-item:not(.active) .tab-badge-count {
+    .to-review-page .review-tab-item.active .tab-label-group > span {
         position: absolute;
-        top: -4px;
-        right: -4px;
+        left: 0;
+        right: 0;
+        bottom: 4px;
+        text-align: center;
+        font-size: var(--font-xs);
+        font-weight: 700;
+        color: var(--primary-accessible);
+    }
+
+    .to-review-page .tab-badge-count,
+    .to-review-page .tab-badge-count.active {
+        position: absolute;
+        transform: translate(10px, -16px);
         min-width: 20px;
         padding: 0 5px;
         font-size: var(--font-xs);
         line-height: 20px;
-    }
-
-    .to-review-page .review-tab-item.active .tab-badge-count {
-        margin-left: 8px;
-        font-size: var(--font-xs);
-    }
-
-    .to-review-page .tab-label-group {
-        gap: 8px;
+        background: var(--primary-accessible);
+        color: var(--text-on-primary);
     }
 
     /* Card chrome */
@@ -1272,24 +1280,39 @@
 
     /* Review form */
     .to-review-page .review-action-section {
-        padding: 12px;
-        gap: 12px;
+        padding: 12px 0 0;
+        margin-top: 0;
+        gap: 8px;
+        background: transparent;
+        border-top: 1px solid var(--border-subtle);
+        border-radius: 0;
     }
 
-    .to-review-page .feedback-field {
-        position: relative;
+    .to-review-page .review-card {
+        gap: 8px;
     }
 
-    .to-review-page .feedback-label-row {
-        position: absolute;
-        right: 0;
-        bottom: 0;
-        margin: 0;
-        z-index: 1;
+    .to-review-page .review-card-header {
+        padding-bottom: 8px;
     }
 
-    .to-review-page .feedback-field .input-with-icon input {
-        padding-right: 56px;
+    .to-review-page .project-links:empty {
+        display: none;
+    }
+
+    .to-review-page .project-links,
+    .to-review-page .project-indicators {
+        margin-top: 0;
+    }
+
+    .to-review-page .card-actions {
+        margin-top: 0;
+    }
+
+    .to-review-page .trade-binary-details,
+    .to-review-page .course-request-info {
+        background: transparent;
+        padding: 0;
     }
 
     .to-review-page .btn-generate-comment {
@@ -1301,7 +1324,7 @@
     }
 
     .to-review-page .slider-container {
-        min-height: 44px;
+        min-height: 0;
     }
 
     .to-review-page .slider-container [type="range"] {
@@ -1310,6 +1333,10 @@
 
     .to-review-page .card-actions {
         gap: 8px;
+    }
+
+    .to-review-page .feedback-label-row {
+        margin-bottom: 8px;
     }
 
     .to-review-page .project-review-card .card-actions {
@@ -1413,7 +1440,6 @@
     .to-review-page .trade-binary-details {
         grid-template-columns: 1fr 1fr;
         gap: 8px;
-        padding: 12px;
     }
 
     .to-review-page .cert-preview-thumbnail {

@@ -415,3 +415,26 @@
         padding: 2rem 1rem;
     }
 }
+
+@media (max-width: 640px) {
+    .admin-submissions-page .empty-state {
+        gap: 16px;
+        background: var(--bg-primary);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-sm);
+    }
+
+    .admin-submissions-page .empty-state svg {
+        box-sizing: border-box;
+        width: 56px;
+        height: 56px;
+        padding: 4px;
+        border-radius: 50%;
+        background: var(--bg-secondary);
+    }
+
+    .admin-submissions-page .empty-state h3 {
+        font-size: var(--font-xl);
+    }
+}
