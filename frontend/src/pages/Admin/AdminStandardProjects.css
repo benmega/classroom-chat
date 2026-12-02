@@ -304,4 +304,19 @@
     .image-url-label {
         font-size: var(--font-xs);
     }
+
+    :where(.admin-modal-overlay) .standard-project-form .modal-actions {
+        flex-direction: column-reverse;
+        gap: 0.5rem;
+        margin-top: 0;
+    }
+
+    :where(.admin-modal-overlay) .standard-project-form .modal-actions button[type] {
+        width: 100%;
+        min-height: 48px;
+        margin: 0;
+        padding: 0 1rem;
+        font-size: var(--font-md);
+        box-shadow: none;
+    }
 }

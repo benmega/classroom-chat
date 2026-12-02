@@ -231,4 +231,19 @@
         width: 100%;
         justify-content: center;
     }
+
+    /* Same text inset in every field: 16px from the field edge (no search icon) */
+    .admin-projects-page .form-control {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    .search-input-wrapper-styled > svg {
+        display: none;
+    }
+
+    .sticky-footer .btn-save {
+        min-height: 48px;
+        background: var(--primary-accessible);
+    }
 }

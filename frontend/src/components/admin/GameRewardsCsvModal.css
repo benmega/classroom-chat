@@ -170,4 +170,20 @@
     min-width: 44px;
     min-height: 44px;
   }
+
+  .csv-modal-container .modal-actions {
+    flex-direction: column-reverse;
+    gap: 0.5rem;
+    margin-top: 0;
+  }
+
+  .csv-modal-container .modal-actions button {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+  }
+
+  .csv-modal-container .primary-btn {
+    background: var(--primary-accessible);
+  }
 }

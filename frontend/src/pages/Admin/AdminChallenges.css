@@ -309,4 +309,35 @@
     .bulk-import-help p {
         display: none;
     }
+
+    :where(.admin-modal-overlay) .admin-challenge-form .modal-actions {
+        flex-direction: column-reverse;
+        gap: 0.5rem;
+        margin-top: 0;
+    }
+
+    :where(.admin-modal-overlay) .admin-challenge-form .modal-actions button[type] {
+        width: 100%;
+        min-height: 48px;
+        margin: 0;
+        padding: 0 1rem;
+        font-size: var(--font-md);
+        box-shadow: none;
+    }
+
+    /* The course view is a flat page: Back above the actions, rows on the gutter (no wrapper card) */
+    .admin-challenges-page {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .admin-challenges-page > .card,
+    .admin-challenges-page .course-details-view {
+        display: contents;
+    }
+
+    .admin-challenges-page .course-details-view > .secondary-btn {
+        order: -1;
+        align-self: flex-start;
+    }
 }

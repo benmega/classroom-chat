@@ -417,7 +417,7 @@ const AdminChallenges = () => {
 
             {/* Bulk Import Modal */}
             <Modal isOpen={isBulkModalOpen} onClose={() => setIsBulkModalOpen(false)} title="Bulk Import Challenges">
-                <form onSubmit={handleBulkSubmit} className="admin-form">
+                <form onSubmit={handleBulkSubmit} className="admin-form admin-challenge-form">
                     <div className="bulk-import-help">
                         <h4><Info size={16} /> Required CSV Format</h4>
                         <p>Your CSV file must include headers matching the following column names. The import uses these columns to configure each challenge row.</p>
@@ -458,7 +458,7 @@ const AdminChallenges = () => {
 
             {/* Single Edit/Add Modal */}
             <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingChallenge ? 'Edit Challenge' : 'Add Challenge'}>
-                <form onSubmit={handleModalSubmit} className="admin-form">
+                <form onSubmit={handleModalSubmit} className="admin-form admin-challenge-form">
                     <div className="form-group">
                         <label htmlFor="modal-name">Challenge Name *</label>
                         <input id="modal-name" type="text" required value={modalForm.name} onChange={e => setModalForm({...modalForm, name: e.target.value})} />
@@ -518,7 +518,7 @@ const AdminChallenges = () => {
 
             {/* Add Course Modal */}
             <Modal isOpen={isCourseModalOpen} onClose={() => setIsCourseModalOpen(false)} title="Add Course">
-                <form onSubmit={handleCourseSubmit} className="admin-form">
+                <form onSubmit={handleCourseSubmit} className="admin-form admin-challenge-form">
                     <div className="form-group">
                         <label htmlFor="course-id">Course ID *</label>
                         <input id="course-id" type="text" required placeholder="e.g. comp-sci-7" value={courseForm.id} onChange={e => setCourseForm({...courseForm, id: e.target.value})} />

@@ -125,4 +125,8 @@
     .library-content-container {
         min-height: 0;
     }
+
+    .library-tab.active {
+        background: var(--primary-accessible);
+    }
 }

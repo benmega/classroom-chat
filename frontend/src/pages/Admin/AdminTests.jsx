@@ -238,7 +238,7 @@ const AdminTests = () => {
                                         <td>{quiz.title}</td>
                                         <td>{quiz.question_count}</td>
                                         <td data-label="Submitted">{quiz.submitted_count}</td>
-                                        <td>{quiz.average_percent == null ? '-' : `${quiz.average_percent}%`}</td>
+                                        <td data-label="Avg %">{quiz.average_percent == null ? '-' : `${quiz.average_percent}%`}</td>
                                         <td>
                                             <button
                                                 type="button"

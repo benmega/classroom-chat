@@ -448,13 +448,12 @@
 
     .admin-tests-table[aria-label="Tests"] tbody tr {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(max-content, 1fr));
         gap: 0.5rem;
-        align-items: end;
+        align-items: start;
     }
 
-    .admin-tests-table[aria-label="Tests"] td:nth-child(2),
-    .admin-tests-table[aria-label="Tests"] td:nth-child(4) {
+    .admin-tests-table[aria-label="Tests"] td:nth-child(2) {
         display: none;
     }
 
@@ -468,16 +467,30 @@
     }
 
     .admin-tests-table[aria-label="Tests"] td:nth-child(3) {
+        grid-column: 1;
+        grid-row: 3;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(4) {
+        grid-column: 2;
         grid-row: 3;
     }
 
     .admin-tests-table[aria-label="Tests"] td:nth-child(9) {
-        grid-column: 2 / -1;
-        grid-row: 3;
+        grid-column: 1 / -1;
+        grid-row: 4;
+        flex-direction: row;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(9) .admin-tests-input {
+        flex: 1;
+        width: auto;
     }
 
     .admin-tests-table[aria-label="Tests"] td:nth-child(n + 6):nth-child(-n + 8) {
-        grid-row: 4;
+        grid-row: 5;
     }
 
     .admin-tests-table td[data-label] {
@@ -489,6 +502,7 @@
 
     .admin-tests-table td[data-label]::before {
         content: attr(data-label);
+        white-space: nowrap;
         font-size: var(--font-xs);
         color: var(--text-muted);
     }
@@ -606,7 +620,8 @@
     .admin-tests-assign-classes {
         grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
         gap: 0 0.75rem;
-        max-height: 40dvh;
+        max-height: none;
+        overflow: visible;
     }
 
     .admin-tests-assign-option {
@@ -670,11 +685,32 @@
         width: 1rem;
     }
 
+    .admin-test-new {
+        padding-bottom: 1rem;
+    }
+
     .admin-test-new .admin-tests-bar {
         position: sticky;
         bottom: 0;
-        padding: 0.5rem 0;
+        z-index: 2;
+        margin: 0 -16px;
+        padding: 0.5rem 16px;
         background: var(--bg-secondary);
         box-shadow: 0 16px 0 var(--bg-secondary);
+    }
+
+    .admin-tests-assign-footer {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .admin-tests-assign-actions {
+        flex-direction: column-reverse;
+    }
+
+    .admin-tests-assign-actions > * {
+        width: 100%;
+        min-height: 48px;
+        justify-content: center;
     }
 }

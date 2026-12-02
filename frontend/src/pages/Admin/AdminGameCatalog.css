@@ -329,4 +329,14 @@
   .game-launch-link {
     font-size: var(--font-sm);
   }
+
+  .admin-game-catalog .primary-btn {
+    background: var(--primary-accessible);
+  }
+
+  .game-title-text {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
 }

@@ -324,4 +324,25 @@
     .admin-achievements-page .btn-submit {
         min-height: 48px;
     }
+
+    .admin-achievements-page .achievement-form-container.card {
+        padding: 0;
+        background: none;
+        border: 0;
+        box-shadow: none;
+    }
+
+    .admin-achievements-page .form-footer {
+        width: auto;
+        margin: 0;
+        padding: 0;
+        background: none;
+        border: 0;
+    }
+
+    .admin-achievements-page .btn-submit {
+        width: 100%;
+        background: var(--primary-accessible);
+        box-shadow: none;
+    }
 }

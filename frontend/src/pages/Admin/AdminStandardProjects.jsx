@@ -209,7 +209,7 @@ const AdminStandardProjects = () => {
             )}
 
             <Modal isOpen={isModalOpen} onClose={closeModal} title={editingProject ? 'Edit Standard Project' : 'Add Standard Project'} maxWidth="760px">
-                <form onSubmit={handleSubmit} className="admin-form">
+                <form onSubmit={handleSubmit} className="admin-form standard-project-form">
                     <div className="standard-project-form-row standard-project-name-row">
                         <div className="form-group">
                             <label htmlFor="input-155">Project Name <span className="text-error">*</span></label>
