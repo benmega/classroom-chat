@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, User, Shield, FileCheck, History, RefreshCw, X, LogOut, MessageSquare, ShoppingCart, Map, Award, Settings, HelpCircle, ClipboardCheck } from 'lucide-react';
+import { Home, User, Shield, FileCheck, History, RefreshCw, X, LogOut, MessageSquare, ShoppingCart, Map, Award, Settings, ClipboardCheck } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
 import { getApiUrl } from '../../utils/apiUrl';
 import useParentChildren from '../../hooks/useParentChildren';
@@ -73,7 +73,7 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
                                 </li>
                                 <li>
                                     <button onClick={() => { onContactTeacher(); close(); }} className="sidebar-link-btn">
-                                        <HelpCircle size={18} /> Message Teacher
+                                        <MessageSquare size={18} /> Message Teacher
                                     </button>
                                 </li>
 
