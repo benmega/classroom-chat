@@ -992,22 +992,42 @@
     }
 
     .admin-user-redesign .chat-toggle-btn {
-        width: 44px;
-        padding: 0;
-    }
-
-    .admin-user-redesign .chat-toggle-btn span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
+        flex: none;
+        padding: 0 12px;
         white-space: nowrap;
     }
 
+    .admin-user-redesign .economy-row-card {
+        padding: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    .admin-user-redesign .economy-panel {
+        gap: 16px;
+    }
+
     .admin-user-redesign .economy-row-card > .econ-header {
-        flex: 1 1 100%;
+        flex: 1 1 0;
+        min-width: 0;
+        order: 0;
+    }
+
+    .admin-user-redesign .economy-row-card > .econ-preset-pills {
+        order: 1;
+    }
+
+    .admin-user-redesign .economy-row-card::after {
+        content: '';
+        order: 2;
+        flex-basis: 100%;
+        height: 0;
+    }
+
+    .admin-user-redesign .economy-row-card > input:not([type="hidden"]),
+    .admin-user-redesign .economy-row-card > button[type="submit"] {
+        order: 3;
     }
 
     .admin-user-redesign .hero-handle,
@@ -1028,14 +1048,33 @@
         margin: -16px;
     }
 
+    .admin-user-redesign .admin-tabs {
+        margin: 0;
+    }
+
+    .admin-user-redesign.compact-dashboard {
+        gap: 12px;
+    }
+
     .admin-user-redesign .admin-tab {
         flex: 1 1 0;
         justify-content: center;
-        padding: 8px 4px;
+        padding: 0 4px;
         font-size: var(--font-sm);
         line-height: 1.2;
         text-align: center;
-        white-space: normal;
+        white-space: nowrap;
+    }
+
+    .admin-user-redesign .admin-section {
+        padding-bottom: 0;
+        border-bottom: 0;
+    }
+
+    .admin-user-redesign .dense-group input,
+    .admin-user-redesign .dense-group select,
+    .admin-user-redesign .inline-input {
+        border: 1px solid var(--border-subtle);
     }
 
     .admin-user-redesign .quick-actions-panel .panel-head,
@@ -1195,7 +1234,11 @@
     }
 
     .admin-user-redesign .admin-user-tests-table th:nth-child(4) {
-        width: 4rem;
+        width: 5.5rem;
+    }
+
+    .admin-user-redesign .admin-user-tests-table td:nth-child(4) {
+        white-space: nowrap;
     }
 
     .admin-user-redesign .compact-panel {
@@ -1207,5 +1250,32 @@
     .admin-user-redesign .dense-toggles {
         gap: 0;
         padding: 4px 12px;
+    }
+}
+
+@media (max-width: 800px) {
+    .admin-user-redesign .hero-name-row {
+        flex-wrap: nowrap;
+    }
+
+    .admin-user-redesign .hero-name-row .hero-name {
+        flex: none;
+    }
+
+    .admin-user-redesign .hero-handle {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .admin-user-redesign .hero-profile-link {
+        flex: none;
+    }
+
+    .admin-user-redesign .chat-toggle-btn,
+    .admin-user-redesign .save-hero-btn {
+        padding: 0 10px;
+        white-space: nowrap;
     }
 }

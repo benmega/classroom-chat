@@ -956,3 +956,44 @@
         min-height: 44px;
     }
 }
+
+@media (max-width: 800px) {
+    .admin-users-page .kebab-dropdown {
+        box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.45), 0 4px 16px rgba(0, 0, 0, 0.15);
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-users-page .users-table thead tr {
+        flex-wrap: nowrap;
+        gap: 0 12px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .admin-users-page .users-table thead th {
+        flex: none;
+    }
+
+    .admin-users-page .user-profile-cell .info {
+        min-width: 0;
+    }
+
+    .admin-users-page .user-profile-cell .handle {
+        max-width: 100%;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .admin-users-page .status-indicator .dot {
+        width: 12px;
+        height: 12px;
+    }
+
+    .admin-users-page .user-profile-cell a.name {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        margin: -10px 0;
+    }
+}

@@ -324,3 +324,15 @@
         overflow-y: auto;
     }
 }
+
+@media (max-width: 800px) {
+    .admin-classes-page .class-card-header {
+        justify-content: center;
+        min-height: 68px;
+        padding: 0 16px;
+    }
+
+    .admin-classes-page .class-card-title-link {
+        align-items: center;
+    }
+}

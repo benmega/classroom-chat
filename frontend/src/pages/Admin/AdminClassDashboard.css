@@ -1160,3 +1160,36 @@
         font-size: var(--font-sm);
     }
 }
+
+@media (max-width: 800px) {
+    .admin-class-dashboard .stream-chat-wrapper {
+        height: max(85dvh, 28rem);
+        min-height: 0;
+    }
+
+    .admin-class-dashboard .banner-content .btn-icon-only {
+        color: var(--text-on-primary);
+        opacity: 1 !important;
+    }
+
+    .admin-class-dashboard .btn-sandbox-enable svg {
+        display: none;
+    }
+
+    .admin-class-dashboard .unenroll-btn {
+        padding: 0 12px;
+        border: 1px solid var(--error-color);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--error-color);
+        font-weight: 700;
+    }
+
+    .admin-class-dashboard .tile-remove-btn {
+        top: 4px;
+        right: 4px;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+}

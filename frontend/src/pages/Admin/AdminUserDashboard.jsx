@@ -19,6 +19,7 @@ import { ALIGNED_NODES } from '../../constants/courseProgress';
 import codecombatLogo from '../../assets/codecombat-logo.png';
 import ozariaLogo from '../../assets/ozaria-logo.png';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const TRACKS = [
     { id: 'cs', label: 'Computer Science', short: 'CS', type: 'image', logo: codecombatLogo, desc: 'Core Programming & Algorithms' },
@@ -30,6 +31,7 @@ const TRACKS = [
 
 const AdminUserDashboard = () => {
     useDocumentTitle('User · Admin');
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const { userId } = useParams();
     const navigate = useNavigate();
 
@@ -244,19 +246,19 @@ const AdminUserDashboard = () => {
                     className={`admin-tab ${activeTab === 'standard' ? 'active' : ''}`}
                     onClick={() => setActiveTab('standard')}
                 >
-                    Standard Operations
+                    {isPhone ? <>Standard<span className="sr-only"> Operations</span></> : 'Standard Operations'}
                 </button>
                 <button 
                     className={`admin-tab ${activeTab === 'account' ? 'active' : ''}`}
                     onClick={() => setActiveTab('account')}
                 >
-                    Account & Connections
+                    {isPhone ? <>Account<span className="sr-only"> & Connections</span></> : 'Account & Connections'}
                 </button>
                 <button 
                     className={`admin-tab ${activeTab === 'sensitive' ? 'active' : ''}`}
                     onClick={() => setActiveTab('sensitive')}
                 >
-                    Sensitive Actions
+                    {isPhone ? <>Sensitive<span className="sr-only"> Actions</span></> : 'Sensitive Actions'}
                 </button>
             </div>
 
