@@ -231,6 +231,52 @@ const ParentReportCard = () => {
             (!historyData.challenge_history?.labels || historyData.challenge_history.labels.length === 0)
         ));
 
+    const achievementStrip = (
+        <div className="achievement-strip-container">
+            <div className="achievement-strip">
+                {(reportData.unlocked_achievements || []).map((ua) => (
+                    <div key={ua.id} className="ach-strip-item">
+                        <div className={`badge badge-${ua.achievement?.slug || ua.slug || 'default'} mini`}>&nbsp;</div>
+                        <div className="ach-strip-info">
+                            <span className="ach-name">
+                                {ua.achievement?.name || ua.name}
+                            </span>
+                            {(ua.achievement?.description || ua.description) && (
+                                <span className="ach-desc">
+                                    {ua.achievement?.description || ua.description}
+                                </span>
+                            )}
+                            {ua.earned_at && (
+                                <span className="ach-date">
+                                    Earned {parseServerDate(ua.earned_at).toLocaleDateString()}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+
+    const eventsFeed = (
+        <div className="events-feed" style={{ maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }}>
+            {(historyData?.recent_events || []).map((event, idx) => (
+                <div key={idx} className={`event-item event-item--${event.type}`}>
+                    <div className="event-icon">
+                        {event.icon === 'award'
+                            ? <Award size={15} />
+                            : <Zap size={15} />
+                        }
+                    </div>
+                    <div className="event-body">
+                        <span className="event-label">{event.label}</span>
+                        <span className="event-time">{timeAgo(event.timestamp)}</span>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+
     return (
         <>
         <div className="report-card-page animate-page-entry">
@@ -336,61 +382,15 @@ const ParentReportCard = () => {
                             <section className="dashboard-panel report-sec-ach">
                                 <details className="report-fold">
                                     <summary><h2><Award size={20} /> Achievements</h2></summary>
-                                <div className="achievement-strip-container">
-                                    <div className="achievement-strip">
-                                        {reportData.unlocked_achievements.map((ua) => (
-                                            <div key={ua.id} className="ach-strip-item">
-                                                <div className={`badge badge-${ua.achievement?.slug || ua.slug || 'default'} mini`}>&nbsp;</div>
-                                                <div className="ach-strip-info">
-                                                    <span className="ach-name">
-                                                        {ua.achievement?.name || ua.name}
-                                                    </span>
-                                                    {(ua.achievement?.description || ua.description) && (
-                                                        <span className="ach-desc">
-                                                            {ua.achievement?.description || ua.description}
-                                                        </span>
-                                                    )}
-                                                    {ua.earned_at && (
-                                                        <span className="ach-date">
-                                                            Earned {parseServerDate(ua.earned_at).toLocaleDateString()}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </details>
+                                {achievementStrip}
+                                </details>
                             </section>
                         ) : (
                             <section className="dashboard-panel report-sec-ach">
                                 <div className="panel-header">
                                     <h2><Award size={20} /> Achievements</h2>
                                 </div>
-                                <div className="achievement-strip-container">
-                                    <div className="achievement-strip">
-                                        {reportData.unlocked_achievements.map((ua) => (
-                                            <div key={ua.id} className="ach-strip-item">
-                                                <div className={`badge badge-${ua.achievement?.slug || ua.slug || 'default'} mini`}>&nbsp;</div>
-                                                <div className="ach-strip-info">
-                                                    <span className="ach-name">
-                                                        {ua.achievement?.name || ua.name}
-                                                    </span>
-                                                    {(ua.achievement?.description || ua.description) && (
-                                                        <span className="ach-desc">
-                                                            {ua.achievement?.description || ua.description}
-                                                        </span>
-                                                    )}
-                                                    {ua.earned_at && (
-                                                        <span className="ach-date">
-                                                            Earned {parseServerDate(ua.earned_at).toLocaleDateString()}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                {achievementStrip}
                             </section>
                         )
                         )}
@@ -402,45 +402,15 @@ const ParentReportCard = () => {
                             <section className="dashboard-panel report-sec-recent">
                                 <details className="report-fold">
                                     <summary><h2><Activity size={20} /> Recent Activity</h2></summary>
-                                <div className="events-feed" style={{ maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }}>
-                                    {historyData.recent_events.map((event, idx) => (
-                                        <div key={idx} className={`event-item event-item--${event.type}`}>
-                                            <div className="event-icon">
-                                                {event.icon === 'award'
-                                                    ? <Award size={15} />
-                                                    : <Zap size={15} />
-                                                }
-                                            </div>
-                                            <div className="event-body">
-                                                <span className="event-label">{event.label}</span>
-                                                <span className="event-time">{timeAgo(event.timestamp)}</span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </details>
+                                {eventsFeed}
+                                </details>
                             </section>
                         ) : (
                             <section className="dashboard-panel report-sec-recent">
                                 <div className="panel-header">
                                     <h2><Activity size={20} /> Recent Activity</h2>
                                 </div>
-                                <div className="events-feed" style={{ maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }}>
-                                    {historyData.recent_events.map((event, idx) => (
-                                        <div key={idx} className={`event-item event-item--${event.type}`}>
-                                            <div className="event-icon">
-                                                {event.icon === 'award'
-                                                    ? <Award size={15} />
-                                                    : <Zap size={15} />
-                                                }
-                                            </div>
-                                            <div className="event-body">
-                                                <span className="event-label">{event.label}</span>
-                                                <span className="event-time">{timeAgo(event.timestamp)}</span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
+                                {eventsFeed}
                             </section>
                         )
                         )}

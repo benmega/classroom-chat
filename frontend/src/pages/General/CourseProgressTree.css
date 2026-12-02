@@ -1468,3 +1468,15 @@
         display: none;
     }
 }
+
+@media (max-width: 800px) {
+    .breakdown-page-wrapper .btn-play-game,
+    .breakdown-page-wrapper .btn-play-game span {
+        text-decoration: none;
+    }
+
+    .concept-chips .badge-concept {
+        padding: 0.25rem 0.625rem;
+        border-radius: var(--radius-full, 999px);
+    }
+}
