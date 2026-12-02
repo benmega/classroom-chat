@@ -21,9 +21,11 @@ import MultiSelectDropdown from '../../components/chat/MultiSelectDropdown';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import { useFeedLogic } from '../../hooks/useFeedLogic';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const Chat = ({ filterClassroomId = null }) => {
   useDocumentTitle('Chat', !filterClassroomId);
+  const isPhone = useMediaQuery('(max-width: 800px)');
   const {
     user,
     messages,
@@ -311,7 +313,7 @@ const Chat = ({ filterClassroomId = null }) => {
                               onChange={(e) => setIsGlobal(e.target.checked)}
                               disabled={cooldown > 0}
                             />
-                            <Globe size={16} /> Global
+                            <Globe size={16} /> <span className="targeting-text">Global</span>
                           </label>
                         )}
                         
@@ -322,7 +324,7 @@ const Chat = ({ filterClassroomId = null }) => {
                             onChange={(e) => setTargetLive(e.target.checked)}
                             disabled={cooldown > 0}
                           />
-                          <Radio size={16} /> Live
+                          <Radio size={16} /> <span className="targeting-text">Live</span>
                         </label>
                       </>
                     )}
@@ -370,8 +372,8 @@ const Chat = ({ filterClassroomId = null }) => {
                                 onEmojiClick={onEmojiClick}
                                 autoFocusSearch={false}
                                 theme="auto"
-                                width={320}
-                                height={400}
+                                width={isPhone ? '100%' : 320}
+                                height={isPhone ? 'min(400px, calc(100dvh - 17rem))' : 400}
                               />
                             </React.Suspense>
                           </div>
@@ -383,7 +385,7 @@ const Chat = ({ filterClassroomId = null }) => {
                       className="chat-send-btn"
                       aria-label="Post message"
                     >
-                      <Send size={18} /> {cooldown > 0 ? `Wait (${cooldown}s)` : 'Post'}
+                      <Send size={18} /> <span className={cooldown > 0 ? 'send-wait' : 'send-label'}>{cooldown > 0 ? `Wait (${cooldown}s)` : 'Post'}</span>
                     </button>
                   </div>
                 </div>

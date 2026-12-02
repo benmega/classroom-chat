@@ -313,3 +313,37 @@
     padding: 1rem;
   }
 }
+
+@media (max-width: 640px) {
+  .sandbox-arcade-overlay {
+    padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .sandbox-arcade-card {
+    max-height: calc(100dvh - 1rem);
+  }
+  .arcade-games-grid {
+    grid-template-columns: 1fr;
+  }
+  .arcade-btn-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .arcade-action-btn {
+    min-height: 44px;
+    font-size: var(--font-sm);
+  }
+  .arcade-btn-retry {
+    min-height: 44px;
+  }
+  .arcade-empty-state p {
+    display: none;
+  }
+  .arcade-loading-state,
+  .arcade-empty-state,
+  .arcade-error-state {
+    padding: 2rem 1rem;
+  }
+  .arcade-milestone-banner {
+    font-size: var(--font-xs);
+  }
+}

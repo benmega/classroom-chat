@@ -572,3 +572,138 @@
         justify-content: center;
     }
 }
+@media (max-width: 800px) {
+    .targeting-label-for,
+    .targeting-text,
+    .send-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .feed-input-field {
+        padding: 0.75rem;
+        max-height: 20dvh;
+    }
+
+    .feed-toolbar {
+        gap: 0.25rem 0.5rem;
+    }
+
+    .feed-targeting {
+        display: contents;
+    }
+
+    .feed-actions {
+        margin-left: auto;
+        gap: 0.25rem;
+    }
+
+    .targeting-option {
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+        gap: 0.25rem;
+    }
+
+    .targeting-option input[type="checkbox"] {
+        width: 20px;
+        height: 20px;
+    }
+
+    .chat-send-btn {
+        background: var(--primary-accessible);
+        min-width: 44px;
+        justify-content: center;
+    }
+
+    .emoji-picker-wrapper {
+        position: static;
+    }
+
+    .emoji-picker-container-absolute {
+        left: 0;
+        right: 0;
+        max-width: none;
+    }
+
+    .avatar-link {
+        position: relative;
+    }
+
+    .avatar-link::after {
+        content: "";
+        position: absolute;
+        inset: -4px;
+    }
+
+    .delete-message-btn {
+        opacity: 1;
+    }
+
+    .chat-message-timestamp,
+    .targeting-badge {
+        font-size: var(--font-xs);
+    }
+
+    .targeting-badge {
+        max-width: 40vw;
+        padding: 0.1rem 0.4rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .targeting-badge svg {
+        width: 12px;
+        height: 12px;
+        flex-shrink: 0;
+    }
+
+    .feed-end-msg {
+        display: none;
+    }
+
+    .feed-empty-msg {
+        padding: 1.5rem;
+    }
+
+    .attached-file-chip span {
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 640px) {
+    .sandbox-sticky-banner {
+        flex-direction: row;
+        align-items: center;
+        padding: 0.25rem 0.75rem;
+    }
+
+    .sandbox-sticky-banner-title {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .sandbox-sticky-banner-content {
+        display: contents;
+    }
+
+    .sandbox-sticky-banner-btn {
+        flex: 1;
+        min-height: 44px;
+    }
+}
