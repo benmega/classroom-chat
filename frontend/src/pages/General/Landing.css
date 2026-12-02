@@ -247,3 +247,25 @@
     font-size: var(--font-sm);
     border-top: 1px solid var(--border-subtle);
 }
+
+@media (max-width: 800px) {
+    .landing-page-mobile {
+        min-height: 100dvh;
+    }
+
+    .landing-page-mobile .landing-main {
+        justify-content: center;
+        padding-bottom: 1rem;
+    }
+
+    .landing-page-mobile .hero-section {
+        padding: 1rem 1rem 0;
+    }
+
+    .landing-page-mobile .slideshow-toggle {
+        right: 0.5rem;
+        bottom: 0.5rem;
+        width: 44px;
+        height: 44px;
+    }
+}

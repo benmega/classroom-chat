@@ -5,12 +5,14 @@ import client from '../../api/client';
 import { getErrorMessage } from '../../utils/apiError';
 import toast from 'react-hot-toast';
 import './Auth.css';
+import useMediaQuery from '../../hooks/useMediaQuery';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
 const Signup = () => {
     useDocumentTitle('Sign up');
     const [searchParams] = useSearchParams();
     const location = useLocation();
+    const isNarrow = useMediaQuery('(max-width: 360px)');
     const defaultRole = searchParams.get('role') || 'student';
     
     const [selectedRole, setSelectedRole] = useState(defaultRole);
@@ -131,7 +133,7 @@ const Signup = () => {
                         {selectedRole === 'student' ? 'Welcome new student' : 'Welcome new parent'}
                     </h1>
                     {mode === 'verify' && (
-                        <p className="auth-subtitle">
+                        <p className="auth-subtitle auth-subtitle-generic">
                             Check your email for the verification code
                         </p>
                     )}
@@ -242,7 +244,7 @@ const Signup = () => {
                                     value={password} 
                                     onChange={(e) => setPassword(e.target.value)} 
                                     required
-                                    placeholder={selectedRole === 'parent' ? "Password (min 8 chars)" : "Password"}
+                                    placeholder={selectedRole === 'parent' && !isNarrow ? "Password (min 8 chars)" : "Password"}
                                     aria-label="Password"
                                     autoComplete="new-password"
                                     className="auth-input has-password-toggle"
@@ -307,7 +309,7 @@ const Signup = () => {
                 )}
                 
                 <div className="auth-footer mt-1-5rem">
-                    Already have an account? 
+                    <span className="auth-footer-text">Already have an account?</span>
                     <Link to="/login" className="auth-link ml-sm">Log In</Link>
                 </div>
             </div>

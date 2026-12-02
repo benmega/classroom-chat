@@ -93,3 +93,44 @@
   border-color: var(--text-muted);
   color: var(--bg-secondary);
 }
+
+@media (max-width: 800px) {
+  .access-denied-page {
+    min-height: 100dvh;
+    padding: 16px;
+  }
+
+  .access-denied-page-card {
+    padding: 1rem;
+  }
+
+  .access-denied-img {
+    max-width: 220px;
+    margin-bottom: 0;
+  }
+
+  .access-denied-title {
+    color: var(--red-100);
+    font-size: 1.5rem;
+    margin: 1rem 0;
+  }
+
+  .access-denied-text {
+    display: none;
+  }
+
+  .access-denied-actions {
+    gap: 0.5rem;
+  }
+
+  .access-denied-btn-home {
+    background-color: var(--primary-accessible);
+    min-height: 44px;
+  }
+
+  .access-denied-btn-back {
+    color: var(--bg-secondary);
+    border-color: var(--bg-secondary);
+    min-height: 44px;
+  }
+}
