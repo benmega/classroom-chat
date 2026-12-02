@@ -35,7 +35,9 @@ import {
 import AdminPageHeader from '../../components/admin/AdminPageHeader';
 
 import { useAdminDashboard } from '../../hooks/useAdminDashboard';
-import { getChartConfig, chartOptions } from './chartConfig';
+import { getChartConfig, chartOptions, phoneChartOptions, phonePieOptions } from './chartConfig';
+import DuckIcon from '../../components/Icons/DuckIcon';
+import useMediaQuery from '../../hooks/useMediaQuery';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
 ChartJS.register(
@@ -56,6 +58,7 @@ const MAX_DUCK_MULTIPLIER = 100;
 const AdminDashboard = () => {
     useDocumentTitle('Dashboard · Admin');
     const navigate = useNavigate();
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const [newWord, setNewWord] = useState('');
     const [banReason, setBanReason] = useState('');
 
@@ -155,7 +158,7 @@ const AdminDashboard = () => {
         if (canSaveMultiplier) handleUpdateMultiplier(parsedMultiplier);
     };
 
-    const chartConfig = getChartConfig(chart_data);
+    const chartConfig = getChartConfig(chart_data, isPhone);
 
     const maxDays = dashboardData?.chart_data?.max_history_days || 0;
 
@@ -169,7 +172,7 @@ const AdminDashboard = () => {
     };
 
     const clickableChartOptions = {
-        ...chartOptions,
+        ...(isPhone ? phoneChartOptions : chartOptions),
         onClick: handleChartPointClick,
         onHover: (event, elements) => {
             if (event.native?.target) {
@@ -291,7 +294,7 @@ const AdminDashboard = () => {
                     <div className="chart-container chart-container-fixed">
                         <Pie
                             data={userDistributionData}
-                            options={{
+                            options={isPhone ? phonePieOptions : {
                                 responsive: true,
                                 maintainAspectRatio: false,
                                 plugins: {
@@ -315,7 +318,7 @@ const AdminDashboard = () => {
                                     <div className="name">{u.nickname || u.username}</div>
                                     <div className="handle">@{u.username}</div>
                                 </div>
-                                <div className="amount">ðŸ¦† {(u.duck_balance ?? 0).toFixed(1)}</div>
+                                <div className="amount">{isPhone ? <DuckIcon size={16} /> : 'ðŸ¦†'} {(u.duck_balance ?? 0).toFixed(1)}</div>
                             </div>
                         ))}
                     </div>
