@@ -4,6 +4,7 @@ import useAuthStore from '../store/useAuthStore';
 import client from '../api/client';
 import useSidebar from './useSidebar';
 import useChatSocket from './useChatSocket';
+import useTabBadge from './useTabBadge';
 import useLogout from './useLogout';
 
 export const useLayout = () => {
@@ -11,6 +12,7 @@ export const useLayout = () => {
         user,
         isAuthenticated,
         hamburgerProgress,
+        unreadCount,
         setUnreadCount,
         setLastReadMessageId,
         activityUnreadCount,
@@ -30,13 +32,21 @@ export const useLayout = () => {
     const userRole = user?.role;
     const countsUnread = Boolean(user) && userRole !== 'parent' && userRole !== 'observer';
 
+    useTabBadge(unreadCount);
+
+    // A message reaches a socket once for each of its rooms that was targeted
+    const countedIdsRef = useRef(new Set());
+
     // Hook to listen to new messages and update unread count
     useChatSocket(
-        useCallback((_data) => {
-            if (!isChatRoute && countsUnread) {
-                setUnreadCount(useAuthStore.getState().unreadCount + 1);
-            }
-        }, [isChatRoute, countsUnread, setUnreadCount]),
+        useCallback((data) => {
+            // An open chat counts as reading, but not in a tab that is in the background
+            if (!countsUnread || (isChatRoute && !document.hidden)) return;
+            // The sender gets their own message back (another tab of theirs, say)
+            if (data.user_id === userId || countedIdsRef.current.has(data.id)) return;
+            countedIdsRef.current.add(data.id);
+            setUnreadCount(useAuthStore.getState().unreadCount + 1);
+        }, [isChatRoute, countsUnread, userId, setUnreadCount]),
         () => {},
         {},
         useCallback((_data) => {

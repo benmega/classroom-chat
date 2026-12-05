@@ -4,6 +4,7 @@ import useAuthStore from '../store/useAuthStore';
 import client from '../api/client';
 import { getErrorMessage } from '../utils/apiError';
 import useChatSocket from './useChatSocket';
+import usePageVisible from './usePageVisible';
 import { showConfirm } from '../utils/confirm';
 import { GLOBAL_CLASSROOM_ID } from '../utils/constants';
 import { requestIdFor } from '../utils/requestId';
@@ -393,16 +394,20 @@ export const useFeedLogic = (filterClassroomId = null) => {
     );
   };
 
-  // Mark messages as read when feed updates
+  const isPageVisible = usePageVisible();
+
+  // Mark messages as read when the feed updates, or when a tab that was in the background is shown
   useEffect(() => {
     if (user?.id && messages.length > 0) {
       const latestMsgId = messages[0].id;
+      // Follows what the feed holds, seen or not: catchUp() relies on that
+      useAuthStore.getState().setLastReadMessageId(latestMsgId);
+      if (!isPageVisible) return;
       const key = `last_read_message_id_${user.id}`;
       localStorage.setItem(key, latestMsgId.toString());
       useAuthStore.getState().setUnreadCount(0);
-      useAuthStore.getState().setLastReadMessageId(latestMsgId);
     }
-  }, [messages, user?.id]);
+  }, [messages, user?.id, isPageVisible]);
 
   return {
     user,
