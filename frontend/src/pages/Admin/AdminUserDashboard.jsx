@@ -29,6 +29,15 @@ const TRACKS = [
     { id: '3d', label: '3D Modeling', short: '3D', type: 'icon', icon: Box, desc: '3D Modeling & Printing' }
 ];
 
+const PERKS = [
+    { field: 'has_chat_font', title: 'Chat Font', desc: 'Customizes chat font style' },
+    { field: 'has_animated_border', title: 'Animated Border', desc: 'Animated avatar border' },
+    { field: 'has_auto_bitshift', title: 'Auto-Bitshift Powerup', desc: 'Automatic hacking mini-game perk' },
+    { field: 'has_auto_claimer', title: 'Auto Claim', desc: 'Bookmarklet that claims levels' },
+    { field: 'has_double_duck', title: '2x Duck Earnings', desc: 'Doubles duck yield from tasks' },
+    { field: 'has_custom_wallpaper', title: 'Custom Wallpaper', desc: 'Unlock custom dashboard backgrounds' }
+];
+
 const AdminUserDashboard = () => {
     useDocumentTitle('User · Admin');
     const isPhone = useMediaQuery('(max-width: 800px)');
@@ -44,7 +53,7 @@ const AdminUserDashboard = () => {
         handlePassChapterPreview, handlePassChapterConfirm, handleAdjustDucks,
         handleAdjustPackets, handleResetPassword, handleRemoveUser,
         handleApproveUser, handleRejectUser, handleToggleChildLink, handleToggleParentLink,
-        handleAssignProjectSubmit, handleUpdateUser, handleGenerateManualCertificate
+        handleAssignProjectSubmit, handleUpdateUser, handleTogglePerk, handleGenerateManualCertificate
     } = useAdminUserDashboard(userId);
 
     const [editForm, setEditForm] = useState({
@@ -328,31 +337,12 @@ const AdminUserDashboard = () => {
                         <div className="compact-panel perks-panel">
                             <div className="panel-head">Student Perks Matrix</div>
                             <div className="perks-list">
-                                <button type="button" className={`perk-list-item ${user.has_chat_font ? 'on' : 'off'}`} aria-pressed={!!user.has_chat_font} onClick={() => handleUpdateUser({ has_chat_font: !user.has_chat_font })}>
-                                    <span className="perk-title">Chat Font</span>
-                                    <span className="perk-desc">Customizes chat font style</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_animated_border ? 'on' : 'off'}`} aria-pressed={!!user.has_animated_border} onClick={() => handleUpdateUser({ has_animated_border: !user.has_animated_border })}>
-                                    <span className="perk-title">Animated Border</span>
-                                    <span className="perk-desc">Animated avatar border</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_auto_bitshift ? 'on' : 'off'}`} aria-pressed={!!user.has_auto_bitshift} onClick={() => handleUpdateUser({ has_auto_bitshift: !user.has_auto_bitshift })}>
-                                    <span className="perk-title">Auto-Bitshift Powerup</span>
-                                    <span className="perk-desc">Automatic hacking mini-game perk</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_auto_claimer ? 'on' : 'off'}`} aria-pressed={!!user.has_auto_claimer} onClick={() => handleUpdateUser({ has_auto_claimer: !user.has_auto_claimer })}>
-                                    <span className="perk-title">Auto Claim</span>
-                                    {/* Note: This perk actually provides a bookmarklet for auto-claiming CodeCombat/Ozaria challenges, rather than daily/periodic rewards. */}
-                                    <span className="perk-desc">Automatically claims periodic rewards</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_double_duck ? 'on' : 'off'}`} aria-pressed={!!user.has_double_duck} onClick={() => handleUpdateUser({ has_double_duck: !user.has_double_duck })}>
-                                    <span className="perk-title">2x Duck Earnings</span>
-                                    <span className="perk-desc">Doubles duck yield from tasks</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_custom_wallpaper ? 'on' : 'off'}`} aria-pressed={!!user.has_custom_wallpaper} onClick={() => handleUpdateUser({ has_custom_wallpaper: !user.has_custom_wallpaper })}>
-                                    <span className="perk-title">Custom Wallpaper</span>
-                                    <span className="perk-desc">Unlock custom dashboard backgrounds</span>
-                                </button>
+                                {PERKS.map(({ field, title, desc }) => (
+                                    <button key={field} type="button" className={`perk-list-item ${user[field] ? 'on' : 'off'}`} aria-pressed={!!user[field]} onClick={() => handleTogglePerk(field, title)}>
+                                        <span className="perk-title">{title}</span>
+                                        <span className="perk-desc">{desc}</span>
+                                    </button>
+                                ))}
                             </div>
                         </div>
                     </div>

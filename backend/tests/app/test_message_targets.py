@@ -115,6 +115,7 @@ def test_message_keeps_the_senders_perks_at_send_time(init_db, sample_admin):
     sample_admin.has_animated_border = True
     sample_admin.animated_border_speed = "fast"
     sample_admin.animated_border_color = "#112233"
+    sample_admin.has_chat_font = True
     sample_admin.chat_font_color = "#445566"
     db.session.commit()
 
@@ -339,3 +340,13 @@ def test_student_can_send_again_after_the_wait(connect, init_db, sample_user):
     )
 
     assert ack["success"] is True
+
+
+def test_message_drops_the_font_colour_once_the_perk_is_revoked(init_db, sample_admin):
+    sample_admin.has_chat_font = False
+    sample_admin.chat_font_color = "#445566"
+    db.session.commit()
+
+    result = save_message_to_db(sample_admin.id, "plain", is_global=True)
+
+    assert result["message"]["chat_font_color"] is None
