@@ -180,6 +180,26 @@ describe('useFeedLogic', () => {
       expect(authState.setLastReadMessageId).toHaveBeenCalledWith(12);
     });
 
+    it('waits until a background tab is shown before marking anything as read', async () => {
+      serveFeed({ pages: [[msg(12), msg(11)]] });
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+
+      await mountFeed();
+
+      await waitFor(() => expect(authState.setLastReadMessageId).toHaveBeenCalledWith(12));
+      expect(localStorage.getItem('last_read_message_id_1')).toBeNull();
+      expect(authState.setUnreadCount).not.toHaveBeenCalled();
+
+      hidden.mockReturnValue(false);
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+
+      expect(localStorage.getItem('last_read_message_id_1')).toBe('12');
+      expect(authState.setUnreadCount).toHaveBeenCalledWith(0);
+      hidden.mockRestore();
+    });
+
     it('marks nothing as read when the feed is empty', async () => {
       await mountFeed();
 
