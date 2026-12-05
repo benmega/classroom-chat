@@ -322,3 +322,38 @@
     }
 }
 
+
+@media (max-width: 800px) {
+    .submit-challenge-popover {
+        left: 1rem !important;
+        right: 1rem !important;
+        width: auto !important;
+        bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    .submit-challenge-popover {
+        padding: 0.75rem 4.25rem 0.75rem 0.75rem;
+        background: var(--surface-primary);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-lg);
+    }
+
+    .submit-challenge-popover .form-card {
+        background: transparent;
+        max-height: calc(100dvh - 14rem);
+        overflow-y: auto;
+    }
+
+    .submit-helper-btn {
+        width: 44px !important;
+        height: 44px !important;
+        top: 0.75rem !important;
+        right: 0.75rem !important;
+    }
+
+    .submit-cert-note,
+    .helper-intro {
+        display: none !important;
+    }
+}

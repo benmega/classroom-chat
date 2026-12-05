@@ -184,3 +184,21 @@
         animation: none;
     }
 }
+
+@media (max-width: 800px) {
+    .project-files-tree {
+        max-height: min(16rem, 40dvh);
+    }
+
+    .project-files-download {
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        font-size: 0;
+    }
+
+    .project-files-download svg {
+        width: 20px;
+        height: 20px;
+    }
+}

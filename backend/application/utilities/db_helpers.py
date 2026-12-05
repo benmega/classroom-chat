@@ -253,7 +253,8 @@ def save_message_to_db(
             has_animated_border=user.has_animated_border,
             animated_border_speed=user.animated_border_speed,
             animated_border_color=user.animated_border_color,
-            chat_font_color=user.chat_font_color,
+            # The colour stays saved when the perk is revoked, but is not applied
+            chat_font_color=user.chat_font_color if user.has_chat_font else None,
             client_request_id=client_request_id,
         )
 

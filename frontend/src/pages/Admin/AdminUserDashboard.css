@@ -953,3 +953,329 @@
 .admin-user-tests-link:hover {
     text-decoration: underline;
 }
+
+@media (max-width: 800px) {
+    .admin-user-redesign.compact-dashboard {
+        font-size: var(--font-sm);
+    }
+
+    .admin-user-redesign .user-hero-bar {
+        display: grid;
+        grid-template-columns: 44px 44px minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        padding: 12px;
+    }
+
+    .admin-user-redesign .hero-user-details {
+        display: contents;
+    }
+
+    .admin-user-redesign .hero-name-row {
+        grid-column: 3;
+        min-width: 0;
+    }
+
+    .admin-user-redesign .hero-meta-badges,
+    .admin-user-redesign .hero-right-actions {
+        grid-column: 1 / -1;
+    }
+
+    .admin-user-redesign .hero-right-actions {
+        margin: 0;
+        gap: 8px;
+    }
+
+    .admin-user-redesign .hero-right-actions .save-hero-btn {
+        flex: 1 1 0;
+        width: auto;
+    }
+
+    .admin-user-redesign .chat-toggle-btn {
+        flex: none;
+        padding: 0 12px;
+        white-space: nowrap;
+    }
+
+    .admin-user-redesign .economy-row-card {
+        padding: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    .admin-user-redesign .economy-panel {
+        gap: 16px;
+    }
+
+    .admin-user-redesign .economy-row-card > .econ-header {
+        flex: 1 1 0;
+        min-width: 0;
+        order: 0;
+    }
+
+    .admin-user-redesign .economy-row-card > .econ-preset-pills {
+        order: 1;
+    }
+
+    .admin-user-redesign .economy-row-card::after {
+        content: '';
+        order: 2;
+        flex-basis: 100%;
+        height: 0;
+    }
+
+    .admin-user-redesign .economy-row-card > input:not([type="hidden"]),
+    .admin-user-redesign .economy-row-card > button[type="submit"] {
+        order: 3;
+    }
+
+    .admin-user-redesign .hero-handle,
+    .admin-user-redesign .status-pill,
+    .admin-user-redesign .activity-pill,
+    .admin-user-redesign .course-badge {
+        font-size: var(--font-xs);
+    }
+
+    .admin-user-redesign .activity-pill {
+        max-width: 100%;
+        white-space: normal;
+        line-height: 1.25;
+    }
+
+    .admin-user-redesign .hero-profile-link {
+        padding: 16px;
+        margin: -16px;
+    }
+
+    .admin-user-redesign .admin-tabs {
+        margin: 0;
+    }
+
+    .admin-user-redesign.compact-dashboard {
+        gap: 12px;
+    }
+
+    .admin-user-redesign .admin-tab {
+        flex: 1 1 0;
+        justify-content: center;
+        padding: 0 4px;
+        font-size: var(--font-sm);
+        line-height: 1.2;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .admin-user-redesign .admin-section {
+        padding-bottom: 0;
+        border-bottom: 0;
+    }
+
+    .admin-user-redesign .dense-group input,
+    .admin-user-redesign .dense-group select,
+    .admin-user-redesign .inline-input {
+        border: 1px solid var(--border-subtle);
+    }
+
+    .admin-user-redesign .quick-actions-panel .panel-head,
+    .admin-user-redesign .economy-panel .panel-head,
+    .admin-user-redesign .perks-panel .panel-head,
+    .admin-user-redesign .compact-panel:has(> .dense-form) > .panel-head,
+    .admin-user-redesign .compact-panel:has(> .dense-links) > .panel-head,
+    .admin-user-redesign .compact-panel:has(> .dense-toggles) > .panel-head,
+    .admin-user-redesign .compact-panel:has(> .dense-form-group-stack) > .panel-head,
+    .admin-user-redesign .section-title {
+        display: none;
+    }
+
+    .admin-user-redesign .quick-actions-list {
+        flex-direction: row;
+    }
+
+    .admin-user-redesign .quick-action-link {
+        flex: 1 1 0;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+        min-height: 64px;
+        padding: 8px 4px;
+        font-size: var(--font-xs);
+        text-align: center;
+    }
+
+    .admin-user-redesign .economy-row-card > input:not([type="hidden"]) {
+        flex: 1 1 8rem;
+        width: auto;
+        min-width: 8rem;
+        min-height: 44px;
+    }
+
+    .admin-user-redesign .economy-row-card > button[type="submit"] {
+        flex: none;
+        width: auto;
+        min-height: 44px;
+        font-size: var(--font-sm);
+    }
+
+    .admin-user-redesign .perks-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .admin-user-redesign .perk-list-item {
+        justify-content: center;
+        min-height: 44px;
+    }
+
+    .admin-user-redesign .perk-list-item.on {
+        border-width: 2px;
+    }
+
+    .admin-user-redesign .perk-list-item .perk-title {
+        font-size: var(--font-sm);
+    }
+
+    .admin-user-redesign .perk-list-item .perk-desc {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    .admin-user-redesign .perk-list-item {
+        position: relative;
+    }
+
+    .admin-user-redesign .dense-group {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+    }
+
+    .admin-user-redesign .dense-group label {
+        width: auto;
+        text-align: left;
+        font-size: var(--font-xs);
+    }
+
+    .admin-user-redesign .dense-group input,
+    .admin-user-redesign .dense-group select,
+    .admin-user-redesign .inline-input {
+        min-height: 44px;
+    }
+
+    .admin-user-redesign .inline-lbl {
+        font-size: var(--font-xs);
+    }
+
+    .admin-user-redesign .link-item {
+        gap: 8px;
+    }
+
+    .admin-user-redesign .link-item .btn-compact {
+        flex: none;
+        width: auto;
+        min-width: 64px;
+    }
+
+    .admin-user-redesign .link-name {
+        flex: 1 1 0;
+        min-width: 0;
+        font-size: var(--font-sm);
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .admin-user-redesign .admin-danger-section {
+        padding: 0;
+        background: none;
+        border: 0;
+    }
+
+    .admin-user-redesign .danger-box p {
+        display: none;
+    }
+
+    .admin-user-redesign .dense-toggle {
+        min-height: 44px;
+        font-size: var(--font-sm);
+    }
+
+    .admin-user-redesign .btn-compact,
+    .admin-user-redesign .admin-user-tests-table td {
+        font-size: var(--font-sm);
+    }
+
+    .admin-user-redesign .admin-user-tests-table th {
+        font-size: var(--font-xs);
+    }
+
+    .admin-user-redesign .admin-user-tests-table th,
+    .admin-user-redesign .admin-user-tests-table td {
+        padding: 8px 4px;
+        font-size: var(--font-xs);
+        overflow-wrap: break-word;
+    }
+
+    .admin-user-redesign .admin-user-tests-table {
+        table-layout: fixed;
+    }
+
+    .admin-user-redesign .admin-user-tests-table th:nth-child(2) {
+        width: 5rem;
+    }
+
+    .admin-user-redesign .admin-user-tests-table th:nth-child(3),
+    .admin-user-redesign .admin-user-tests-table td:nth-child(3) {
+        display: none;
+    }
+
+    .admin-user-redesign .admin-user-tests-table th:nth-child(4) {
+        width: 5.5rem;
+    }
+
+    .admin-user-redesign .admin-user-tests-table td:nth-child(4) {
+        white-space: nowrap;
+    }
+
+    .admin-user-redesign .compact-panel {
+        min-width: 0;
+    }
+}
+
+@media (max-width: 800px) {
+    .admin-user-redesign .dense-toggles {
+        gap: 0;
+        padding: 4px 12px;
+    }
+}
+
+@media (max-width: 800px) {
+    .admin-user-redesign .hero-name-row {
+        flex-wrap: nowrap;
+    }
+
+    .admin-user-redesign .hero-name-row .hero-name {
+        flex: none;
+    }
+
+    .admin-user-redesign .hero-handle {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .admin-user-redesign .hero-profile-link {
+        flex: none;
+    }
+
+    .admin-user-redesign .chat-toggle-btn,
+    .admin-user-redesign .save-hero-btn {
+        padding: 0 10px;
+        white-space: nowrap;
+    }
+}

@@ -64,7 +64,7 @@ const JoinClassroomLink = () => {
     }, [code, isAuthenticated, user, navigate, location]);
 
     return (
-        <div className="connect-child-page">
+        <div className="connect-child-page join-class-page">
             <div className="connect-child-card">
                 {status === 'loading' && (
                     <>

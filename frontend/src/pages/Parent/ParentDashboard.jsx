@@ -13,6 +13,7 @@ import useModalA11y from '../../hooks/useModalA11y';
 import './ParentDashboard.css';
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const timeAgo = (isoString) => {
     if (!isoString) return null;
@@ -34,6 +35,7 @@ const isWithinHours = (isoString, hours) => {
 const ParentDashboard = () => {
     useDocumentTitle('Parent dashboard');
     const navigate = useNavigate();
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const [children, setChildren] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [openMenu, setOpenMenu] = useState(null);
@@ -263,7 +265,7 @@ const ParentDashboard = () => {
                                     aria-invalid={connectError ? 'true' : undefined}
                                     aria-describedby={connectError ? 'parent-empty-connect-error' : undefined}
                                     // eslint-disable-next-line jsx-a11y/no-autofocus
-                                    autoFocus
+                                    autoFocus={!isPhone}
                                 />
                                 <button
                                     type="submit"
@@ -362,7 +364,7 @@ const ParentDashboard = () => {
                                         const displayName = child.nickname || child.username;
 
                                         return (
-                                            <div role="button" tabIndex={0} 
+                                            <div role="button" tabIndex={0} className="activity-empty-card"
                                                 key={child.id}
                                                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => navigate(`/parent/report/${child.id}`)}
                                                 style={{ 
@@ -431,7 +433,7 @@ const ParentDashboard = () => {
                                     const displayName = child.nickname || child.username;
 
                                     return (
-                                        <div role="button" tabIndex={0} 
+                                        <div role="button" tabIndex={0} className="child-row"
                                             key={child.id} 
                                             // Only the card itself opens the report: Enter/Space on the options button inside it must reach that button.
                                             onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => navigate(`/parent/report/${child.id}`)}
@@ -500,6 +502,7 @@ const ParentDashboard = () => {
                                                     )}
                                                 </div>
                                             </div>
+                                            {isPhone && <ChevronRight size={18} aria-hidden="true" className="child-row-chevron" />}
                                         </div>
                                     );
                                 })}
@@ -525,7 +528,7 @@ const ParentDashboard = () => {
                     onClick={(e) => { if (e.target === e.currentTarget) setIsLinkModalOpen(false); }}
                 >
                     <div ref={linkDialogRef} role="dialog" aria-modal="true" aria-labelledby={linkTitleId} tabIndex={-1}
-                        className="glass-panel"
+                        className="glass-panel link-dialog"
                         style={{
                             width: '90%',
                             maxWidth: '400px',
@@ -537,7 +540,7 @@ const ParentDashboard = () => {
                         }}
                     >
                         <h3 id={linkTitleId} style={{ fontSize: '1.2rem', margin: '0 0 0.5rem 0', fontWeight: '700' }}>Link Another Child</h3>
-                        <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '0 0 1.25rem 0', lineHeight: 1.4 }}>
+                        <p className="link-dialog-hint" style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '0 0 1.25rem 0', lineHeight: 1.4 }}>
                             Enter the 6-character connection code to link another student.
                         </p>
                         <form onSubmit={handleConnectChild} className="connect-form d-flex flex-col gap-md">

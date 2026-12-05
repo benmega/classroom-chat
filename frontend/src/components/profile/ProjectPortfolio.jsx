@@ -58,7 +58,7 @@ const ProjectPortfolio = ({ projects, isOwner, setSelectedProject, studentId }) 
     if (sortedProjects.length === 0 && !isOwner) return null;
 
     return (
-        <section className="dashboard-panel">
+        <section className="dashboard-panel panel-projects">
             <div className="panel-header d-flex justify-between align-center">
                 <h2><Layers size={20} /> Projects Portfolio</h2>
                 {isOwner && (
@@ -99,7 +99,7 @@ const ProjectPortfolio = ({ projects, isOwner, setSelectedProject, studentId }) 
                                     
                                     {project.teacher_comment && <CardFeedback project={project} />}
 
-                                    {project.description && <p>{truncate(project.description)}</p>}
+                                    {project.description && <p className="project-desc">{truncate(project.description)}</p>}
                                     <div className="project-footer">
                                         {safeUrl(project.link) && <a href={safeUrl(project.link)} target="_blank" rel="noreferrer" className="link-icon" aria-label={`Open ${project.name} link`}><ExternalLink size={16} /></a>}
                                         <button className="btn-text" onClick={() => setSelectedProject(project)}>Details</button>

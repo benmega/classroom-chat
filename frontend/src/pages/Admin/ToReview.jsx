@@ -830,7 +830,7 @@ const ToReview = () => {
                                     onClick={() => handleGenerateComment(p.id)}
                                     disabled={generatingCommentId === p.id}
                                 >
-                                    <Sparkles size={13} aria-hidden="true" /> {generatingCommentId === p.id ? 'Generating...' : 'Generate comment'}
+                                    <Sparkles size={13} aria-hidden="true" /> <span className="btn-label">{generatingCommentId === p.id ? 'Generating...' : 'Generate comment'}</span>
                                 </button>
                             </div>
                             <div className="input-with-icon">
@@ -872,7 +872,7 @@ const ToReview = () => {
                                 className="btn-secondary flex-center gap-6"
                                 title="Edit Project"
                             >
-                                <Edit size={16} /> Edit
+                                <Edit size={16} /> <span className="btn-label">Edit</span>
                             </a>
                             <button 
                                 className="btn-reject"

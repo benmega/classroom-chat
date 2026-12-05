@@ -35,3 +35,9 @@
     font-size: var(--font-sm);
     font-weight: 500;
 }
+
+@media (max-width: 800px) {
+    .ui-loading--block {
+        padding: 24px 16px;
+    }
+}

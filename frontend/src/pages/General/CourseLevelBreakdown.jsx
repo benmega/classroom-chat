@@ -10,6 +10,7 @@ import {
 } from '../../constants/courseProgress';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useAuthStore from '../../store/useAuthStore';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const COURSE_CONCEPTS = {
     'cc-junior': {
@@ -137,6 +138,7 @@ const CourseLevelBreakdown = () => {
     const navigate = useNavigate();
     const { slug } = useParams();
     const { user: authUser } = useAuthStore();
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const selectedNode = location.state?.selectedNode;
 
     const [userObj, setUserObj] = useState(location.state?.userObj || null);
@@ -183,7 +185,7 @@ const CourseLevelBreakdown = () => {
 
     if (!selectedNode) {
         return (
-            <div className="course-progress-container p-2rem">
+            <div className="course-progress-container breakdown-empty p-2rem">
                 <button className="back-button mb-2rem" onClick={() => navigate(-1)}>
                     <ArrowLeft size={20} />
                     <span>Back</span>
@@ -254,12 +256,14 @@ const CourseLevelBreakdown = () => {
                     </div>
                     <div>
                         <h1 className="text-primary mt-4px mb-4px">{selectedNode.title}</h1>
-                        {trackName && <span className="text-secondary text-sm">{trackName}</span>}
+                        {trackName && <span className="breakdown-track-name text-secondary text-sm">{trackName}</span>}
                     </div>
                 </div>
                 <div className="breakdown-progress-summary text-right">
                     <span className="text-2rem font-bold text-primary">{progressPercent}%</span>
-                    <span className="text-secondary text-sm d-block">{completedLevelsCount}/{totalLevelsCount} Completed</span>
+                    <span className="text-secondary text-sm d-block">{isPhone
+                        ? <>{completedLevelsCount}/{totalLevelsCount}<span className="breakdown-completed-word"> Completed</span></>
+                        : <>{completedLevelsCount}/{totalLevelsCount} Completed</>}</span>
                     <div className="course-progress-bar h-12px w-200px mt-0-5rem bg-surface-sec radius-full overflow-hidden">
                         <div
                             className="course-progress-fill h-100"
@@ -292,16 +296,16 @@ const CourseLevelBreakdown = () => {
                                 <span className="text-secondary text-xs">{is3D ? 'Project' : 'Level'} {nextLevelIndex + 1} of {levels.length}</span>
                             </div>
                         ) : (
-                            <div className="text-center p-1-5rem bg-success-subtle radius-md border-success" style={{ borderColor: '#10b981' }}>
+                            <div className="breakdown-done-box text-center p-1-5rem bg-success-subtle radius-md border-success" style={{ borderColor: '#10b981' }}>
                                 <Trophy className="text-success mb-0-5rem" size={32} />
-                                <h4 className="m-0 text-success font-bold">{is3D && totalLevelsCount === 0 ? 'Projects coming soon' : '100% Done'}</h4>
+                                <h4 className={`m-0 text-success font-bold ${is3D && totalLevelsCount === 0 ? '' : 'breakdown-done-text'}`}>{is3D && totalLevelsCount === 0 ? 'Projects coming soon' : '100% Done'}</h4>
                             </div>
                         )}
 
                         {is3D ? (
                             !isParent && (
                                 <>
-                                    <p className="text-secondary text-sm line-height-relaxed m-0">
+                                    <p className="breakdown-helper text-secondary text-sm line-height-relaxed m-0">
                                         Build it, share your link + screenshot, and your teacher will check it off.
                                     </p>
                                     {nextProject && (
@@ -361,7 +365,7 @@ const CourseLevelBreakdown = () => {
                     <div className="glass-panel p-1-5rem h-100 d-flex flex-col gap-lg justify-between">
                         <div className="d-flex flex-col gap-md">
 
-                            <div>
+                            <div className="breakdown-summary-text">
                                 <h4 className="text-sm font-bold text-primary mb-0-25rem">Summary</h4>
                                 <p className="text-secondary text-sm line-height-relaxed m-0">
                                     {courseDetails.description}
@@ -369,7 +373,7 @@ const CourseLevelBreakdown = () => {
                             </div>
 
                             <div>
-                                <div className="d-flex flex-wrap" style={{ gap: '12px' }}>
+                                <div className="concept-chips d-flex flex-wrap" style={{ gap: '12px' }}>
                                     {courseDetails.concepts.map((concept, idx) => (
                                         <span
                                             key={idx}
@@ -388,7 +392,7 @@ const CourseLevelBreakdown = () => {
 
                         </div>
 
-                        <div>
+                        <div className="breakdown-skills">
                             <h4 className="text-xs uppercase tracking-wide text-secondary mb-0-5rem d-flex align-center gap-xs">
                                 <span>Skills</span>
                             </h4>
@@ -442,10 +446,10 @@ const CourseLevelBreakdown = () => {
                                     </div>
                                     <span className="font-semibold text-primary text-md">{lvl.name}</span>
                                 </div>
-                                <div className="d-flex align-center gap-sm">
+                                <div className="level-row-actions d-flex align-center gap-sm">
                                     {lvl.is_completed ? (
                                         <span
-                                            className="text-success text-xs font-bold uppercase tracking-wider px-8px py-4px radius-sm"
+                                            className="level-status-tag text-success text-xs font-bold uppercase tracking-wider px-8px py-4px radius-sm"
                                             style={{
                                                 backgroundColor: 'rgba(16, 185, 129, 0.1)',
                                                 color: '#10b981',
@@ -456,7 +460,7 @@ const CourseLevelBreakdown = () => {
                                         </span>
                                     ) : (
                                         <span
-                                            className="text-secondary text-xs font-bold uppercase tracking-wider px-8px py-4px radius-sm"
+                                            className={`level-status-tag ${is3D ? 'level-status-tag-3d' : ''} text-secondary text-xs font-bold uppercase tracking-wider px-8px py-4px radius-sm`}
                                             style={{
                                                 backgroundColor: 'rgba(156, 163, 175, 0.1)',
                                                 color: 'var(--text-secondary)',

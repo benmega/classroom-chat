@@ -67,7 +67,7 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
 | `POST /duck_trade/submit_trade` | login | Bit Shift trade. JSON only: `digital_ducks`, `bit_ducks` and `byte_ducks` (each a list of 8 non-negative integers); anything else is 400 |
-| `GET /api/shop/items`, `POST /api/shop/purchase/<item_id>`, `PUT /api/shop/configure` | login | Store items, purchases, perk settings |
+| `GET /api/shop/items`, `POST /api/shop/purchase/<item_id>`, `PUT /api/shop/configure` | login | Store items, purchases, perk settings. A perk is owned while the user's `has_*` flag is set. An admin revoking it removes the purchase, and refunds the item's current price only if asked (the price paid is not recorded) |
 
 ## Classrooms, courses, challenges
 
@@ -78,7 +78,7 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 | `POST /api/course-requests/submit` | login | Student request to change course track. Plain |
 | `GET /api/course-requests/pending` | admin | Pending requests. Plain |
 | `POST /api/course-requests/<id>/approve`, `/reject` | admin | Review a request. Plain |
-| `GET`, `POST /challenge/submit` | login | Challenge claim (honor system); CSRF-exempt, CORS for codecombat.com and ozaria.com. Answers 401 when signed out |
+| `GET`, `POST /challenge/submit` | login | Challenge claim (honor system); CSRF-exempt, CORS for codecombat.com and ozaria.com. Answers 401 when signed out. A `GET` with `url` is the bookmarklet and answers 403 without the Auto Challenge Claimer perk |
 | `GET /api/me/activity` | login | The student's merged activity timeline: challenges, certificates, files, course requests |
 | `POST /api/submissions` | login | Work upload (multipart `file`); 10/minute, 30/day; executable types are refused |
 | `GET /api/project-templates` | login | Templates |

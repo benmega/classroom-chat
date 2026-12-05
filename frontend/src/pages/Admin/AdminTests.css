@@ -385,3 +385,332 @@
 .admin-test-add-option {
     align-self: flex-start;
 }
+
+@media (max-width: 800px) {
+    /* The hidden "Actions" header is absolutely positioned; without a positioned card it escaped the scroller and widened the page */
+    .admin-tests-card {
+        position: relative;
+    }
+
+    .admin-tests-page > .admin-tests-card:not(.admin-test-question) {
+        overflow: visible;
+        background: none;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .admin-tests-scroll {
+        overflow: visible;
+    }
+
+    .admin-tests-btn {
+        min-height: 44px;
+    }
+
+    .admin-tests-icon-btn {
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+        align-items: center;
+    }
+
+    /* Rows become cards */
+    .admin-tests-table,
+    .admin-tests-table tbody {
+        display: block;
+    }
+
+    .admin-tests-table {
+        position: relative;
+    }
+
+    .admin-tests-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+    }
+
+    .admin-tests-table tbody tr {
+        margin-bottom: 0.5rem;
+        padding: 0.75rem;
+        background: var(--bg-primary);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+    }
+
+    .admin-tests-table td,
+    .admin-tests-table tbody tr:last-child td {
+        padding: 0;
+        border: 0;
+    }
+
+    .admin-tests-table[aria-label="Tests"] tbody tr {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(max-content, 1fr));
+        gap: 0.5rem;
+        align-items: start;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(2) {
+        display: none;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(1),
+    .admin-tests-table[aria-label="Tests"] td:nth-child(5) {
+        grid-column: 1 / -1;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(1) {
+        font-weight: 700;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(3) {
+        grid-column: 1;
+        grid-row: 3;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(4) {
+        grid-column: 2;
+        grid-row: 3;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(9) {
+        grid-column: 1 / -1;
+        grid-row: 4;
+        flex-direction: row;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(9) .admin-tests-input {
+        flex: 1;
+        width: auto;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(n + 6):nth-child(-n + 8) {
+        grid-row: 5;
+    }
+
+    .admin-tests-table td[data-label] {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        align-items: flex-start;
+    }
+
+    .admin-tests-table td[data-label]::before {
+        content: attr(data-label);
+        white-space: nowrap;
+        font-size: var(--font-xs);
+        color: var(--text-muted);
+    }
+
+    .admin-tests-assigned {
+        width: 100%;
+        max-width: none;
+        min-height: 44px;
+        text-align: left;
+    }
+
+    .admin-tests-table .admin-tests-input {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    /* A 44px target that draws a smaller box */
+    .admin-tests-table .admin-tests-check,
+    .admin-test-option .admin-tests-check {
+        position: relative;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        margin: 0;
+        appearance: none;
+        background: none;
+        border: 0;
+    }
+
+    .admin-tests-table .admin-tests-check::before,
+    .admin-test-option .admin-tests-check::before {
+        content: "";
+        position: absolute;
+        inset: 8px;
+        background: var(--bg-primary);
+        border: 2px solid var(--border-strong);
+        border-radius: var(--radius-md);
+    }
+
+    .admin-tests-table .admin-tests-check:checked::before {
+        background: var(--primary-accessible) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 80% no-repeat;
+        border-color: var(--primary-accessible);
+    }
+
+    .admin-test-option .admin-tests-check::before {
+        border-radius: 50%;
+    }
+
+    .admin-test-option .admin-tests-check:checked::before {
+        background: var(--primary-accessible);
+        border-color: var(--primary-accessible);
+        box-shadow: inset 0 0 0 4px var(--bg-primary);
+    }
+
+    .admin-tests-table[aria-label="Results"] tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 0.75rem;
+    }
+
+    .admin-tests-table[aria-label="Results"] td:nth-child(1) {
+        order: 1;
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .admin-tests-table[aria-label="Results"] td:nth-child(3) {
+        order: 2;
+    }
+
+    .admin-tests-table[aria-label="Results"] td:nth-child(2) {
+        order: 3;
+        flex-basis: 100%;
+    }
+
+    .admin-tests-table[aria-label="Results"] td:nth-child(4) {
+        order: 4;
+    }
+
+    .admin-tests-table[aria-label="Results"] td:nth-child(5) {
+        order: 5;
+    }
+
+    .admin-tests-table[aria-label="Results"] td:nth-child(6) {
+        order: 6;
+    }
+
+    .admin-tests-table[aria-label="Results"] td:nth-child(7) {
+        order: 7;
+        margin-left: auto;
+    }
+
+    .admin-tests-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+
+    .admin-tests-bar {
+        justify-content: flex-start;
+    }
+
+    .admin-tests-filters {
+        width: 100%;
+    }
+
+    .admin-tests-select {
+        flex: 1 1 100%;
+        min-width: 0;
+        max-width: 100%;
+        min-height: 44px;
+    }
+
+    .admin-tests-assign-classes {
+        grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+        gap: 0 0.75rem;
+        max-height: none;
+        overflow: visible;
+    }
+
+    .admin-tests-assign-option {
+        min-height: 44px;
+    }
+
+    .admin-tests-assign-option .admin-tests-check {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    .admin-tests-assign-group legend {
+        font-size: var(--font-sm);
+    }
+
+    .admin-tests-chip {
+        min-height: 44px;
+    }
+
+    .admin-tests-chip-remove {
+        min-width: 44px;
+        min-height: 44px;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .admin-tests-assign .admin-tests-assign-results {
+        max-height: 30dvh;
+        overflow-y: auto;
+    }
+
+    .admin-tests-assign-footer {
+        position: sticky;
+        bottom: 0;
+        padding-top: 0.5rem;
+        background: var(--bg-primary);
+        box-shadow: 0 16px 0 var(--bg-primary);
+    }
+
+    .admin-test-question {
+        padding: 0.75rem;
+    }
+
+    .admin-test-new .admin-test-field {
+        min-height: 44px;
+    }
+
+    .admin-test-new textarea.admin-test-field {
+        min-height: 96px;
+    }
+
+    .admin-test-new .admin-test-topic {
+        max-width: none;
+    }
+
+    .admin-test-option {
+        gap: 0.25rem;
+    }
+
+    .admin-test-option-letter {
+        width: 1rem;
+    }
+
+    .admin-test-new {
+        padding-bottom: 1rem;
+    }
+
+    .admin-test-new .admin-tests-bar {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        margin: 0 -16px;
+        padding: 0.5rem 16px;
+        background: var(--bg-secondary);
+        box-shadow: 0 16px 0 var(--bg-secondary);
+    }
+
+    .admin-tests-assign-footer {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .admin-tests-assign-actions {
+        flex-direction: column-reverse;
+    }
+
+    .admin-tests-assign-actions > * {
+        width: 100%;
+        min-height: 48px;
+        justify-content: center;
+    }
+}

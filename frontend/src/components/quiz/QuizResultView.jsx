@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Flag } from 'lucide-react';
+import { Check, ChevronDown, Flag } from 'lucide-react';
+import useMediaQuery from '../../hooks/useMediaQuery';
 import { safeDate } from '../../utils/formatters';
 import DuckIcon from '../Icons/DuckIcon';
 import DiagramFrame from './DiagramFrame';
@@ -24,7 +25,7 @@ const STATE_LABEL = { correct: 'Correct', wrong: 'Wrong', skipped: 'Skipped' };
 const anchorId = (number) => `test-result-q${number}`;
 
 // One tile per question: the letter chosen and, when wrong, the key. Jumps to the question.
-function AnswerGrid({ review, onJump }) {
+function AnswerGrid({ review, onJump, phone = false }) {
     return (
         <ol className="test-result-grid">
             {review.map((q) => {
@@ -45,7 +46,7 @@ function AnswerGrid({ review, onJump }) {
                                 {q.flagged && <Flag size={10} aria-hidden="true" />}
                             </span>
                             <span className="test-result-tile-letters">
-                                {state === 'correct' ? chosen : `${chosen}→${q.answer}`}
+                                {state === 'correct' ? chosen : phone ? q.answer : `${chosen}→${q.answer}`}
                             </span>
                         </button>
                     </li>
@@ -55,25 +56,23 @@ function AnswerGrid({ review, onJump }) {
     );
 }
 
-function ReviewQuestion({ question, chosenLabel }) {
+function ReviewQuestion({ question, chosenLabel, phone = false, open = false, onToggle }) {
     const state = questionState(question);
-    return (
-        <li
-            id={anchorId(question.number)}
-            tabIndex={-1}
-            className={`test-result-question test-result-question--${state}`}
-            data-testid={`review-${question.number}`}
-        >
-            <div className="test-result-question-head">
-                <span className="test-result-question-number">{question.number}</span>
-                <span className="test-result-question-domain">{question.domain}</span>
-                {question.flagged && (
-                    <span className="test-result-question-flag">
-                        <Flag size={12} aria-hidden="true" /> Flagged
-                    </span>
-                )}
-                <span className="test-result-question-state">{STATE_LABEL[state]}</span>
-            </div>
+    const head = (
+        <div className="test-result-question-head">
+            <span className="test-result-question-number">{question.number}</span>
+            <span className="test-result-question-domain">{question.domain}</span>
+            {question.flagged && (
+                <span className="test-result-question-flag">
+                    <Flag size={12} aria-hidden="true" /> Flagged
+                </span>
+            )}
+            <span className="test-result-question-state">{STATE_LABEL[state]}</span>
+            {phone && <ChevronDown size={16} className="test-result-chevron" aria-hidden="true" />}
+        </div>
+    );
+    const body = (
+        <>
             <p className="test-result-prompt">{question.prompt}</p>
             {question.diagram_html && (
                 <DiagramFrame html={question.diagram_html} title={`Question ${question.number} diagram`} />
@@ -93,7 +92,7 @@ function ReviewQuestion({ question, chosenLabel }) {
                                 {isSelected && <span className="test-result-mark">{chosenLabel}</span>}
                                 {isAnswer && (
                                     <span className="test-result-mark test-result-mark--answer">
-                                        <Check size={14} aria-hidden="true" /> Correct
+                                        <Check size={14} aria-hidden="true" /> {phone ? <span className="test-result-mark-text">Correct</span> : 'Correct'}
                                     </span>
                                 )}
                             </span>
@@ -102,6 +101,26 @@ function ReviewQuestion({ question, chosenLabel }) {
                 })}
             </ul>
             {question.explanation && <p className="test-result-explanation">{question.explanation}</p>}
+        </>
+    );
+    return (
+        <li
+            id={anchorId(question.number)}
+            tabIndex={-1}
+            className={`test-result-question test-result-question--${state}`}
+            data-testid={`review-${question.number}`}
+        >
+            {phone ? (
+                <details className="test-result-question-details" open={open} onToggle={(e) => onToggle?.(question.number, e.currentTarget.open)}>
+                    <summary className="test-result-summary">{head}</summary>
+                    <div className="test-result-question-body">{body}</div>
+                </details>
+            ) : (
+                <>
+                    {head}
+                    {body}
+                </>
+            )}
         </li>
     );
 }
@@ -113,6 +132,9 @@ function ReviewQuestion({ question, chosenLabel }) {
  */
 const QuizResultView = ({ attempt, showStudent = false }) => {
     const [filter, setFilter] = useState('all');
+    const [reviewOpen, setReviewOpen] = useState(false);
+    const [openQuestions, setOpenQuestions] = useState(() => new Set());
+    const phone = useMediaQuery('(max-width: 800px)');
     if (!attempt) return null;
 
     const student = attempt.student;
@@ -137,6 +159,10 @@ const QuizResultView = ({ attempt, showStudent = false }) => {
         : null;
     const jumpTo = (number) => {
         setFilter('all');
+        if (phone) {
+            setReviewOpen(true);
+            setOpenQuestions((prev) => new Set(prev).add(number));
+        }
         // After the filter re-renders every question
         requestAnimationFrame(() => {
             const target = document.getElementById(anchorId(number));
@@ -144,6 +170,15 @@ const QuizResultView = ({ attempt, showStudent = false }) => {
             target?.focus?.({ preventScroll: true });
         });
     };
+
+    const toggleQuestion = (number, isOpen) =>
+        setOpenQuestions((prev) => {
+            if (prev.has(number) === isOpen) return prev;
+            const next = new Set(prev);
+            if (isOpen) next.add(number);
+            else next.delete(number);
+            return next;
+        });
 
     const shown = review
         ? review.filter((q) => filter === 'all' || (filter === 'correct' ? q.is_correct : !q.is_correct))
@@ -226,7 +261,7 @@ const QuizResultView = ({ attempt, showStudent = false }) => {
                     </section>
 
                     {domains.length > 0 && (
-                        <section className="test-result-section">
+                        <section className="test-result-section test-result-domains-section">
                             <h2>Domains</h2>
                             <table className="test-result-domains">
                                 <thead>
@@ -255,11 +290,11 @@ const QuizResultView = ({ attempt, showStudent = false }) => {
                     {review && review.length > 0 && (
                         <section className="test-result-section" aria-label="Answers">
                             <h2>Answers</h2>
-                            <AnswerGrid review={review} onJump={jumpTo} />
+                            <AnswerGrid review={review} onJump={jumpTo} phone={phone} />
                         </section>
                     )}
 
-                    {review && (
+                    {review && !phone && (
                         <section className="test-result-section">
                             <div className="test-result-review-head">
                                 <h2>Review</h2>
@@ -283,6 +318,44 @@ const QuizResultView = ({ attempt, showStudent = false }) => {
                                 ))}
                             </ol>
                         </section>
+                    )}
+
+                    {review && phone && (
+                        <details
+                            className="test-result-section test-result-review"
+                            open={reviewOpen}
+                            onToggle={(e) => setReviewOpen(e.currentTarget.open)}
+                        >
+                            <summary className="test-result-summary">
+                                <h2>Review</h2>
+                                <ChevronDown size={16} className="test-result-chevron" aria-hidden="true" />
+                            </summary>
+                            <div className="test-result-filters" role="group" aria-label="Filter questions">
+                                    {FILTERS.map(({ key, label }) => (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        className="test-result-filter"
+                                        aria-pressed={filter === key}
+                                        onClick={() => setFilter(key)}
+                                    >
+                                        {label} {counts[key]}
+                                    </button>
+                                ))}
+                            </div>
+                            <ol className="test-result-questions">
+                                {shown.map((q) => (
+                                    <ReviewQuestion
+                                        key={q.number}
+                                        question={q}
+                                        chosenLabel={showStudent ? 'Chosen' : 'Your answer'}
+                                        phone
+                                        open={openQuestions.has(q.number)}
+                                        onToggle={toggleQuestion}
+                                    />
+                                ))}
+                            </ol>
+                        </details>
                     )}
                 </>
             )}

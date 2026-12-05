@@ -34,6 +34,7 @@ const STATUS_LABEL = {
 };
 
 const statusClass = (status) => {
+    if (status === 'completed') return 'status-pill-success status-pill-completed';
     if (status === 'pending') return 'status-pill-pending';
     if (status === 'rejected') return 'status-pill-rejected';
     return 'status-pill-success';
@@ -161,7 +162,7 @@ const Activity = () => {
 
                     {historyItems.length > 0 && (
                         <section className="activity-section">
-                            <h2 className="activity-section-title">History</h2>
+                            <h2 className="activity-section-title activity-section-history">History</h2>
                             <div className="activity-list">
                                 {historyItems.map((item) => (
                                     <ActivityItem key={item.id} item={item} />

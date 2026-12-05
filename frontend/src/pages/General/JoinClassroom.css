@@ -196,7 +196,7 @@
     to { transform: rotate(360deg); }
 }
 
-@media (max-width: 500px) {
+@media (max-width: 800px) {
     .join-classroom-prominent .join-code-input {
         font-size: 1rem;
         padding: 0.5rem;
@@ -210,5 +210,21 @@
 
     .join-classroom-prominent {
         padding: 1rem;
+    }
+}
+
+@media (max-width: 800px) {
+    .join-classroom-header p {
+        display: none;
+    }
+
+    .join-classroom-prominent {
+        background: none;
+        border: 0;
+        padding: 0;
+    }
+
+    .join-code-input {
+        min-height: 44px;
     }
 }

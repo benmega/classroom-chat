@@ -17,9 +17,11 @@ import { getErrorMessage } from '../../utils/apiError';
 import SmartImage from '../../components/common/SmartImage';
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 import './ObserverDashboard.css';
 
 const PER_PAGE = 24;
+const PHONE_PER_PAGE = 12;
 
 const TRACK_FILTERS = [
     { label: 'All Tracks', value: '' },
@@ -30,6 +32,7 @@ const TRACK_FILTERS = [
 
 const ObserverDashboard = () => {
     useDocumentTitle('Observer dashboard');
+    const perPage = useMediaQuery('(max-width: 800px)') ? PHONE_PER_PAGE : PER_PAGE;
     const [students, setStudents] = useState([]);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
@@ -60,7 +63,7 @@ const ObserverDashboard = () => {
             const response = await client.get('/api/parents/students', {
                 params: {
                     page,
-                    per_page: PER_PAGE,
+                    per_page: perPage,
                     search: debouncedSearch,
                     track: activeTrack,
                 },
@@ -76,7 +79,7 @@ const ObserverDashboard = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [page, debouncedSearch, activeTrack]);
+    }, [page, perPage, debouncedSearch, activeTrack]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -84,8 +87,8 @@ const ObserverDashboard = () => {
         return () => controller.abort();
     }, [fetchStudents]);
 
-    const rangeEnd = Math.min(page * PER_PAGE, totalStudents);
-    const rangeStart = totalStudents === 0 ? 0 : (page - 1) * PER_PAGE + 1;
+    const rangeEnd = Math.min(page * perPage, totalStudents);
+    const rangeStart = totalStudents === 0 ? 0 : (page - 1) * perPage + 1;
 
     return (
         <div className="observer-dashboard animate-page-entry">

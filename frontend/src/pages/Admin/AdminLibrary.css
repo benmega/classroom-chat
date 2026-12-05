@@ -75,3 +75,58 @@
         transform: translateY(0);
     }
 }
+
+@media (max-width: 800px) {
+    .admin-library-page {
+        gap: 1rem;
+        padding-bottom: 0;
+    }
+
+    .library-tabs-container {
+        padding: 0.25rem;
+    }
+
+    .library-tabs {
+        gap: 0.25rem;
+        overflow: hidden;
+    }
+
+    /* Icons, with the label only on the active tab; the others keep it for screen readers */
+    .library-tab {
+        position: relative;
+        flex: 0 0 44px;
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+        padding: 0;
+    }
+
+    .library-tab.active {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 0 0.75rem;
+    }
+
+    .library-tab:not(.active) span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    .library-tab.active span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .library-content-container {
+        min-height: 0;
+    }
+
+    .library-tab.active {
+        background: var(--primary-accessible);
+    }
+}

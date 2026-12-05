@@ -50,7 +50,7 @@ const ForgotPassword = () => {
                         <img src="/images/logo.png" alt="Classroom Chat Logo" />
                     </div>
                     <h1 className="auth-title">Forgot Password</h1>
-                    <p className="auth-subtitle">Select your role to reset your password</p>
+                    <p className="auth-subtitle auth-subtitle-generic">Select your role to reset your password</p>
                 </div>
                 
                 <form onSubmit={handleSubmit} className="auth-form" id="forgot-password-form">
