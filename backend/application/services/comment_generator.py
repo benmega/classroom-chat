@@ -35,6 +35,12 @@ Tone and Style
 - Avoid hyphens unless absolutely necessary
 - Maintain a friendly, approachable tone suitable for parents
 
+Language Level
+- Many parents speak English as a second language, so use simple, everyday English
+- Use short sentences with one idea each, and common words (e.g., "use" not "utilize", "show" not "demonstrate")
+- Avoid idioms, figurative phrases and phrasal verbs
+- Keep the correct computer science terms (e.g., function, variable, loop, conditional). Do not replace them with simpler words
+
 Structure (Poop Sandwich Method)
 1. Start with a positive observation
    - Mention something specific the student did well (e.g., creativity, persistence, design choice)
@@ -48,12 +54,12 @@ Structure (Poop Sandwich Method)
    - Aim for an encouraging tone that feels personal and specific
 
 Length and Focus
-- Keep it 3-4 sentences total
+- Keep it 4-5 short sentences total
 - Stay focused on the code and learning process, not personal traits
 - Each comment should sound like it is written directly to the parents, not the student
 
 Example Template
-[Student Name] did a great job showing [specific strength], especially in [specific reference to code]. It is a smart approach, though next time we might focus on [specific improvement]. I also appreciate how [positive closing remark related to creativity, structure, or progress].
+[Student Name] did a good job with [specific strength]. I like how they used [specific reference to code]. Next time, we can work on [specific improvement]. [Simple positive closing remark].
 
 Write only the comment itself, with no heading or quotation marks."""
 
