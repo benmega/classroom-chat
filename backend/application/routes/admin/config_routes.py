@@ -1,10 +1,16 @@
 import math
 
 from application.decorators.admin_required import admin_only
+from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.banned_words import BannedWords
 from application.models.configuration import Configuration
 from application.services import moderation_service
+from application.services.comment_generator import (
+    DEFAULT_INSTRUCTIONS,
+    MAX_INSTRUCTIONS_CHARS,
+    get_instructions,
+)
 from application.utilities.db_helpers import banned_word_exists
 from flask import jsonify, request
 
@@ -66,6 +72,45 @@ def update_duck_multiplier():
     except Exception:
         db.session.rollback()
         return jsonify({"success": False, "error": "Internal server error"}), 500
+
+
+def _comment_prompt_payload():
+    return {
+        "prompt": get_instructions(),
+        "default_prompt": DEFAULT_INSTRUCTIONS,
+        "max_length": MAX_INSTRUCTIONS_CHARS,
+    }
+
+
+@admin_bp.route("/comment-prompt", methods=["GET"])
+@admin_only
+@api_response
+def get_comment_prompt():
+    return _comment_prompt_payload()
+
+
+@admin_bp.route("/comment-prompt", methods=["PUT"])
+@admin_only
+@api_response
+def update_comment_prompt():
+    """Save the "Generate comment" instructions."""
+    data = request.get_json(silent=True)
+    prompt = data.get("prompt") if isinstance(data, dict) else None
+    if not isinstance(prompt, str) or not prompt.strip():
+        return {"error": "The prompt cannot be empty."}, 400
+
+    prompt = prompt.replace("\r\n", "\n").strip()
+    if len(prompt) > MAX_INSTRUCTIONS_CHARS:
+        return {
+            "error": f"The prompt cannot be longer than {MAX_INSTRUCTIONS_CHARS} characters."
+        }, 400
+
+    # The built-in text is not stored, so later improvements to it still apply
+    Configuration.get_or_create().comment_prompt = (
+        None if prompt == DEFAULT_INSTRUCTIONS else prompt
+    )
+    db.session.commit()
+    return _comment_prompt_payload()
 
 
 @admin_bp.route("/add-banned-word", methods=["POST"])

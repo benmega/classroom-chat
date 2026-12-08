@@ -5,6 +5,7 @@ import os
 
 import requests
 from application.config import Config
+from application.models.configuration import Configuration
 from application.models.project_file import PROJECT_FILES_DIR
 from application.utilities.stored_files import stored_file_path
 
@@ -20,7 +21,9 @@ MAX_CODE_CHARS = 12000
 MAX_TRANSCRIPT_CHARS = 8000
 MAX_SOURCE_FILE_CHARS = 4000
 
-PROMPT_TEMPLATE = """Student Name: {student_name}
+MAX_INSTRUCTIONS_CHARS = 8000
+
+STUDENT_WORK_TEMPLATE = """Student Name: {student_name}
 
 Student Code:
 {student_code}
@@ -28,7 +31,11 @@ Student Code:
 Student video transcript:
 {transcript}
 
-Tone and Style
+"""
+
+# Admins can replace these on the Advanced Panel (Configuration.comment_prompt). The
+# student's work is always put in front of them, so an edit cannot lose it.
+DEFAULT_INSTRUCTIONS = """Tone and Style
 - Keep the tone calm, professional, and supportive
 - Avoid exaggerated enthusiasm or informal slang
 - Write in complete sentences with proper punctuation
@@ -110,14 +117,21 @@ def _project_code(project):
     return "(No code was submitted.)"
 
 
+def get_instructions():
+    """The instructions in use: the admin's, else the built-in ones."""
+    config = Configuration.get_current()
+    return (config and config.comment_prompt) or DEFAULT_INSTRUCTIONS
+
+
 def build_prompt(project):
     student = project.user
-    return PROMPT_TEMPLATE.format(
+    student_work = STUDENT_WORK_TEMPLATE.format(
         student_name=(student.nickname or student.username) if student else "The student",
         student_code=_project_code(project),
         transcript=_clip(project.video_transcript, MAX_TRANSCRIPT_CHARS)
         or "(No transcript available.)",
     )
+    return student_work + get_instructions()
 
 
 def generate_project_comment(project):
