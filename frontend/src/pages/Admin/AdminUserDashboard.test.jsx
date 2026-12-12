@@ -270,6 +270,18 @@ describe('AdminUserDashboard Component Redesign', () => {
             expect(await screen.findByRole('button', { name: 'Print connection card' })).toHaveAttribute('type', 'button');
         });
 
+        it('saves the pronouns chosen for a student', async () => {
+            client.put.mockResolvedValueOnce({ data: { user: { ...mockStudent, pronouns: 'he/him' } } });
+            await renderDashboard();
+            fireEvent.click(screen.getByText('Account & Connections'));
+            expect(screen.getByLabelText('Pronouns')).toHaveValue('');
+
+            fireEvent.change(screen.getByLabelText('Pronouns'), { target: { value: 'he/him' } });
+            fireEvent.click(screen.getByRole('button', { name: /Save Profile/ }));
+
+            await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/user/1', expect.objectContaining({ pronouns: 'he/him' })));
+        });
+
         it('says which kind of account the link search finds when the user is a parent', async () => {
             const parent = { ...mockStudent, role: 'parent' };
             client.get.mockImplementation((url) => {

@@ -21,6 +21,14 @@ DUCK_DECIMALS = 6
 # daily duck.
 MIN_PASSWORD_LENGTH = 8
 
+# The pronouns a student can have on record, as (subject, object, possessive).
+PRONOUN_FORMS = {
+    "she/her": ("she", "her", "her"),
+    "he/him": ("he", "him", "his"),
+    "they/them": ("they", "them", "their"),
+}
+DEFAULT_PRONOUNS = "they/them"
+
 
 def default_nickname(context):
     return context.get_current_parameters().get("username")
@@ -42,6 +50,8 @@ class User(db.Model):
         db.String(50), default="cs", server_default="cs", nullable=False
     )
     can_chat = db.Column(db.Boolean, default=True)
+    # A PRONOUN_FORMS key, or None when not on record. Only admins see and set it.
+    pronouns = db.Column(db.String(20), nullable=True)
 
     # OAuth / Cognito fields
     email = db.Column(db.String(120), unique=True, nullable=True)
@@ -172,6 +182,12 @@ class User(db.Model):
         d["course_progress"] = self.get_course_progress_data()
 
         return d
+
+    @property
+    def pronoun_forms(self):
+        """(subject, object, possessive) for text written about this user. They/them
+        when none are on record: pronouns are never guessed from a name."""
+        return PRONOUN_FORMS.get(self.pronouns, PRONOUN_FORMS[DEFAULT_PRONOUNS])
 
     @property
     def has_activity(self):

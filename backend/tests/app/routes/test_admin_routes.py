@@ -7,6 +7,7 @@ Summary: Unit tests for admin routes Flask routes.
 import json
 from unittest.mock import patch
 
+import pytest
 from application.extensions import db
 from application.models.banned_words import BannedWords
 from application.models.configuration import Configuration
@@ -1459,6 +1460,61 @@ def test_generate_project_comment_sends_prompt_and_returns_comment(
         from application.models.project import Project
 
         assert db.session.get(Project, project_id).teacher_comment is None
+
+
+@pytest.mark.parametrize(
+    "pronouns, forms, usage",
+    [
+        ("she/her", "she/her/her", "how she used"),
+        ("he/him", "he/him/his", "how he used"),
+        ("they/them", "they/them/their", "how they used"),
+        (None, "they/them/their", "how they used"),
+        ("not a known value", "they/them/their", "how they used"),
+    ],
+)
+def test_comment_prompt_uses_the_students_pronouns(
+    sample_user, test_app, pronouns, forms, usage
+):
+    from application.models.project import Project
+    from application.services.comment_generator import build_prompt
+
+    with test_app.app_context():
+        user = db.session.get(User, sample_user.id)
+        user.pronouns = pronouns
+        project_id = _make_project_for_comment(user)
+        prompt = build_prompt(db.session.get(Project, project_id))
+
+    assert f"Student Pronouns: {forms}" in prompt
+    assert usage in prompt
+
+
+def test_admin_sets_and_clears_student_pronouns(client, sample_admin, sample_user):
+    login_as_admin(client, sample_admin)
+    url = f"/api/admin/user/{sample_user.id}"
+
+    assert client.put(url, json={"pronouns": "she/her"}).status_code == 200
+    assert client.get(url).get_json()["user"]["pronouns"] == "she/her"
+
+    # An edit that does not mention them keeps them
+    client.put(url, json={"bio": "Hi"})
+    assert client.get(url).get_json()["user"]["pronouns"] == "she/her"
+
+    for bad in ("she", ["she/her"], {"a": 1}):
+        assert client.put(url, json={"pronouns": bad}).status_code == 400
+    assert client.get(url).get_json()["user"]["pronouns"] == "she/her"
+
+    assert client.put(url, json={"pronouns": ""}).status_code == 200
+    assert client.get(url).get_json()["user"]["pronouns"] is None
+
+
+def test_pronouns_stay_out_of_what_other_users_are_sent(sample_user, test_app):
+    from application.models.project import Project
+
+    with test_app.app_context():
+        user = db.session.get(User, sample_user.id)
+        user.pronouns = "he/him"
+        project = db.session.get(Project, _make_project_for_comment(user))
+        assert "he/him" not in str([user.to_dict(), user.to_dict_auth(), project.to_dict()])
 
 
 def test_generate_project_comment_without_api_key(
