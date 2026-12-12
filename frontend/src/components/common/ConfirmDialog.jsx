@@ -111,7 +111,10 @@ const ConfirmDialog = () => {
                         className={isDestructive ? 'btn-danger' : 'btn-primary'}
                         onClick={handleConfirm}
                         data-autofocus={isDestructive ? undefined : ''}
-                        style={{ flex: 1 }}
+                        style={{
+                            flex: 1,
+                            border: '1px solid var(--border-rich)'
+                        }}
                     >
                         {config.options?.confirmText || 'Confirm'}
                     </button>
