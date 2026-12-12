@@ -244,6 +244,7 @@ def test_classroom_message_payload_and_audience(connect, init_db, sample_admin):
         "animated_border_speed": "normal",
         "animated_border_color": None,
         "chat_font_color": None,
+        "reply_to": None,
     }
 
 

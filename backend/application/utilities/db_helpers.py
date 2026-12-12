@@ -202,6 +202,7 @@ def save_message_to_db(
     target_user_ids=None,
     message_type="text",
     client_request_id=None,
+    reply_to_id=None,
 ):
     """
     Saves a feed post (message) to the database with visibility targeting.
@@ -217,6 +218,7 @@ def save_message_to_db(
         client_request_id (str): The id the sending client picked for this
             message. When another message of the user already has it, nothing
             is saved and the result is {"success": False, "duplicate": True}.
+        reply_to_id (int): The id of the message this one replies to.
 
     Returns:
         dict: A dictionary containing success status, message ID,
@@ -256,6 +258,7 @@ def save_message_to_db(
             # The colour stays saved when the perk is revoked, but is not applied
             chat_font_color=user.chat_font_color if user.has_chat_font else None,
             client_request_id=client_request_id,
+            reply_to_id=reply_to_id,
         )
 
         # The users to target (the online ones and/or the listed ids) in one query,
