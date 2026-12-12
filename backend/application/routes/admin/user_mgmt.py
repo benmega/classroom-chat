@@ -6,7 +6,7 @@ from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.challenge_log import ChallengeLog
 from application.models.store_item import PERK_FLAGS, StoreItem
-from application.models.user import User, save_new_user
+from application.models.user import PRONOUN_FORMS, User, save_new_user
 from application.models.user_item_purchase import UserItemPurchase
 from application.utilities.db_helpers import (
     get_canonical_course_slug,
@@ -618,6 +618,7 @@ def get_user_details(user_id):
     for field in ["password_hash", "salt", "ip_address"]:
         d.pop(field, None)
     d["perk_refunds"] = _perk_refunds(user.id)
+    d["pronouns"] = user.pronouns
 
     # ChallengeLog rows are only ever written at challenge-completion time
     # (the claim endpoint, admin bulk-pass), so the newest row by timestamp is
@@ -656,6 +657,14 @@ def update_user_details(user_id):
 
     previous_role = user_obj.role
     data = request.get_json() or request.form.to_dict()
+
+    if "pronouns" in data:
+        pronouns = data["pronouns"] or None
+        if pronouns is not None and pronouns not in list(PRONOUN_FORMS):
+            return {
+                "error": f"Pronouns must be one of: {', '.join(PRONOUN_FORMS)}, or blank"
+            }, 400
+        user_obj.pronouns = pronouns
 
     if data.get("username"):
         new_username = str(data["username"]).strip().lower()
@@ -759,6 +768,7 @@ def update_user_details(user_id):
         for field in ["password_hash", "salt", "ip_address"]:
             d.pop(field, None)
         d["perk_refunds"] = _perk_refunds(user_obj.id)
+        d["pronouns"] = user_obj.pronouns
         return {"message": f"Updated profile for @{user_obj.username}", "user": d}
     except sqlalchemy.exc.IntegrityError:
         db.session.rollback()

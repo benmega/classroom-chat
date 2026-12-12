@@ -11,6 +11,7 @@ import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import Modal from '../../components/common/Modal';
 import { getApiUrl } from '../../utils/apiUrl';
+import { PRONOUN_OPTIONS } from '../../utils/pronouns';
 import './AdminUserDashboard.css';
 import { useAdminUserDashboard } from '../../hooks/useAdminUserDashboard';
 import { listStudentAttempts } from '../../api/quizzes';
@@ -59,6 +60,7 @@ const AdminUserDashboard = () => {
     const [editForm, setEditForm] = useState({
         username: '',
         nickname: '',
+        pronouns: '',
         active_track: 'cs',
         role: 'student',
         bio: '',
@@ -98,6 +100,7 @@ const AdminUserDashboard = () => {
             setEditForm({
                 username: user.username || '',
                 nickname: user.nickname || '',
+                pronouns: user.pronouns || '',
                 active_track: user.active_track || 'cs',
                 role: user.role || 'student',
                 bio: user.bio || '',
@@ -399,6 +402,15 @@ const AdminUserDashboard = () => {
                                 <label htmlFor="input-nickname">Nickname</label>
                                 <input id="input-nickname" type="text" value={editForm.nickname} onChange={(e) => setEditForm({ ...editForm, nickname: e.target.value })} />
                             </div>
+                            {isStudent && (
+                                <div className="dense-group">
+                                    <label htmlFor="input-pronouns">Pronouns</label>
+                                    <select id="input-pronouns" value={editForm.pronouns} onChange={(e) => setEditForm({ ...editForm, pronouns: e.target.value })}>
+                                        <option value="">Not set</option>
+                                        {PRONOUN_OPTIONS.map(option => <option key={option} value={option}>{option}</option>)}
+                                    </select>
+                                </div>
+                            )}
                             <div className="dense-group">
                                 <label htmlFor="input-username">Username</label>
                                 <input id="input-username" type="text" value={editForm.username} onChange={(e) => setEditForm({ ...editForm, username: e.target.value.toLowerCase() })} />
