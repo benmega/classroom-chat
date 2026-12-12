@@ -318,7 +318,7 @@ const AdminDashboard = () => {
                                     <div className="name">{u.nickname || u.username}</div>
                                     <div className="handle">@{u.username}</div>
                                 </div>
-                                <div className="amount">{isPhone ? <DuckIcon size={16} color="var(--primary-color)" /> : 'ðŸ¦†'} {(u.duck_balance ?? 0).toFixed(1)}</div>
+                                <div className="amount">{isPhone ? <DuckIcon size={16} color="var(--primary-color)" /> : '🦆'} {(u.duck_balance ?? 0).toFixed(1)}</div>
                             </div>
                         ))}
                     </div>
