@@ -371,6 +371,93 @@
     color: var(--error-color);
 }
 
+.reply-message-btn {
+    background: none;
+    border: none;
+    padding: 8px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: all 0.2s ease;
+    opacity: 0;
+    flex-shrink: 0;
+}
+
+.chat-message-group:hover .reply-message-btn,
+.reply-message-btn:focus-visible {
+    opacity: 1;
+}
+
+.reply-message-btn:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.chat-message-group {
+    transition: background-color 0.3s ease;
+    border-radius: var(--radius-sm);
+}
+
+.chat-message-group.highlighted {
+    background: var(--primary-light);
+}
+
+.reply-quote {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin-bottom: 0.4rem;
+    padding: 0.25rem 0.5rem;
+    border: none;
+    border-left: 3px solid currentColor;
+    border-radius: 4px;
+    background: rgba(127, 127, 127, 0.18);
+    color: inherit;
+    font: inherit;
+    font-size: var(--font-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.reply-quote-deleted {
+    font-style: italic;
+    cursor: default;
+}
+
+.reply-quote-author {
+    font-weight: 700;
+}
+
+.reply-quote-author,
+.reply-quote-text {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.reply-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.5rem 0.5rem 0;
+    padding: 0.25rem 0.5rem;
+    border-left: 3px solid var(--primary-color);
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+
+.reply-bar-content {
+    flex: 1;
+    min-width: 0;
+}
+
 .toolbar-btn {
     padding: 6px;
     color: var(--text-muted);
@@ -424,7 +511,8 @@
         min-height: 44px;
     }
 
-    /* Delete button: always visible on mobile (no hover needed) */
+    /* Reply and delete buttons: always visible on mobile (no hover needed) */
+    .reply-message-btn,
     .delete-message-btn {
         opacity: 0.5;
         min-width: 44px;
@@ -681,6 +769,7 @@
         margin: -4px;
     }
 
+    .reply-message-btn,
     .delete-message-btn {
         opacity: 1;
     }

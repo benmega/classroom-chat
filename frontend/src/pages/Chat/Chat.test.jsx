@@ -763,3 +763,31 @@ describe('Chat Component', () => {
     });
   });
 });
+
+describe('Chat reply bar', () => {
+  const replyTo = { id: 3, user_name: 'Bob', content: 'the question', target_classroom_ids: ['a'] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows what is being replied to in place of the targeting choices', () => {
+    const cancelReply = vi.fn();
+    useFeedLogic.mockReturnValue(buildFeedLogic({ replyTo, cancelReply }));
+    renderWithProviders(<Chat />);
+
+    expect(screen.getByText('Replying to Bob')).toBeInTheDocument();
+    expect(screen.getByText('Same audience')).toBeInTheDocument();
+    expect(screen.queryByTitle('Send to online users')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel reply' }));
+    expect(cancelReply).toHaveBeenCalled();
+  });
+
+  it('says a reply to a private message is private', () => {
+    useFeedLogic.mockReturnValue(buildFeedLogic({ replyTo: { ...replyTo, target_classroom_ids: [] } }));
+    renderWithProviders(<Chat />);
+
+    expect(screen.getByText('Private reply')).toBeInTheDocument();
+  });
+});

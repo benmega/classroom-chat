@@ -69,6 +69,13 @@ class Message(db.Model):
     edited_at = db.Column(db.DateTime, nullable=True)
     deleted_at = db.Column(db.DateTime, nullable=True)
     client_request_id = db.Column(db.String(64), nullable=True)
+    # The message this one replies to
+    reply_to_id = db.Column(
+        db.Integer,
+        db.ForeignKey("messages.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     # Snapshot of User Perks at Send Time
     has_animated_border = db.Column(db.Boolean, default=False)
