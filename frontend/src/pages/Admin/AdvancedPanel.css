@@ -5,7 +5,7 @@
 /* Advanced Grid */
 .admin-advanced-panel .advanced-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 1rem;
     margin-bottom: 1.5rem;
     align-items: stretch;
@@ -202,6 +202,40 @@
 
 .advanced-modal-console .table-row span { color: var(--border-rich); }
 .advanced-modal-console .table-row strong { color: var(--primary-color); }
+
+/* Comment prompt editor */
+.comment-prompt-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    padding: 1rem 1.5rem;
+}
+
+.comment-prompt-editor p {
+    margin: 0;
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+
+.comment-prompt-editor textarea {
+    width: 100%;
+    height: 55vh;
+    min-height: 120px;
+    padding: 12px;
+    box-sizing: border-box;
+    resize: none;
+    border: 1px solid var(--border-rich);
+    border-radius: 12px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    line-height: 1.5;
+}
+
+.comment-prompt-reset {
+    margin-right: auto;
+}
 
 /* Purge Confirmation */
 .advanced-modal-console.advanced-modal-danger {

@@ -215,3 +215,44 @@ def test_add_banned_word_accepts_a_different_word_with_the_same_letters_inside(c
 
     assert resp.status_code == 200
     assert sorted(w.word for w in BannedWords.query.all()) == ["Badger", "bad"]
+
+
+def test_comment_prompt_edit_is_used_and_default_is_not_stored(
+    client, sample_admin, sample_user, init_db
+):
+    from application.models.project import Project
+    from application.services.comment_generator import (
+        DEFAULT_INSTRUCTIONS,
+        build_prompt,
+    )
+
+    login_as_admin(client, sample_admin)
+    project = Project(name="Snake", user_id=sample_user.id, code_snippet="x = {1}")
+    db.session.add(project)
+    db.session.commit()
+
+    data = client.get("/api/admin/comment-prompt").json["data"]
+    assert data["prompt"] == data["default_prompt"] == DEFAULT_INSTRUCTIONS
+
+    # Braces are plain text, not placeholders
+    resp = client.put(
+        "/api/admin/comment-prompt", json={"prompt": " Be {brief}.\r\nThanks {0} "}
+    )
+    assert resp.status_code == 200
+    assert resp.json["data"]["prompt"] == "Be {brief}.\nThanks {0}"
+    prompt = build_prompt(project)
+    assert "x = {1}" in prompt
+    assert prompt.endswith("\n\nBe {brief}.\nThanks {0}")
+
+    resp = client.put("/api/admin/comment-prompt", json={"prompt": DEFAULT_INSTRUCTIONS})
+    assert resp.status_code == 200
+    assert Configuration.get_current().comment_prompt is None
+    assert build_prompt(project).endswith(DEFAULT_INSTRUCTIONS)
+
+
+@pytest.mark.parametrize("body", [None, [], {}, {"prompt": " "}, {"prompt": 5}, {"prompt": "x" * 8001}])
+def test_comment_prompt_rejects_bad_input(client, sample_admin, init_db, body):
+    login_as_admin(client, sample_admin)
+    resp = client.put("/api/admin/comment-prompt", json=body)
+    assert resp.status_code == 400
+    assert resp.json["error"]

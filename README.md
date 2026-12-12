@@ -15,7 +15,7 @@ Why Bit Shift makes students do binary sums is in [docs/EDUCATIONAL_DESIGN.md](d
 - **Classrooms**: students join with a code (attempts are rate-limited and logged), ask an admin to approve a course instance the system does not recognise, and send homework files to an inbox (`/api/submissions`). An admin can switch a class into "sandbox" mode, a list of games, or set a classroom device up as a kiosk (`/admin/classes/:classId/kiosk`) where students photograph handwritten notes.
 - **Parents**: sign in through AWS Cognito, link to a child with a connection code, see progress reports.
 - **Observers**: a read-only role that sees every student's report card from `/observer/dashboard`, but cannot chat, take tests, create projects or earn Ducks. Admins create parent and observer accounts from the Users page.
-- **Admin**: dashboard, users, classes, review queues, the Duck transaction log, and a generic CRUD panel (react-admin) at `/admin/advanced-crud`. On To Review, "Generate comment" drafts a parent-facing project comment with OpenAI (`OPENAI_API_KEY`) and returns it unsaved.
+- **Admin**: dashboard, users, classes, review queues, the Duck transaction log, and a generic CRUD panel (react-admin) at `/admin/advanced-crud`. On To Review, "Generate comment" drafts a parent-facing project comment with OpenAI (`OPENAI_API_KEY`) and returns it unsaved; its instructions are edited at `/admin/advanced`.
 
 ## Stack
 

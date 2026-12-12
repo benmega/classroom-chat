@@ -42,7 +42,7 @@ Student pages are open to admins too. A parent who opens one is redirected to `/
 | `/admin/tests`, `/admin/tests/new`, `/admin/tests/results/:attemptId` | Admin | Test settings, assignment and results; build a test; one result | |
 | `/admin/transactions` | Admin | Audit log of Duck transactions | [desktop](screenshots/admin_duck_transactions.png) |
 | `/admin/student-activity` | Admin | Student activity and who is online | [desktop](screenshots/admin_student_activity.png) |
-| `/admin/advanced` | Admin | Database tools: system logs, purge history, link to the CRUD view | [desktop](screenshots/admin_advanced.png) |
+| `/admin/advanced` | Admin | Database tools: system logs, the "Generate comment" prompt, purge history, link to the CRUD view | [desktop](screenshots/admin_advanced.png) |
 | `/admin/advanced-crud` | Admin | Headless database CRUD (React-Admin) | [desktop](screenshots/admin_crud.png) |
 
 Old admin URLs (`/admin/projects`, `/admin/analytics`, `/admin/certificates`, `/admin/pending-*`, `/admin/standard-projects` and the like) redirect to `/admin/to-review`, `/admin/dashboard` or `/admin/library`; see `App.jsx`. `/dev-login` exists only in development.
