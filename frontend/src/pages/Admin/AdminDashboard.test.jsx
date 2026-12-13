@@ -200,6 +200,8 @@ describe('AdminDashboard', () => {
     expect(names).toEqual(['Alice', 'charlie', 'Bob']);
     expect(screen.getByText('@charlie')).toBeInTheDocument();
     expect(screen.getByText(/50\.0/)).toBeInTheDocument();
+    // Guards against the file being re-saved in the wrong encoding.
+    expect(document.querySelector('.earner-item .amount')).toHaveTextContent('\u{1F986} 50.0');
   });
 
   it('renders the dashboard header with title', () => {

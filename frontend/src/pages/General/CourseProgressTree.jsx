@@ -6,12 +6,13 @@ import { showConfirm } from '../../utils/confirm';
 import { ArrowLeft, ZoomIn, ZoomOut, RotateCcw, CheckCircle, Code, Box, History, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
 import SubmitProgressModal from '../../components/common/SubmitProgressModal';
+import CertificateBadge from './CertificateBadge';
 import './CourseProgressTree.css';
 
 import {
     TRACKS, ALIGNED_NODES, matchCourse,
     getAncestors, getDescendants, getPrerequisiteTitles,
-    getDomainConfig, getTrackDomain, findLevelForProject
+    getDomainConfig, getTrackDomain, findLevelForProject, getCertificateState
 } from '../../constants/courseProgress';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import { formatStaticUrl } from '../../utils/formatters';
@@ -67,7 +68,14 @@ const CourseProgressTree = () => {
     const [panY, setPanY] = useState(0);
     const PAN_STEP = 120; // pixels to pan per button press
     const [chapterProjects, setChapterProjects] = useState({});
-    const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+    // The chapter page's "Submit certificate" comes back here with the claim popover open.
+    const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(() => !!location.state?.openSubmit);
+    // One-shot: drop the flag from history so a refresh or Back does not reopen the popover.
+    useEffect(() => {
+        if (!location.state?.openSubmit) return;
+        const { openSubmit: _openSubmit, ...rest } = location.state;
+        navigate(location.pathname, { replace: true, state: Object.keys(rest).length ? rest : null });
+    }, [location.state, location.pathname, navigate]);
     const [hasUrlInput, setHasUrlInput] = useState(false);
 
     const stateProgressData = location.state?.course_progress || location.state?.target?.course_progress;
@@ -475,6 +483,7 @@ const CourseProgressTree = () => {
                         : (chapterProjects[node.id] || []);
                     const showComingSoon = is3D && !node.is_extra && !node.levels_total && nodeProjects.length === 0;
                     const ProjectIcon = is3D ? Box : Code;
+                    const certState = getCertificateState(node.certSlug, userObj);
 
                     return (
                         <div role="button" tabIndex={0}
@@ -519,6 +528,11 @@ const CourseProgressTree = () => {
                                         <CheckCircle size={16} />
                                     </div>
                                 )}
+                                {certState && (
+                                    <span className="cert-medal-corner" title={`Certificate: ${certState.label}`} data-testid="cert-medallion" data-state={certState.key}>
+                                        <CertificateBadge certSlug={node.certSlug} state={certState.key} />
+                                    </span>
+                                )}
                                 <div className="skill-icon">
                                     {/* Decorative: the course title next to it already names the course */}
                                     <img
@@ -531,6 +545,7 @@ const CourseProgressTree = () => {
                                     {/* Mobile only (track headers are hidden below 1024px): gives each card its track context */}
                                     {trackInfo && <p className="node-track-label">{trackInfo.title}</p>}
                                     <h3>{node.title}</h3>
+                                    {certState && <span className="cpt-sr-only">Certificate: {certState.label}</span>}
                                     {node.is_extra && <p className="domain-label">Extra Quest</p>}
                                     {node.levels_completed > 0 && (
                                         <div className="course-progress-container">

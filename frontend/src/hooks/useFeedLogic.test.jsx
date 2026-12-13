@@ -1231,3 +1231,63 @@ describe('useFeedLogic', () => {
     });
   });
 });
+
+describe('useFeedLogic replies', () => {
+  const original = msg(3, { is_global: false, target_classroom_ids: ['a'] });
+  const reply = msg(4, { reply_to: { id: 3, user_name: 'Alice', content: 'message 3', is_deleted: false } });
+
+  const acknowledge = (response) => act(() => {
+    socket.sendMessage.mock.calls.at(-1)[1](response);
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    authState.user = student;
+    authState.lastReadMessageId = null;
+    socket.isConnected = true;
+    serveFeed({ pages: [[reply, original]] });
+  });
+
+  it('sends the id of the message being replied to, then drops the reply', async () => {
+    const { result } = await mountFeed();
+    act(() => result.current.startReply(original));
+    typeMessage(result, 'agreed');
+    await act(() => result.current.handleSendMessage());
+
+    expect(socket.sendMessage.mock.calls[0][0]).toMatchObject({ content: 'agreed', reply_to_id: 3 });
+    expect(result.current.replyTo).toEqual(original);
+
+    await acknowledge({ success: true });
+    expect(result.current.replyTo).toBeNull();
+  });
+
+  it('keeps the reply when the server refuses it', async () => {
+    const { result } = await mountFeed();
+    act(() => result.current.startReply(original));
+    typeMessage(result, 'agreed');
+    await act(() => result.current.handleSendMessage());
+    await acknowledge({ success: false, error: 'You are currently muted' });
+
+    expect(result.current.replyTo).toEqual(original);
+  });
+
+  it('sends no reply id once the reply is cancelled with Escape', async () => {
+    const { result } = await mountFeed();
+    act(() => result.current.startReply(original));
+    act(() => result.current.handleTextareaKeyDown({ key: 'Escape' }));
+    typeMessage(result, 'hello');
+    await act(() => result.current.handleSendMessage());
+
+    expect(socket.sendMessage.mock.calls[0][0]).not.toHaveProperty('reply_to_id');
+  });
+
+  it('forgets a deleted message in the reply bar and in quotes of it', async () => {
+    const { result } = await mountFeed();
+    act(() => result.current.startReply(original));
+    act(() => socket.lifecycle.onMessageDeleted({ message_id: 3 }));
+
+    expect(result.current.replyTo).toBeNull();
+    expect(result.current.messages).toEqual([{ ...reply, reply_to: { id: 3, is_deleted: true } }]);
+  });
+});
