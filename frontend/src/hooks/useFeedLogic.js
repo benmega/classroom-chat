@@ -38,6 +38,8 @@ export const useFeedLogic = (filterClassroomId = null) => {
   const [file, setFile] = useState(null);
   // A file upload in flight: the Send button stays off until it is answered
   const [isSending, setIsSending] = useState(false);
+  // The message the next send replies to
+  const [replyTo, setReplyTo] = useState(null);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -69,6 +71,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
     if (filterClassroomId) {
       setTargetClassrooms([filterClassroomId]);
     }
+    setReplyTo(null);
   }, [filterClassroomId]);
 
   useLayoutEffect(() => {
@@ -119,9 +122,17 @@ export const useFeedLogic = (filterClassroomId = null) => {
     });
   }, [filterClassroomId]);
 
-  const onMessageDeleted = useCallback((data) => {
-    setMessages(prev => prev.filter(m => m.id !== data.message_id));
+  // Takes a deleted message out of the feed, out of the quotes that show it and out of the reply bar
+  const dropMessage = useCallback((messageId) => {
+    setMessages(prev => prev
+      .filter(m => m.id !== messageId)
+      .map(m => (m.reply_to?.id === messageId
+        ? { ...m, reply_to: { id: messageId, is_deleted: true } }
+        : m)));
+    setReplyTo(current => (current?.id === messageId ? null : current));
   }, []);
+
+  const onMessageDeleted = useCallback((data) => dropMessage(data.message_id), [dropMessage]);
 
   const { sendMessage, isConnected } = useChatSocket(onMessageReceived, () => {}, {
     onMessageDeleted
@@ -311,13 +322,15 @@ export const useFeedLogic = (filterClassroomId = null) => {
     // The text stays in the box and the cooldown waits until the server confirms the message: a lost
     // acknowledgement (or a refusal) must not eat what the user wrote.
     const target = JSON.stringify([isGlobal, targetLive, targetClassrooms, targetUsers]);
+    const replyToId = replyTo?.id;
     sendMessage({
       content: messageToSend,
       is_global: isGlobal,
       target_live: targetLive,
       target_classrooms: targetClassrooms,
       target_users: targetUsers,
-      client_request_id: requestIdFor(pendingSendRef, ['text', messageToSend, target])
+      ...(replyToId && { reply_to_id: replyToId }),
+      client_request_id: requestIdFor(pendingSendRef, ['text', messageToSend, target, replyToId])
     }, (response) => {
       isSendingRef.current = false;
       if (response && !response.success) {
@@ -325,6 +338,8 @@ export const useFeedLogic = (filterClassroomId = null) => {
         return;
       }
       pendingSendRef.current = null;
+      // Not a reply they have picked while they waited
+      setReplyTo(current => (current?.id === replyToId ? null : current));
 
       // Not if they have started on something else while they waited
       if (draftRef.current.trim() === messageToSend) {
@@ -339,7 +354,18 @@ export const useFeedLogic = (filterClassroomId = null) => {
     });
   };
 
+  const startReply = useCallback((msg) => {
+    setReplyTo(msg);
+    textareaRef.current?.focus();
+  }, []);
+
+  const cancelReply = useCallback(() => setReplyTo(null), []);
+
   const handleTextareaKeyDown = (e) => {
+    if (e.key === 'Escape' && replyTo) {
+      setReplyTo(null);
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
@@ -373,13 +399,13 @@ export const useFeedLogic = (filterClassroomId = null) => {
     if (!await showConfirm('Are you sure you want to delete this message?', { title: 'Delete Message', destructive: true })) return;
     try {
       await client.delete(`/message/delete_message/${messageId}`);
-      
-      setMessages(prev => prev.filter(m => m.id !== messageId));
+
+      dropMessage(messageId);
     } catch (err) {
       toast.error('Failed to delete message');
       console.error(err);
     }
-  }, []);
+  }, [dropMessage]);
 
   const toggleTargetClassroom = (id) => {
     if (filterClassroomId) return; // Disable toggling if fixed filter
@@ -438,6 +464,9 @@ export const useFeedLogic = (filterClassroomId = null) => {
     handleTextareaChange,
     onEmojiClick,
     handleDeleteMessage,
+    replyTo,
+    startReply,
+    cancelReply,
     file,
     setFile,
     handleScroll,
