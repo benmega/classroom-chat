@@ -98,17 +98,13 @@ def test_socket_connect_disconnect_student(app, sample_user, init_db):
     if sample_user not in classroom.users:
         classroom.users.append(sample_user)
     db.session.commit()
+    observer, _ = _connect(app, UserFactory())
+    observer.get_received()
 
     socket_client = socketio.test_client(app, flask_test_client=flask_client)
     assert socket_client.is_connected()
 
-    received = socket_client.get_received()
-    status_change_events = [e for e in received if e["name"] == "user_status_change"]
-    assert len(status_change_events) == 1
-    assert status_change_events[0]["args"][0] == {
-        "user_id": sample_user.id,
-        "is_online": True,
-    }
+    assert _status_changes(observer) == [{"user_id": sample_user.id, "is_online": True}]
 
     # Clean up/Disconnect
     socket_client.disconnect()
@@ -435,14 +431,17 @@ def test_parent_cannot_send_a_message_over_the_socket(app):
 
 
 def test_second_tab_keeps_user_online_until_the_last_tab_closes(app, sample_user):
+    observer, _ = _connect(app, UserFactory())
+    observer.get_received()
     first, flask_client = _connect(app, sample_user)
+    # Only the first tab announces the user as online
+    assert _status_changes(observer) == [{"user_id": sample_user.id, "is_online": True}]
     second, _ = _connect(app, sample_user, flask_client)
+    assert _status_changes(observer) == []
+    observer.disconnect()
 
     assert len(socket_events._active_sessions[sample_user.id]) == 2
     assert len(socket_events._sid_users) == 2
-    # Only the first tab announces the user as online
-    assert _status_changes(first) == [{"user_id": sample_user.id, "is_online": True}]
-    assert _status_changes(second) == []
 
     first.disconnect()
     assert _is_online(sample_user.id) is True
@@ -479,8 +478,10 @@ def test_disconnect_without_session_user_still_releases_the_sid(app, sample_user
     assert _is_online(sample_user.id) is False
 
     # The next connection counts as the first one again, so the user is shown online
-    reconnected, _ = _connect(app, sample_user, flask_client)
-    assert _status_changes(reconnected) == [{"user_id": sample_user.id, "is_online": True}]
+    observer, _ = _connect(app, UserFactory())
+    observer.get_received()
+    _connect(app, sample_user, flask_client)
+    assert _status_changes(observer) == [{"user_id": sample_user.id, "is_online": True}]
     assert _is_online(sample_user.id) is True
 
 
