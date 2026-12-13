@@ -9,7 +9,7 @@ const useViewport = () => {
         return () => window.removeEventListener("resize", handleWindowResize);
     }, []);
 
-    return { width, isMobile: width < 800 };
+    return { width, isMobile: width <= 800 };
 };
 
 export default useViewport;

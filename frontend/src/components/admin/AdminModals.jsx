@@ -23,7 +23,7 @@ export const CreateUserModal = ({ isOpen, onClose, onSubmit, formErrors = {}, lo
 
     return (
     <Modal isOpen={isOpen} onClose={onClose} title="Create New User">
-        <form onSubmit={onSubmit} className="admin-form" noValidate>
+        <form onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
             <div className="form-group">
                 <label htmlFor="create-user-role">Role</label>
                 <select
@@ -86,7 +86,7 @@ export const CreateUserModal = ({ isOpen, onClose, onSubmit, formErrors = {}, lo
 
 export const AdjustDucksModal = ({ isOpen, onClose, onSubmit, user, users, formErrors, loading }) => (
     <Modal isOpen={isOpen} onClose={onClose} title="Adjust Duck Balance">
-        <form onSubmit={onSubmit} className="admin-form" noValidate>
+        <form onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
             <div className="form-group">
                 {user
                     ? <div id="adjust-ducks-user-label" className="form-label">Target User</div>
@@ -134,7 +134,7 @@ export const AdjustDucksModal = ({ isOpen, onClose, onSubmit, user, users, formE
 
 export const AdjustPacketsModal = ({ isOpen, onClose, onSubmit, user, users, formErrors, loading }) => (
     <Modal isOpen={isOpen} onClose={onClose} title="Adjust Packets Balance">
-        <form onSubmit={onSubmit} className="admin-form" noValidate>
+        <form onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
             <div className="form-group">
                 {user
                     ? <div id="adjust-packets-user-label" className="form-label">Target User</div>
@@ -186,7 +186,7 @@ export const ResetPasswordModal = ({ isOpen, onClose, onSubmit, user, formErrors
 
     return (
     <Modal isOpen={isOpen} onClose={onClose} title="Reset User Password">
-        <form onSubmit={onSubmit} className="admin-form" noValidate>
+        <form onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
             <div className="form-group">
                 <label htmlFor="input-178">User</label>
                 <input id="input-178" type="text" name="username" value={user?.username || ''} readOnly className="readonly" />
@@ -241,7 +241,7 @@ export const ResetPasswordModal = ({ isOpen, onClose, onSubmit, user, formErrors
 
 export const AddBannedWordModal = ({ isOpen, onClose, onSubmit, newWord, setNewWord, loading }) => (
     <Modal isOpen={isOpen} onClose={onClose} title="Add Banned Word">
-        <form onSubmit={onSubmit} className="admin-form">
+        <form onSubmit={onSubmit} className="admin-form admin-modal-form">
             <div className="form-group">
                 <label htmlFor="input-256">Word to Ban</label>
                 <input id="input-256" 
@@ -265,7 +265,7 @@ export const ManageChildrenModal = ({ isOpen, onClose, parent, users, parentChil
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title={`Manage Children: ${parent?.username || ''}`}>
-            <div className="admin-form">
+            <div className="admin-form admin-modal-form">
                 <div className="form-group">
                     <div id="manage-children-label" className="form-label">Select Students to Link</div>
                     <div className="students-list-container" role="group" aria-labelledby="manage-children-label">
@@ -368,7 +368,7 @@ export const BulkConnectionCardsModal = ({ isOpen, onClose, classroomCards = [],
                 ) : (
                     <div>
                         <div className="d-flex justify-between align-center mb-1-5rem no-print">
-                            <span className="text-muted text-sm">
+                            <span className="text-muted text-sm bulk-cards-summary">
                                 Found <strong>{classroomCards.length}</strong> connection cards. Ready for printing.
                             </span>
                             <button 
@@ -589,7 +589,7 @@ export const AddCourseModal = ({ isOpen, onClose, onSubmit, courses = [], loadin
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Connect Course to Classroom">
-            <form onSubmit={handleSubmit} className="admin-form" noValidate>
+            <form onSubmit={handleSubmit} className="admin-form admin-modal-form" noValidate>
                 <div className="form-group">
                     <label htmlFor="course-select">Select Course</label>
                     <select

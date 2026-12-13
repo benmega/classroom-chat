@@ -130,6 +130,11 @@ def submit_challenge():
     if request.method == "GET":
         url = request.args.get("url")
         if url:
+            # A GET with a URL is the bookmarklet, which is the Auto Claimer perk.
+            # A copy saved to the bookmarks bar must stop working once revoked.
+            if not user.has_auto_claimer:
+                msg = "You do not have the Auto Claimer perk. Submit this level in Classroom Chat."
+                return _popup_page(msg), 403
             is_get_submission = True
             helper = request.args.get("helpers", "") or ""
             helper = helper.strip()

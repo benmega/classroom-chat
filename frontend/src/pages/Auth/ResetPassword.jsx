@@ -5,12 +5,15 @@ import client from '../../api/client';
 import { getErrorMessage } from '../../utils/apiError';
 import toast from 'react-hot-toast';
 import './Auth.css';
+import useMediaQuery from '../../hooks/useMediaQuery';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
 const ResetPassword = () => {
     useDocumentTitle('Reset password');
     const [searchParams] = useSearchParams();
     const email = searchParams.get('email');
+    const isNarrow = useMediaQuery('(max-width: 400px)');
+    const isNarrowest = useMediaQuery('(max-width: 360px)');
     
     const [code, setCode] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -66,7 +69,7 @@ const ResetPassword = () => {
                         <img src="/images/logo.png" alt="Classroom Chat Logo" />
                     </div>
                     <h1 className="auth-title">Reset Password</h1>
-                    <p className="auth-subtitle">
+                    <p className={email ? 'auth-subtitle' : 'auth-subtitle auth-subtitle-generic'}>
                         {email ? `Enter the code sent to ${email}` : 'Enter your verification code'}
                     </p>
                 </div>
@@ -95,7 +98,7 @@ const ResetPassword = () => {
                                 value={newPassword} 
                                 onChange={(e) => setNewPassword(e.target.value)} 
                                 required
-                                placeholder="New Password (min 8 chars)"
+                                placeholder={isNarrow ? "New Password" : "New Password (min 8 chars)"}
                                 aria-label="New password"
                                 autoComplete="new-password"
                                 className="auth-input has-password-toggle"
@@ -120,7 +123,7 @@ const ResetPassword = () => {
                                 value={confirmPassword} 
                                 onChange={(e) => setConfirmPassword(e.target.value)} 
                                 required
-                                placeholder="Confirm New Password"
+                                placeholder={isNarrowest ? "Confirm Password" : "Confirm New Password"}
                                 aria-label="Confirm new password"
                                 autoComplete="new-password"
                                 className="auth-input has-password-toggle"

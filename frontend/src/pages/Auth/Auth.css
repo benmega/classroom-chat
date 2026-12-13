@@ -315,34 +315,75 @@
 /* Responsive Enhancements */
 @media (max-width: 600px) {
     .auth-page {
-        padding: 1rem;
+        padding: 16px;
         align-items: flex-start;
-        padding-top: 2rem;
     }
 
     .auth-container {
-        padding: 2.5rem 1.75rem;
+        padding: 1.5rem 1rem;
         border-radius: var(--radius-lg);
         max-width: 100%;
         margin: 0;
     }
 
     .auth-header {
-        margin-bottom: 2.5rem;
+        margin-bottom: 1.25rem;
     }
 
     .brand-logo {
-        width: 70px;
-        height: 70px;
-        margin-bottom: 1.25rem;
+        width: 56px;
+        height: 56px;
+        margin-bottom: 0.75rem;
+    }
+
+    .auth-title {
+        font-size: 1.75rem;
+        margin-bottom: 0;
     }
 
     .auth-subtitle {
         font-size: 1rem;
+        margin-top: 0.5rem;
+    }
+
+    .auth-subtitle-generic {
+        display: none;
+    }
+
+    .auth-form {
+        gap: 1rem;
+    }
+
+    .auth-container .auth-input {
+        padding-left: 3rem;
+    }
+
+    .auth-container .auth-input.has-password-toggle {
+        padding-right: 3.5rem;
+    }
+
+    .toggle-password-btn {
+        right: 0.25rem;
+    }
+
+    .auth-container .auth-button {
+        margin-top: 0.25rem;
     }
 
     .auth-footer {
-        margin-top: 2rem;
+        margin-top: 1rem;
+    }
+
+    .auth-footer-text {
+        display: none;
+    }
+
+    .auth-success-message {
+        gap: 1rem;
+    }
+
+    .auth-success-message h2 {
+        font-size: 1.5rem;
     }
 }
 
@@ -481,4 +522,33 @@
     margin: 0;
     font-size: 1.1rem;
     color: var(--text-primary);
+}
+
+@media (max-width: 800px) {
+    .auth-footer-container,
+    .auth-footer-links {
+        gap: 0.5rem;
+    }
+
+    .auth-footer .auth-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 0.75rem;
+        margin-left: 0;
+    }
+
+    .auth-form .auth-role-selector-container {
+        margin-bottom: 0;
+    }
+
+    .auth-info-box {
+        padding: 1rem;
+        background: none;
+        border: 0;
+    }
+
+    .auth-info-text {
+        font-size: 1rem;
+    }
 }

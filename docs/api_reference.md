@@ -62,12 +62,14 @@ Project form fields, next to the project's other fields:
 
 Chat runs over Socket.IO (`backend/application/socket_events.py`): the client emits `send_message`, the server emits `message_received` to the target rooms. Other server events: `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `message_deleted`, `sandbox_status_changed`. There is no HTTP send route and no typing event.
 
+`send_message` takes an optional `reply_to_id`. The server then ignores the targeting sent with it and addresses the reply so that nobody who could not see the original receives it (`application/services/reply_service.py`), which is why `reply_to` (`{id, user_name, content, is_deleted}`) can be shown to every viewer of the reply.
+
 ## Economy
 
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
 | `POST /duck_trade/submit_trade` | login | Bit Shift trade. JSON only: `digital_ducks`, `bit_ducks` and `byte_ducks` (each a list of 8 non-negative integers); anything else is 400 |
-| `GET /api/shop/items`, `POST /api/shop/purchase/<item_id>`, `PUT /api/shop/configure` | login | Store items, purchases, perk settings |
+| `GET /api/shop/items`, `POST /api/shop/purchase/<item_id>`, `PUT /api/shop/configure` | login | Store items, purchases, perk settings. A perk is owned while the user's `has_*` flag is set. An admin revoking it removes the purchase, and refunds the item's current price only if asked (the price paid is not recorded) |
 
 ## Classrooms, courses, challenges
 
@@ -78,7 +80,7 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 | `POST /api/course-requests/submit` | login | Student request to change course track. Plain |
 | `GET /api/course-requests/pending` | admin | Pending requests. Plain |
 | `POST /api/course-requests/<id>/approve`, `/reject` | admin | Review a request. Plain |
-| `GET`, `POST /challenge/submit` | login | Challenge claim (honor system); CSRF-exempt, CORS for codecombat.com and ozaria.com. Answers 401 when signed out |
+| `GET`, `POST /challenge/submit` | login | Challenge claim (honor system); CSRF-exempt, CORS for codecombat.com and ozaria.com. Answers 401 when signed out. A `GET` with `url` is the bookmarklet and answers 403 without the Auto Challenge Claimer perk |
 | `GET /api/me/activity` | login | The student's merged activity timeline: challenges, certificates, files, course requests |
 | `POST /api/submissions` | login | Work upload (multipart `file`); 10/minute, 30/day; executable types are refused |
 | `GET /api/project-templates` | login | Templates |
@@ -156,8 +158,8 @@ All `admin`. Modules are in `backend/application/routes/admin/`; routes are plai
 | Module | Endpoints |
 | :--- | :--- |
 | `dashboard_routes.py` | `GET /dashboard`, `/logs`, `/transactions`, `/export/transactions`, `/review_counts` (all but the export enveloped) |
-| `user_mgmt.py` | Users: `GET /users`, `GET`, `PUT`, `POST /user/<id>`, `POST /create_user`, `/remove_user`, `/reset_password`, `/adjust_ducks`, `/adjust_packets`, `/approve_user/<id>`, `/reject_user/<id>`, `/user/<id>/toggle-chat`, `GET /pending_users`, `/student_activity`. Connect codes: `GET /user/<id>/connection_card`, `/classrooms/<id>/connection_cards`. Classrooms: `GET /classrooms`, `GET`, `PUT`, `DELETE /classrooms/<id>`, `GET /classrooms/<id>/join-code`, `POST /classrooms/<id>/join-code/regenerate`, `POST /classrooms/<id>/enroll`, `/unenroll`. Parents: `GET /parents/<id>/children`, `POST /parents/<id>/link/<student_id>`, `/unlink/<student_id>`, `GET /students/<id>/parents`, `/parents/connections`. Progress: `POST /user/<id>/pass_chapter_preview`, `/pass_chapter`, `/generate_certificate` |
-| `project_routes.py` | `GET /manage-projects`; `POST /handle-project-review/<id>`; `POST /generate-project-comment/<id>` (parent-facing comment drafted with OpenAI from the project's code and video transcript; returns `data.comment`, saves nothing; 60/hour; 503 without `OPENAI_API_KEY`, 502 when OpenAI fails); `POST /assign-project` (optional `project_type`, else the matching template's type, else `code`; any other value is 400) |
+| `user_mgmt.py` | Users: `GET /users`, `GET`, `PUT`, `POST /user/<id>` (`pronouns`: `she/her`, `he/him`, `they/them` or blank; only admin responses carry it), `POST /create_user`, `/remove_user`, `/reset_password`, `/adjust_ducks`, `/adjust_packets`, `/approve_user/<id>`, `/reject_user/<id>`, `/user/<id>/toggle-chat`, `GET /pending_users`, `/student_activity`. Connect codes: `GET /user/<id>/connection_card`, `/classrooms/<id>/connection_cards`. Classrooms: `GET /classrooms`, `GET`, `PUT`, `DELETE /classrooms/<id>`, `GET /classrooms/<id>/join-code`, `POST /classrooms/<id>/join-code/regenerate`, `POST /classrooms/<id>/enroll`, `/unenroll`. Parents: `GET /parents/<id>/children`, `POST /parents/<id>/link/<student_id>`, `/unlink/<student_id>`, `GET /students/<id>/parents`, `/parents/connections`. Progress: `POST /user/<id>/pass_chapter_preview`, `/pass_chapter`, `/generate_certificate` |
+| `project_routes.py` | `GET /manage-projects`; `POST /handle-project-review/<id>`; `POST /generate-project-comment/<id>` (parent-facing comment drafted with OpenAI from the project's code, video transcript and the student's pronouns, they/them when none are on record; returns `data.comment`, saves nothing; 60/hour; 503 without `OPENAI_API_KEY`, 502 when OpenAI fails); `POST /assign-project` (optional `project_type`, else the matching template's type, else `code`; any other value is 400) |
 | `challenge_mgmt.py` | `POST /challenges/bulk_add`, `/challenges/add`, `PUT /challenges/edit/<id>`, `/challenges/reorder`, `DELETE /challenges/<id>`, `GET /challenges/<course_id>`, `/challenges/all_grouped` (enveloped) |
 | `submission_routes.py` | `GET /submissions`, `GET /submissions/<id>/download`, `POST /submissions/<id>/mark-reviewed`, `DELETE /submissions/<id>` |
 | `parent_message_routes.py` | `GET /parent-messages`, `POST /parent-messages/<id>/resolve` (enveloped) |

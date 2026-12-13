@@ -77,9 +77,67 @@
 }
 
 @media (max-width: 640px) {
+    .page-header.standardized {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        margin-bottom: 12px;
+    }
+
+    .page-header.standardized .header-left {
+        flex: 1 0 auto;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .page-header.standardized .title-stack {
+        min-width: 0;
+    }
+
     .page-header.standardized h1 {
-        font-size: 1.4rem;
-        word-break: break-word;
-        white-space: normal;
+        font-size: 1.25rem;
+        margin-bottom: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .page-header.standardized .header-actions {
+        flex: 0 0 auto;
+        width: auto;
+        max-width: 100%;
+        gap: 8px;
+        justify-content: flex-end;
+        margin-left: auto;
+    }
+
+    /* Search and tab rows take a line of their own */
+    .page-header.standardized .header-actions:has(.search-bar, .admin-role-tabs, input[type="text"], select) {
+        flex-basis: 100%;
+        width: 100%;
+    }
+
+    .page-header.standardized .header-actions a {
+        text-decoration: none;
+    }
+
+    /* A button with an icon becomes an icon square; its label stays in the DOM for screen readers */
+    .page-header.standardized .header-actions :is(button, a):has(> svg) {
+        font-size: 0;
+        gap: 0;
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        padding: 0;
+        justify-content: center;
+        align-self: flex-end;
+        margin: 0;
+    }
+
+    /* White on --primary-color is 2.5:1 */
+    .page-header.standardized .role-tab.active {
+        background: var(--primary-accessible);
+        border-color: var(--primary-accessible);
     }
 }

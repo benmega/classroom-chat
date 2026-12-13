@@ -84,22 +84,22 @@ export const TRACKS = [
 ];
 
 export const ALIGNED_NODES = [
-    { id: 'cc-junior', title: 'Code Combat Junior', aliases: ['Code Combat Junior', 'Junior'], domain: 'codecombat', track: 'cs', row: 1 },
-    { id: 'cs-1', title: 'Introduction to Computer Science', aliases: ['Introduction to Computer Science', 'Computer Science 1', 'CS1'], domain: 'codecombat', track: 'cs', row: 2 },
-    { id: 'oz-1', title: 'Sky Mountain', aliases: ['Sky Mountain', 'Ozaria 1', 'Chapter1', 'Chapter 1'], domain: 'ozaria', track: 'ozaria', row: 3 },
-    { id: 'gd-1', title: 'Game Development 1', aliases: ['Game Development 1', 'GD1'], domain: 'codecombat', track: 'gd', row: 3 },
-    { id: 'cs-2', title: 'Computer Science 2', aliases: ['Computer Science 2', 'CS2'], domain: 'codecombat', track: 'cs', row: 4 },
-    { id: 'oz-2', title: 'Ozaria Chapter 2', aliases: ['Ozaria Chapter 2', 'Chapter 2', 'Ozaria 2', 'Chapter2'], domain: 'ozaria', track: 'ozaria', row: 5 },
-    { id: 'wd-1', title: 'Web Development 1', aliases: ['Web Development 1', 'WD1'], domain: 'codecombat', track: 'wd', row: 5 },
-    { id: 'cs-3', title: 'Computer Science 3', aliases: ['Computer Science 3', 'CS3'], domain: 'codecombat', track: 'cs', row: 6 },
-    { id: 'oz-3', title: 'Ozaria Chapter 3', aliases: ['Ozaria Chapter 3', 'Chapter 3', 'Ozaria 3', 'Chapter3'], domain: 'ozaria', track: 'ozaria', row: 7 },
-    { id: 'gd-2', title: 'Game Development 2', aliases: ['Game Development 2', 'GD2'], domain: 'codecombat', track: 'gd', row: 7 },
-    { id: 'wd-2', title: 'Web Development 2', aliases: ['Web Development 2', 'WD2'], domain: 'codecombat', track: 'wd', row: 7 },
-    { id: 'cs-4', title: 'Computer Science 4', aliases: ['Computer Science 4', 'CS4'], domain: 'codecombat', track: 'cs', row: 8 },
-    { id: 'oz-4', title: 'Ozaria 4', aliases: ['Ozaria 4', 'Ozaria Chapter 4', 'Chapter 4', 'Chapter4'], domain: 'ozaria', track: 'ozaria', row: 9 },
-    { id: 'gd-3', title: 'Game Development 3', aliases: ['Game Development 3', 'GD3'], domain: 'codecombat', track: 'gd', row: 9 },
-    { id: 'cs-5', title: 'Computer Science 5', aliases: ['Computer Science 5', 'CS5'], domain: 'codecombat', track: 'cs', row: 10 },
-    { id: 'cs-6', title: 'Computer Science 6', aliases: ['Computer Science 6', 'CS6'], domain: 'codecombat', track: 'cs', row: 11 },
+    { id: 'cc-junior', title: 'Code Combat Junior', aliases: ['Code Combat Junior', 'Junior'], domain: 'codecombat', track: 'cs', row: 1, certSlug: '65f32b6c87c07dbeb5ba1936' },
+    { id: 'cs-1', title: 'Introduction to Computer Science', aliases: ['Introduction to Computer Science', 'Computer Science 1', 'CS1'], domain: 'codecombat', track: 'cs', row: 2, certSlug: '560f1a9f22961295f9427742' },
+    { id: 'oz-1', title: 'Sky Mountain', aliases: ['Sky Mountain', 'Ozaria 1', 'Chapter1', 'Chapter 1'], domain: 'ozaria', track: 'ozaria', row: 3, certSlug: '5d41d731a8d1836b5aa3cba1' },
+    { id: 'gd-1', title: 'Game Development 1', aliases: ['Game Development 1', 'GD1'], domain: 'codecombat', track: 'gd', row: 3, certSlug: '5789587aad86a6efb573701e' },
+    { id: 'cs-2', title: 'Computer Science 2', aliases: ['Computer Science 2', 'CS2'], domain: 'codecombat', track: 'cs', row: 4, certSlug: '5632661322961295f9428638' },
+    { id: 'oz-2', title: 'Ozaria Chapter 2', aliases: ['Ozaria Chapter 2', 'Chapter 2', 'Ozaria 2', 'Chapter2'], domain: 'ozaria', track: 'ozaria', row: 5, certSlug: '5d8a57abe8919b28d5113af1' },
+    { id: 'wd-1', title: 'Web Development 1', aliases: ['Web Development 1', 'WD1'], domain: 'codecombat', track: 'wd', row: 5, certSlug: '5789587aad86a6efb573701f' },
+    { id: 'cs-3', title: 'Computer Science 3', aliases: ['Computer Science 3', 'CS3'], domain: 'codecombat', track: 'cs', row: 6, certSlug: '56462f935afde0c6fd30fc8c' },
+    { id: 'oz-3', title: 'Ozaria Chapter 3', aliases: ['Ozaria Chapter 3', 'Chapter 3', 'Ozaria 3', 'Chapter3'], domain: 'ozaria', track: 'ozaria', row: 7, certSlug: '5e27600d1c9d440000ac3ee7' },
+    { id: 'gd-2', title: 'Game Development 2', aliases: ['Game Development 2', 'GD2'], domain: 'codecombat', track: 'gd', row: 7, certSlug: '57b621e7ad86a6efb5737e64' },
+    { id: 'wd-2', title: 'Web Development 2', aliases: ['Web Development 2', 'WD2'], domain: 'codecombat', track: 'wd', row: 7, certSlug: '5789587aad86a6efb5737020' },
+    { id: 'cs-4', title: 'Computer Science 4', aliases: ['Computer Science 4', 'CS4'], domain: 'codecombat', track: 'cs', row: 8, certSlug: '56462f935afde0c6fd30fc8d' },
+    { id: 'oz-4', title: 'Ozaria 4', aliases: ['Ozaria 4', 'Ozaria Chapter 4', 'Chapter 4', 'Chapter4'], domain: 'ozaria', track: 'ozaria', row: 9, certSlug: '5f0cb0b7a2492bba0b3520df' },
+    { id: 'gd-3', title: 'Game Development 3', aliases: ['Game Development 3', 'GD3'], domain: 'codecombat', track: 'gd', row: 9, certSlug: '5a0df02b8f2391437740f74f' },
+    { id: 'cs-5', title: 'Computer Science 5', aliases: ['Computer Science 5', 'CS5'], domain: 'codecombat', track: 'cs', row: 10, certSlug: '569ed916efa72b0ced971447' },
+    { id: 'cs-6', title: 'Computer Science 6', aliases: ['Computer Science 6', 'CS6'], domain: 'codecombat', track: 'cs', row: 11, certSlug: '5817d673e85d1220db624ca4' },
     
     // 3D Modeling Track (Mini-Project Based)
     { id: '3d-1', title: 'TinkerCAD 1', aliases: ['TinkerCAD 1', '3D-1'], domain: '3d-modeling', track: '3d', row: 4, logo: tinkercadLogo, toolName: 'Tinkercad', toolUrl: 'https://www.tinkercad.com' },
@@ -172,6 +172,27 @@ export const getStudentProjectStatus = (project) => {
     return hasDeliverable
         ? { key: 'submitted', label: 'Submitted — waiting for teacher' }
         : { key: 'in-progress', label: 'In progress' };
+};
+
+/**
+ * The student's certificate for a chapter, from the full profile's `certificates` and
+ * `achievements`. A chapter can be earned without a certificate row (teacher "Pass Chapter"),
+ * so an earned achievement counts as approved too. Null for chapters with no certificate.
+ */
+export const getCertificateState = (certSlug, user) => {
+    if (!certSlug) return null;
+    const certificate = (user?.certificates || []).find(c => c.achievement?.slug === certSlug) || null;
+    const earned = (user?.achievements || []).some(a => a.achievement?.slug === certSlug);
+    if (earned || certificate?.status === 'approved') {
+        return { key: 'approved', label: 'Earned', certificate };
+    }
+    if (certificate?.status === 'pending') {
+        return { key: 'pending', label: 'Waiting for teacher', certificate };
+    }
+    if (certificate?.status === 'rejected') {
+        return { key: 'rejected', label: 'Needs changes', certificate };
+    }
+    return { key: 'none', label: 'Not earned', certificate: null };
 };
 
 export const getAncestors =(nodeId, processedNodes) => {
