@@ -16,6 +16,7 @@ vi.mock('../../api/client', () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
   },
 }));
 
