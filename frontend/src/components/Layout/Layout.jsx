@@ -65,7 +65,7 @@ const Layout = ({ children }) => {
             )}
 
             <div className="main-layout-content">
-                <header className={`${!isAuthenticated || isGuestPage ? 'guest-mode' : ''}`}>
+                <header className={`site-header ${!isAuthenticated || isGuestPage ? 'guest-mode' : ''}`}>
                     <div className="header-content">
                         {isAuthenticated && user && (
                             <button 

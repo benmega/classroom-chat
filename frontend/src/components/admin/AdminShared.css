@@ -137,3 +137,91 @@
 :where(.admin-body) .font-mono {
     font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
 }
+
+@media (max-width: 640px) {
+    :where(.admin-body) > .admin-loading,
+    :where(.admin-body) > .admin-error {
+        min-height: 30dvh;
+        padding: 1rem;
+        flex-direction: column;
+        gap: 12px;
+        font-size: var(--font-md);
+    }
+
+    .admin-loading-container {
+        height: 40dvh;
+    }
+
+    /* Filled buttons use the AA teal (white on --primary-color is 2.5:1) and are 44px tall */
+    :where(.admin-body, .admin-modal-overlay) .primary-btn {
+        background: var(--primary-accessible);
+        min-height: 44px;
+    }
+
+    :where(.admin-body, .admin-modal-overlay) .primary-btn:hover {
+        transform: none;
+    }
+
+    :where(.admin-body, .admin-modal-overlay) .secondary-btn,
+    :where(.admin-body, .admin-modal-overlay) .admin-select,
+    :where(.admin-body, .admin-modal-overlay) .form-group select,
+    :where(.admin-body, .admin-modal-overlay) .form-group input:not([type="checkbox"], [type="radio"], [type="hidden"]) {
+        min-height: 44px;
+    }
+
+    /* A tap leaves :hover on: do not keep the card's raised shadow */
+    :where(.admin-body) .card.card:hover {
+        box-shadow: var(--shadow-rich);
+    }
+
+    /* Dialog contents (the frame is Modal.css) */
+    :where(body) .admin-modal-overlay .admin-form {
+        gap: 1rem;
+    }
+
+    :where(body) .admin-modal-overlay .admin-modal-form .form-group small {
+        display: none;
+    }
+
+    /* Submit stays on screen; the shadow hides content scrolling under the 16px body padding */
+    :where(body) .admin-modal-overlay .admin-form > button[type="submit"] {
+        position: sticky;
+        bottom: 0;
+        margin-top: 0;
+        box-shadow: 0 16px 0 var(--bg-primary);
+    }
+
+    :where(body) .admin-modal-overlay .enroll-modal-actions {
+        position: sticky;
+        bottom: 0;
+        margin-top: 0;
+        background: var(--bg-primary);
+        box-shadow: 0 16px 0 var(--bg-primary);
+    }
+
+    /* Visually hidden, still the accessible name (aria-labelledby) */
+    :where(body) .admin-modal-overlay .admin-modal-form .form-group > .form-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    :where(body) .admin-modal-overlay .bulk-cards-print-container {
+        grid-template-columns: 1fr;
+        max-height: none;
+        overflow: visible;
+        padding: 0;
+        border: 0;
+    }
+
+    :where(body) .admin-modal-overlay .bulk-cards-modal-content {
+        padding: 0;
+    }
+
+    :where(body) .admin-modal-overlay .bulk-cards-summary {
+        display: none;
+    }
+}

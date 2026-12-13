@@ -16,6 +16,7 @@ import pytest
 from application import create_app, db
 from application.config import Config, TestingConfig
 from application.extensions import scheduler, socketio
+from application.models.duck_transaction import DuckTransaction
 from application.models.project import Project
 from application.models.project_template import ProjectTemplate
 from application.models.skill import Skill
@@ -602,6 +603,43 @@ def test_daily_duck_logic(client, init_db, monkeypatch):
 
     assert sample_user.duck_balance > balance_after_first_login
     assert sample_user.last_daily_duck == day_two
+
+
+@pytest.mark.parametrize(
+    "username, role, password, double_duck, ducks",
+    [
+        ("pupil07", "student", "my own password", False, 2),
+        ("pupil07", "student", "8chars!!", False, 2),
+        ("pupil07", "student", "7chars!", False, 1),
+        ("pupil07", "student", "tiny1", False, 1),
+        # no number in the username: not a class account
+        ("pupil", "student", "my own password", False, 1),
+        ("pupil07", "admin", "my own password", False, 1),
+        ("pupil07", "student", "my own password", True, 4),
+        ("pupil07", "student", "tiny1", True, 2),
+    ],
+)
+def test_login_daily_ducks_by_password(
+    client, init_db, username, role, password, double_duck, ducks
+):
+    """A numbered student who set a password of their own gets a second daily duck."""
+    user = UserFactory(_username=username, role=role, has_double_duck=double_duck)
+    user.set_password(password)
+    db.session.commit()
+
+    def log_in():
+        return client.post(
+            "/user/login", json={"username": username, "password": password}
+        ).get_json()
+
+    first = log_in()
+    assert (first["awarded_duck"], first["daily_ducks"]) == (True, ducks)
+    # Achievements can add ducks of their own, so read the daily award itself
+    daily = DuckTransaction.query.filter_by(user_id=user.id, reason="Daily Duck")
+    assert [tx.amount for tx in daily] == [ducks]
+
+    again = log_in()
+    assert (again["awarded_duck"], again["daily_ducks"]) == (False, 0)
 
 
 def test_get_project_templates(client, init_db):

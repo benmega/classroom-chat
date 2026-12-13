@@ -4,6 +4,7 @@ from application.decorators.login_required import require_login
 from application.extensions import db
 from application.models.message import Message
 from application.models.user import User
+from application.services.reply_service import quotes_for
 from application.utilities.helper_functions import to_utc_iso, utcnow_naive
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy import select, union
@@ -103,6 +104,8 @@ def get_feed():
         else:
             messages = []
 
+        quotes = quotes_for(msg.reply_to_id for msg in messages)
+
         message_data = []
         for msg in messages:
             msg_dict = {
@@ -132,6 +135,7 @@ def get_feed():
                 "animated_border_speed": msg.animated_border_speed,
                 "animated_border_color": msg.animated_border_color,
                 "chat_font_color": msg.chat_font_color,
+                "reply_to": quotes.get(msg.reply_to_id),
             }
             message_data.append(msg_dict)
 
