@@ -43,7 +43,7 @@ const CommentPromptModal = ({ initial, onClose }) => {
         >
             <div className="comment-prompt-editor">
                 <p id="comment-prompt-help">
-                    Instructions for &quot;Generate comment&quot; on To Review. The student&apos;s name, code and video transcript are added automatically.
+                    Instructions for &quot;Generate comment&quot; on To Review. The student&apos;s name, pronouns, code and video transcript are added automatically, and {'{subject}, {object} and {possessive}'} become the student&apos;s pronouns.
                 </p>
                 <textarea
                     aria-label="Comment prompt"

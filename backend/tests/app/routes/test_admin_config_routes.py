@@ -247,7 +247,28 @@ def test_comment_prompt_edit_is_used_and_default_is_not_stored(
     resp = client.put("/api/admin/comment-prompt", json={"prompt": DEFAULT_INSTRUCTIONS})
     assert resp.status_code == 200
     assert Configuration.get_current().comment_prompt is None
-    assert build_prompt(project).endswith(DEFAULT_INSTRUCTIONS)
+    assert build_prompt(project).endswith(DEFAULT_INSTRUCTIONS.replace("{subject}", "they"))
+
+
+def test_comment_prompt_edit_keeps_the_pronouns(client, sample_admin, sample_user, init_db):
+    from application.models.project import Project
+    from application.models.user import User
+    from application.services.comment_generator import build_prompt
+
+    login_as_admin(client, sample_admin)
+    db.session.get(User, sample_user.id).pronouns = "he/him"
+    project = Project(name="Snake", user_id=sample_user.id, code_snippet="'{subject}'")
+    db.session.add(project)
+    db.session.commit()
+
+    text = "Say {subject} showed {object} {possessive} game. Be {brief}."
+    assert client.put("/api/admin/comment-prompt", json={"prompt": text}).status_code == 200
+
+    prompt = build_prompt(project)
+    assert "Student Pronouns: he/him/his" in prompt
+    assert 'use only "he", "him" and "his"' in prompt
+    assert "'{subject}'" in prompt  # the student's code is left alone
+    assert prompt.endswith("Say he showed him his game. Be {brief}.")
 
 
 @pytest.mark.parametrize("body", [None, [], {}, {"prompt": " "}, {"prompt": 5}, {"prompt": "x" * 8001}])

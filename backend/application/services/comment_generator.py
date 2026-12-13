@@ -7,6 +7,7 @@ import requests
 from application.config import Config
 from application.models.configuration import Configuration
 from application.models.project_file import PROJECT_FILES_DIR
+from application.models.user import DEFAULT_PRONOUNS, PRONOUN_FORMS
 from application.utilities.stored_files import stored_file_path
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,9 @@ MAX_SOURCE_FILE_CHARS = 4000
 
 MAX_INSTRUCTIONS_CHARS = 8000
 
+# The part of the prompt the server always writes: no edit of the instructions can lose it.
 STUDENT_WORK_TEMPLATE = """Student Name: {student_name}
+Student Pronouns: {subject}/{object}/{possessive}
 
 Student Code:
 {student_code}
@@ -31,10 +34,14 @@ Student Code:
 Student video transcript:
 {transcript}
 
+Pronouns
+- When you use a pronoun for the student, use only "{subject}", "{object}" and "{possessive}"
+- Do not guess other pronouns from the student's name, code or transcript
+
 """
 
-# Admins can replace these on the Advanced Panel (Configuration.comment_prompt). The
-# student's work is always put in front of them, so an edit cannot lose it.
+# Admins can replace these on the Advanced Panel (Configuration.comment_prompt).
+# {subject}, {object} and {possessive} become the student's pronouns; other braces stay.
 DEFAULT_INSTRUCTIONS = """Tone and Style
 - Keep the tone calm, professional, and supportive
 - Avoid exaggerated enthusiasm or informal slang
@@ -66,7 +73,7 @@ Length and Focus
 - Each comment should sound like it is written directly to the parents, not the student
 
 Example Template
-[Student Name] did a good job with [specific strength]. I like how they used [specific reference to code]. Next time, we can work on [specific improvement]. [Simple positive closing remark].
+[Student Name] did a good job with [specific strength]. I like how {subject} used [specific reference to code]. Next time, we can work on [specific improvement]. [Simple positive closing remark].
 
 Write only the comment itself, with no heading or quotation marks."""
 
@@ -125,13 +132,22 @@ def get_instructions():
 
 def build_prompt(project):
     student = project.user
+    subject, object_, possessive = (
+        student.pronoun_forms if student else PRONOUN_FORMS[DEFAULT_PRONOUNS]
+    )
+    pronouns = {"subject": subject, "object": object_, "possessive": possessive}
     student_work = STUDENT_WORK_TEMPLATE.format(
+        **pronouns,
         student_name=(student.nickname or student.username) if student else "The student",
         student_code=_project_code(project),
         transcript=_clip(project.video_transcript, MAX_TRANSCRIPT_CHARS)
         or "(No transcript available.)",
     )
-    return student_work + get_instructions()
+    # Not str.format: an admin's braces are plain text apart from the three pronouns
+    instructions = get_instructions()
+    for name, form in pronouns.items():
+        instructions = instructions.replace("{" + name + "}", form)
+    return student_work + instructions
 
 
 def generate_project_comment(project):

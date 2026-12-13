@@ -1,7 +1,7 @@
 """editable instructions for the "Generate comment" prompt
 
 Revision ID: 6a2f8d4c1b73
-Revises: 5e7a1c9d3b42
+Revises: c4f9a2e7b813
 Create Date: 2026-12-08 12:00:00.000000
 
 """
@@ -10,7 +10,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "6a2f8d4c1b73"
-down_revision = "5e7a1c9d3b42"
+down_revision = "c4f9a2e7b813"
 branch_labels = None
 depends_on = None
 

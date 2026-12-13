@@ -53,6 +53,9 @@ const Chat = ({ filterClassroomId = null }) => {
     handleTextareaChange,
     onEmojiClick,
     handleDeleteMessage,
+    replyTo,
+    startReply,
+    cancelReply,
     file,
     setFile,
     handleScroll,
@@ -243,6 +246,7 @@ const Chat = ({ filterClassroomId = null }) => {
                     msg={msg}
                     user={user}
                     onDelete={handleDeleteMessage}
+                    onReply={startReply}
                     isConsecutive={isConsecutive}
                   />
                 );
@@ -259,6 +263,17 @@ const Chat = ({ filterClassroomId = null }) => {
                     <span style={{ fontSize: '0.875rem', color: 'var(--text-color)' }}>{file.name}</span>
                     <button type="button" onClick={() => setFile(null)} aria-label={`Remove ${file.name}`} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '0.25rem', color: 'var(--text-muted)' }}>
                       <X size={14} />
+                    </button>
+                  </div>
+                )}
+                {replyTo && !file && (
+                  <div className="reply-bar">
+                    <div className="reply-bar-content">
+                      <span className="reply-quote-author">Replying to {replyTo.user_name || 'Unknown'}</span>
+                      <span className="reply-quote-text">{replyTo.content}</span>
+                    </div>
+                    <button type="button" className="toolbar-btn" onClick={cancelReply} aria-label="Cancel reply">
+                      <X size={16} />
                     </button>
                   </div>
                 )}
@@ -279,6 +294,11 @@ const Chat = ({ filterClassroomId = null }) => {
                   <div className="feed-targeting">
                     {file ? (
                       <span className="targeting-label-for" style={{ color: 'var(--text-muted)' }}>Sending to Admin Inbox</span>
+                    ) : replyTo ? (
+                      // The server addresses a reply by the message it answers, so there is nothing to pick
+                      <span className="targeting-label-for" style={{ color: 'var(--text-muted)' }}>
+                        {!replyTo.is_global && !replyTo.target_classroom_ids?.length ? 'Private reply' : 'Same audience'}
+                      </span>
                     ) : (
                       <>
                         <span className="targeting-label-for">For</span>
