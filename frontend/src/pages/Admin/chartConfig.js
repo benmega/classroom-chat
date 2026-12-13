@@ -1,4 +1,7 @@
-export const getChartConfig = (chartData) => {
+export const getChartConfig = (chartData, isPhone = false) => {
+    // Phones: small markers, none at all once there are too many points to tell apart.
+    const dense = (chartData?.labels?.length || 0) > 14;
+    const phonePoints = isPhone ? { pointRadius: dense ? 0 : 3, pointBorderWidth: 2, tension: 0.3 } : {};
     return {
         labels: chartData?.labels || [],
         datasets: [
@@ -20,6 +23,7 @@ export const getChartConfig = (chartData) => {
                 pointBackgroundColor: '#fff',
                 pointBorderColor: '#10b981',
                 pointBorderWidth: 3,
+                ...phonePoints,
             },
             {
                 label: 'Ducks Spent',
@@ -39,6 +43,7 @@ export const getChartConfig = (chartData) => {
                 pointBackgroundColor: '#fff',
                 pointBorderColor: '#ef4444',
                 pointBorderWidth: 3,
+                ...phonePoints,
             }
         ]
     };
@@ -78,5 +83,30 @@ export const chartOptions = {
             grid: { display: false },
             ticks: { font: { weight: '600' }, color: '#64748b' }
         }
+    }
+};
+
+// Phone variants: legend at the start in 12px type, small swatches, few unrotated ticks.
+const phoneLegend = {
+    labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 12, font: { size: 12, weight: '700', family: "'Outfit', sans-serif" } }
+};
+
+export const phoneChartOptions = {
+    ...chartOptions,
+    plugins: {
+        ...chartOptions.plugins,
+        legend: { position: 'top', align: 'start', ...phoneLegend }
+    },
+    scales: {
+        y: { ...chartOptions.scales.y, ticks: { ...chartOptions.scales.y.ticks, maxTicksLimit: 5, font: { size: 12, weight: '600' } } },
+        x: { ...chartOptions.scales.x, ticks: { ...chartOptions.scales.x.ticks, maxRotation: 0, autoSkip: true, maxTicksLimit: 5, font: { size: 12, weight: '600' } } }
+    }
+};
+
+export const phonePieOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, boxHeight: 12, padding: 12, font: { size: 12 } } }
     }
 };

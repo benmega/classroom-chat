@@ -21,9 +21,11 @@ import MultiSelectDropdown from '../../components/chat/MultiSelectDropdown';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import { useFeedLogic } from '../../hooks/useFeedLogic';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const Chat = ({ filterClassroomId = null }) => {
   useDocumentTitle('Chat', !filterClassroomId);
+  const isPhone = useMediaQuery('(max-width: 800px)');
   const {
     user,
     messages,
@@ -51,6 +53,9 @@ const Chat = ({ filterClassroomId = null }) => {
     handleTextareaChange,
     onEmojiClick,
     handleDeleteMessage,
+    replyTo,
+    startReply,
+    cancelReply,
     file,
     setFile,
     handleScroll,
@@ -241,6 +246,7 @@ const Chat = ({ filterClassroomId = null }) => {
                     msg={msg}
                     user={user}
                     onDelete={handleDeleteMessage}
+                    onReply={startReply}
                     isConsecutive={isConsecutive}
                   />
                 );
@@ -257,6 +263,17 @@ const Chat = ({ filterClassroomId = null }) => {
                     <span style={{ fontSize: '0.875rem', color: 'var(--text-color)' }}>{file.name}</span>
                     <button type="button" onClick={() => setFile(null)} aria-label={`Remove ${file.name}`} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '0.25rem', color: 'var(--text-muted)' }}>
                       <X size={14} />
+                    </button>
+                  </div>
+                )}
+                {replyTo && !file && (
+                  <div className="reply-bar">
+                    <div className="reply-bar-content">
+                      <span className="reply-quote-author">Replying to {replyTo.user_name || 'Unknown'}</span>
+                      <span className="reply-quote-text">{replyTo.content}</span>
+                    </div>
+                    <button type="button" className="toolbar-btn" onClick={cancelReply} aria-label="Cancel reply">
+                      <X size={16} />
                     </button>
                   </div>
                 )}
@@ -277,6 +294,11 @@ const Chat = ({ filterClassroomId = null }) => {
                   <div className="feed-targeting">
                     {file ? (
                       <span className="targeting-label-for" style={{ color: 'var(--text-muted)' }}>Sending to Admin Inbox</span>
+                    ) : replyTo ? (
+                      // The server addresses a reply by the message it answers, so there is nothing to pick
+                      <span className="targeting-label-for" style={{ color: 'var(--text-muted)' }}>
+                        {!replyTo.is_global && !replyTo.target_classroom_ids?.length ? 'Private reply' : 'Same audience'}
+                      </span>
                     ) : (
                       <>
                         <span className="targeting-label-for">For</span>
@@ -311,7 +333,7 @@ const Chat = ({ filterClassroomId = null }) => {
                               onChange={(e) => setIsGlobal(e.target.checked)}
                               disabled={cooldown > 0}
                             />
-                            <Globe size={16} /> Global
+                            <Globe size={16} /> <span className="targeting-text">Global</span>
                           </label>
                         )}
                         
@@ -322,7 +344,7 @@ const Chat = ({ filterClassroomId = null }) => {
                             onChange={(e) => setTargetLive(e.target.checked)}
                             disabled={cooldown > 0}
                           />
-                          <Radio size={16} /> Live
+                          <Radio size={16} /> <span className="targeting-text">Live</span>
                         </label>
                       </>
                     )}
@@ -370,8 +392,8 @@ const Chat = ({ filterClassroomId = null }) => {
                                 onEmojiClick={onEmojiClick}
                                 autoFocusSearch={false}
                                 theme="auto"
-                                width={320}
-                                height={400}
+                                width={isPhone ? '100%' : 320}
+                                height={isPhone ? 'min(400px, calc(100dvh - 17rem))' : 400}
                               />
                             </React.Suspense>
                           </div>
@@ -383,7 +405,7 @@ const Chat = ({ filterClassroomId = null }) => {
                       className="chat-send-btn"
                       aria-label="Post message"
                     >
-                      <Send size={18} /> {cooldown > 0 ? `Wait (${cooldown}s)` : 'Post'}
+                      <Send size={18} /> <span className={cooldown > 0 ? 'send-wait' : 'send-label'}>{cooldown > 0 ? `Wait (${cooldown}s)` : 'Post'}</span>
                     </button>
                   </div>
                 </div>

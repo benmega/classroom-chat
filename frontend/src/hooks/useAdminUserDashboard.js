@@ -303,6 +303,23 @@ export const useAdminUserDashboard = (userId) => {
         }
     };
 
+    // Granting is one click. Revoking a perk the student paid for asks about the packets first.
+    const handleTogglePerk = async (field, label) => {
+        if (!user[field]) {
+            await handleUpdateUser({ [field]: true });
+            return;
+        }
+        const price = user.perk_refunds?.[field];
+        if (price == null) {
+            await handleUpdateUser({ [field]: false });
+            return;
+        }
+        const amount = Number(price.toFixed(4));
+        const choice = await showConfirm(`Revoke ${label}? It was bought in the shop. Refund ${amount} packets?`, { title: 'Revoke Perk', confirmText: 'Revoke & refund', altText: 'Revoke, no refund', destructive: true });
+        if (!choice) return;
+        await handleUpdateUser({ [field]: false, refund_packets: choice === true });
+    };
+
     const handleGenerateManualCertificate = async (courseId = 'cs-1') => {
         setFormLoading(true);
         try {
@@ -338,7 +355,7 @@ export const useAdminUserDashboard = (userId) => {
         fetchUser, handlePassChapterPreview, handlePassChapterConfirm, handleAdjustDucks,
         handleAdjustPackets, handleResetPassword, handleRemoveUser,
         handleApproveUser, handleRejectUser, handleToggleChildLink, handleToggleParentLink,
-        handleAssignProjectSubmit, handleUpdateUser, handleGenerateManualCertificate
+        handleAssignProjectSubmit, handleUpdateUser, handleTogglePerk, handleGenerateManualCertificate
     };
 };
 
