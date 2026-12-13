@@ -124,3 +124,27 @@
   background: var(--border-subtle);
   margin: 0.5rem 0;
 }
+
+@media (max-width: 800px) {
+  .multiselect-trigger {
+    min-height: 44px;
+    font-size: var(--font-sm);
+  }
+
+  .multiselect-trigger .multiselect-label {
+    max-width: 30vw;
+  }
+
+  .multiselect-menu {
+    max-width: calc(100vw - 1.5rem);
+  }
+
+  .multiselect-options-list {
+    max-height: clamp(150px, 40dvh, 250px);
+  }
+
+  .multiselect-option {
+    min-height: 44px;
+    font-size: var(--font-md);
+  }
+}

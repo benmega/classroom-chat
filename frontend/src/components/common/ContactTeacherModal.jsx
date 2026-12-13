@@ -5,6 +5,7 @@ import client from "../../api/client";
 import { getErrorMessage } from "../../utils/apiError";
 import toast from "react-hot-toast";
 import useModalA11y from "../../hooks/useModalA11y";
+import useMediaQuery from "../../hooks/useMediaQuery";
 
 const ContactTeacherModal = ({ isOpen, onClose }) => {
     const [subject, setSubject] = useState("");
@@ -13,6 +14,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
     const [sent, setSent] = useState(false);
     const dialogRef = useRef(null);
     const sendInFlightRef = useRef(false);
+    const isPhone = useMediaQuery("(max-width: 800px)");
 
     const handleClose = () => {
         setSubject("");
@@ -47,6 +49,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
     return (
         <div
             ref={dialogRef}
+            className="ct-overlay"
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
@@ -66,7 +69,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
             onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
         >
             <div
-                className="glass-panel"
+                className="glass-panel ct-panel"
                 style={{
                     width: "100%",
                     maxWidth: "460px",
@@ -77,7 +80,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
                     position: "relative",
                 }}
             >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.25rem" }}>
+                <div className="ct-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.25rem" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
                         <MessageSquare size={20} color="var(--primary-color)" />
                         <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 700 }}>Message the Teacher</h3>
@@ -92,10 +95,10 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
                 </div>
 
                 {sent ? (
-                    <div style={{ textAlign: "center", padding: "1.5rem 0" }}>
+                    <div className="ct-sent" style={{ textAlign: "center", padding: "1.5rem 0" }}>
                         <div style={{ fontSize: "2.5rem", marginBottom: "0.75rem" }}>✅</div>
                         <h4 style={{ margin: "0 0 0.5rem", color: "var(--text-primary)" }}>Message Sent!</h4>
-                        <p style={{ margin: "0 0 1.5rem", color: "var(--text-muted)", fontSize: "0.875rem", lineHeight: 1.5 }}>
+                        <p className="ct-sentmsg" style={{ margin: "0 0 1.5rem", color: "var(--text-muted)", fontSize: "0.875rem", lineHeight: 1.5 }}>
                             The teacher has received your message and will follow up with you.
                         </p>
                         <button className="btn-secondary" onClick={handleClose} style={{ justifyContent: "center" }}>
@@ -103,14 +106,14 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
                         </button>
                     </div>
                 ) : (
-                    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                        <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.85rem", lineHeight: 1.5 }}>
+                    <form onSubmit={handleSubmit} className="ct-form" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                        <p className="ct-intro" style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.85rem", lineHeight: 1.5 }}>
                             Send a message to your child&#39;s teacher. They&#39;ll receive it in their inbox.
                         </p>
 
                         <div style={{ display: "flex", flexDirection: "column", gap: "0.375rem" }}>
                             <label style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-secondary)" }} htmlFor="ct-subject">
-                                Subject <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>(optional)</span>
+                                Subject <span className="ct-opt" style={{ fontWeight: 400, color: "var(--text-muted)" }}>(optional)</span>
                             </label>
                             <input
                                 id="ct-subject"
@@ -118,7 +121,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
                                 type="text"
                                 value={subject}
                                 onChange={(e) => setSubject(e.target.value)}
-                                placeholder="e.g. Progress update, Question about class..."
+                                placeholder={isPhone ? "e.g. Progress update" : "e.g. Progress update, Question about class..."}
                                 maxLength={100}
                                 style={{
                                     padding: "0.625rem 0.75rem",
@@ -164,7 +167,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
                             />
                         </div>
 
-                        <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.25rem" }}>
+                        <div className="ct-actions" style={{ display: "flex", gap: "0.75rem", marginTop: "0.25rem" }}>
                             <button
                                 type="button"
                                 className="btn-secondary"

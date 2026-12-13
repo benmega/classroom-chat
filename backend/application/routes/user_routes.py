@@ -18,7 +18,7 @@ from application.models.project import (
 from application.models.project_file import PROJECT_FILES_DIR, ProjectFile
 from application.models.project_template import ProjectTemplate
 from application.models.skill import Skill
-from application.models.user import User, save_new_user
+from application.models.user import MIN_PASSWORD_LENGTH, User, save_new_user
 from application.utilities.db_helpers import is_reserved_username
 from application.utilities.helper_functions import allowed_file, get_s3_client, utcnow_naive
 from application.utilities.image_upload import (
@@ -112,7 +112,8 @@ def login():
             session.permanent = True
             User.set_online(user_obj.id)
 
-            awarded = user_obj.award_daily_duck(amount=1)
+            base_ducks = user_obj.daily_duck_base(password)
+            awarded = user_obj.award_daily_duck(amount=base_ducks)
             if awarded:
                 db.session.commit()
 
@@ -120,7 +121,11 @@ def login():
             evaluate_user(user_obj)
 
             if request.is_json:
-                return {"user": user_obj.to_dict(), "awarded_duck": awarded}, 200
+                return {
+                    "user": user_obj.to_dict(),
+                    "awarded_duck": awarded,
+                    "daily_ducks": user_obj.daily_duck_total(base_ducks) if awarded else 0,
+                }, 200
 
             flash("Login successful!", "success")
             if awarded:
@@ -219,8 +224,8 @@ def signup():
     if not username or not password:
         return "Username and password are required.", 400
 
-    if len(password) < 8:
-        return "Password must be at least 8 characters long.", 400
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return f"Password must be at least {MIN_PASSWORD_LENGTH} characters long.", 400
 
     if not re.fullmatch(r"[a-z0-9_]{3,30}", username):
         return (

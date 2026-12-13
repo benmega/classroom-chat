@@ -479,6 +479,34 @@ describe('useLayout - unread badges fed by the chat socket', () => {
     expect(currentStoreState.setUnreadCount).not.toHaveBeenCalled();
   });
 
+  it('counts a message in the open chat while the tab is in the background', () => {
+    route.pathname = '/chat';
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    renderHook(() => useLayout());
+
+    socketCallbacks().onMessageReceived({ id: 1 });
+
+    expect(currentStoreState.setUnreadCount).toHaveBeenCalledWith(5);
+    hidden.mockRestore();
+  });
+
+  it('counts a message once, however many rooms it arrives through', () => {
+    renderHook(() => useLayout());
+
+    socketCallbacks().onMessageReceived({ id: 1 });
+    socketCallbacks().onMessageReceived({ id: 1 });
+
+    expect(currentStoreState.setUnreadCount).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not count the user's own message", () => {
+    renderHook(() => useLayout());
+
+    socketCallbacks().onMessageReceived({ id: 1, user_id: 1 });
+
+    expect(currentStoreState.setUnreadCount).not.toHaveBeenCalled();
+  });
+
   it('does not count messages for a parent, who has no feed', () => {
     storeWith({ user: { id: 2, role: 'parent', duck_balance: 0 } });
     renderHook(() => useLayout());
