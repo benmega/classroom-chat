@@ -6,6 +6,7 @@ import os
 import requests
 from application.config import Config
 from application.models.project_file import PROJECT_FILES_DIR
+from application.models.user import DEFAULT_PRONOUNS, PRONOUN_FORMS
 from application.utilities.stored_files import stored_file_path
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ MAX_TRANSCRIPT_CHARS = 8000
 MAX_SOURCE_FILE_CHARS = 4000
 
 PROMPT_TEMPLATE = """Student Name: {student_name}
+Student Pronouns: {subject}/{object}/{possessive}
 
 Student Code:
 {student_code}
@@ -35,6 +37,16 @@ Tone and Style
 - Avoid hyphens unless absolutely necessary
 - Maintain a friendly, approachable tone suitable for parents
 
+Language Level
+- Many parents speak English as a second language, so use simple, everyday English
+- Use short sentences with one idea each, and common words (e.g., "use" not "utilize", "show" not "demonstrate")
+- Avoid idioms, figurative phrases and phrasal verbs
+- Keep the correct computer science terms (e.g., function, variable, loop, conditional). Do not replace them with simpler words
+
+Pronouns
+- When you use a pronoun for the student, use only "{subject}", "{object}" and "{possessive}"
+- Do not guess other pronouns from the student's name, code or transcript
+
 Structure (Poop Sandwich Method)
 1. Start with a positive observation
    - Mention something specific the student did well (e.g., creativity, persistence, design choice)
@@ -48,12 +60,12 @@ Structure (Poop Sandwich Method)
    - Aim for an encouraging tone that feels personal and specific
 
 Length and Focus
-- Keep it 3-4 sentences total
+- Keep it 4-5 short sentences total
 - Stay focused on the code and learning process, not personal traits
 - Each comment should sound like it is written directly to the parents, not the student
 
 Example Template
-[Student Name] did a great job showing [specific strength], especially in [specific reference to code]. It is a smart approach, though next time we might focus on [specific improvement]. I also appreciate how [positive closing remark related to creativity, structure, or progress].
+[Student Name] did a good job with [specific strength]. I like how {subject} used [specific reference to code]. Next time, we can work on [specific improvement]. [Simple positive closing remark].
 
 Write only the comment itself, with no heading or quotation marks."""
 
@@ -106,7 +118,13 @@ def _project_code(project):
 
 def build_prompt(project):
     student = project.user
+    subject, object_, possessive = (
+        student.pronoun_forms if student else PRONOUN_FORMS[DEFAULT_PRONOUNS]
+    )
     return PROMPT_TEMPLATE.format(
+        subject=subject,
+        object=object_,
+        possessive=possessive,
         student_name=(student.nickname or student.username) if student else "The student",
         student_code=_project_code(project),
         transcript=_clip(project.video_transcript, MAX_TRANSCRIPT_CHARS)

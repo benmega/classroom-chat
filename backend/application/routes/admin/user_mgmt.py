@@ -5,7 +5,9 @@ from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.challenge_log import ChallengeLog
-from application.models.user import User, save_new_user
+from application.models.store_item import PERK_FLAGS, StoreItem
+from application.models.user import PRONOUN_FORMS, User, save_new_user
+from application.models.user_item_purchase import UserItemPurchase
 from application.utilities.db_helpers import (
     get_canonical_course_slug,
     log_user_removal,
@@ -576,6 +578,34 @@ def get_classroom_connection_cards(classroom_id):
     return {"classroom_name": classroom_name, "cards": cards}
 
 
+def _perk_refunds(user_id):
+    """{perk flag: packets a revoke can give back} for the perks the user bought.
+
+    The price paid is not recorded, so this is the item's price today. A perk an
+    admin granted has no purchase and is not listed.
+    """
+    rows = (
+        db.session.query(StoreItem.name, StoreItem.base_price)
+        .join(UserItemPurchase, UserItemPurchase.item_id == StoreItem.id)
+        .filter(UserItemPurchase.user_id == user_id)
+        .all()
+    )
+    return {PERK_FLAGS[name]: price for name, price in rows if name in PERK_FLAGS}
+
+
+def _remove_perk_purchase(user_obj, item_name, refund):
+    """Drop the purchase behind a revoked perk, refunding its packets if asked."""
+    item = StoreItem.query.filter_by(name=item_name).first()
+    if item is None:
+        return
+    removed = UserItemPurchase.query.filter_by(
+        user_id=user_obj.id, item_id=item.id
+    ).delete()
+    # Only the request that removed the row refunds it, so it is paid back once.
+    if removed and refund:
+        user_obj.add_packets(item.base_price)
+
+
 @admin_bp.route("/user/<int:user_id>", methods=["GET"])
 @admin_only
 def get_user_details(user_id):
@@ -587,6 +617,8 @@ def get_user_details(user_id):
     d = user.to_dict()
     for field in ["password_hash", "salt", "ip_address"]:
         d.pop(field, None)
+    d["perk_refunds"] = _perk_refunds(user.id)
+    d["pronouns"] = user.pronouns
 
     # ChallengeLog rows are only ever written at challenge-completion time
     # (the claim endpoint, admin bulk-pass), so the newest row by timestamp is
@@ -625,6 +657,14 @@ def update_user_details(user_id):
 
     previous_role = user_obj.role
     data = request.get_json() or request.form.to_dict()
+
+    if "pronouns" in data:
+        pronouns = data["pronouns"] or None
+        if pronouns is not None and pronouns not in list(PRONOUN_FORMS):
+            return {
+                "error": f"Pronouns must be one of: {', '.join(PRONOUN_FORMS)}, or blank"
+            }, 400
+        user_obj.pronouns = pronouns
 
     if data.get("username"):
         new_username = str(data["username"]).strip().lower()
@@ -711,7 +751,13 @@ def update_user_details(user_id):
         db.session.rollback()
         return {"error": "Cannot remove the role from the last admin"}, 409
 
+    refund_value = data.get("refund_packets")
+    refund = str(refund_value).lower() == "true"
+
     try:
+        for item_name, flag in PERK_FLAGS.items():
+            if flag in data and not getattr(user_obj, flag):
+                _remove_perk_purchase(user_obj, item_name, refund)
         db.session.commit()
         if user_obj.role != previous_role:
             # Promoted/demoted: their open sockets gain or lose the admin rooms
@@ -721,6 +767,8 @@ def update_user_details(user_id):
         d = user_obj.to_dict()
         for field in ["password_hash", "salt", "ip_address"]:
             d.pop(field, None)
+        d["perk_refunds"] = _perk_refunds(user_obj.id)
+        d["pronouns"] = user_obj.pronouns
         return {"message": f"Updated profile for @{user_obj.username}", "user": d}
     except sqlalchemy.exc.IntegrityError:
         db.session.rollback()

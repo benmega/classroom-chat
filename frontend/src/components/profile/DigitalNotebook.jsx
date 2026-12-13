@@ -16,7 +16,7 @@ const DigitalNotebook = ({ notes, isOwner, onFileUpload, onDeleteNote, setSlides
     };
 
     return (
-        <section className="dashboard-panel">
+        <section className="dashboard-panel panel-notebook">
             <div className="panel-header between">
                 <h2><StickyNote size={20} /> Digital Notebook</h2>
                 {isOwner && (

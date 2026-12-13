@@ -1,6 +1,8 @@
+import pytest
 from application.extensions import db
 from application.models.store_item import StoreItem
 from application.models.user import User
+from application.models.user_item_purchase import UserItemPurchase
 
 
 def test_shop_routes_unauthenticated(client):
@@ -271,8 +273,6 @@ def test_purchase_refused_when_the_atomic_check_fails_even_if_orm_view_is_stale(
 def test_same_item_race_returns_already_own_and_refunds(client, init_db):
     from unittest.mock import MagicMock, patch
 
-    from application.models.user_item_purchase import UserItemPurchase
-
     user = _shopper(client, "racer", 100.0)
     (item,) = _items(("Auto Bitshift", 10.0))
     uid = user.id
@@ -289,3 +289,80 @@ def test_same_item_race_returns_already_own_and_refunds(client, init_db):
     assert resp.json["message"] == "You already own this item!"
     db.session.expire_all()
     assert db.session.get(User, uid).packets == 100.0
+
+
+def _admin_put(client, admin, user_id, payload):
+    with client.session_transaction() as sess:
+        sess["user"] = admin.id
+        sess["_user_id"] = str(admin.id)
+    resp = client.put(f"/api/admin/user/{user_id}", json=payload)
+    assert resp.status_code == 200
+    return resp.json["data"]["user"]
+
+
+def _owned(client, user_id, item_id):
+    with client.session_transaction() as sess:
+        sess["user"] = user_id
+        sess["_user_id"] = str(user_id)
+    items = client.get("/api/shop/items").json
+    return next(i["is_purchased"] for i in items if i["id"] == item_id)
+
+
+@pytest.mark.parametrize("refund, balance", [(False, 90.0), (True, 100.0)])
+def test_revoked_perk_returns_to_the_shop(
+    client, init_db, sample_admin, refund, balance
+):
+    user = _shopper(client, "revoked_buyer", 100.0)
+    (item,) = _items(("Auto Challenge Claimer", 10.0))
+    uid = user.id
+    assert client.post(f"/api/shop/purchase/{item.id}").status_code == 200
+
+    revoke = {"has_auto_claimer": False, "refund_packets": refund}
+    data = _admin_put(client, sample_admin, uid, revoke)
+
+    assert data["has_auto_claimer"] is False
+    assert data["packets"] == balance
+    assert data["perk_refunds"] == {}
+
+    # Asking again has nothing left to refund
+    assert _admin_put(client, sample_admin, uid, revoke)["packets"] == balance
+
+    assert _owned(client, uid, item.id) is False
+    assert client.post(f"/api/shop/purchase/{item.id}").status_code == 200
+    assert _owned(client, uid, item.id) is True
+
+
+def test_admin_granted_perk_is_owned_and_not_refundable(client, init_db, sample_admin):
+    user = _shopper(client, "gifted", 100.0)
+    (item,) = _items(("Auto Challenge Claimer", 10.0))
+    uid = user.id
+
+    data = _admin_put(client, sample_admin, uid, {"has_auto_claimer": True})
+    assert data["perk_refunds"] == {}
+
+    assert _owned(client, uid, item.id) is True
+    assert client.post(f"/api/shop/purchase/{item.id}").status_code == 400
+
+    data = _admin_put(
+        client, sample_admin, uid, {"has_auto_claimer": False, "refund_packets": True}
+    )
+    assert data["packets"] == 100.0
+
+
+def test_purchase_left_behind_by_an_old_revoke_does_not_block_the_shop(
+    client, init_db, sample_admin
+):
+    user = _shopper(client, "stuck_buyer", 100.0)
+    (item,) = _items(("Auto Challenge Claimer", 10.0))
+    uid = user.id
+    db.session.add(UserItemPurchase(user_id=uid, item_id=item.id, times_purchased=1))
+    db.session.commit()
+
+    data = _admin_put(client, sample_admin, uid, {"nickname": "Stuck"})
+    assert data["perk_refunds"] == {"has_auto_claimer": 10.0}
+
+    assert _owned(client, uid, item.id) is False
+    assert client.post(f"/api/shop/purchase/{item.id}").status_code == 200
+    db.session.expire_all()
+    assert db.session.get(User, uid).has_auto_claimer is True
+    assert db.session.get(User, uid).packets == 90.0

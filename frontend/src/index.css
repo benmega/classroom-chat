@@ -42,12 +42,7 @@ body {
 
 @media (max-width: 800px) {
   html {
-    font-size: 14px; /* Scales all rem-based paddings, margins, and fonts down by ~12.5% */
-  }
-}
-@media (max-width: 500px) {
-  html {
-    font-size: 13px; /* Scales down by ~18.75% for small phones */
+    font-size: 15px;
   }
 }
 
@@ -626,6 +621,86 @@ button:disabled {
 
 .p-1-5rem { padding: 1.5rem; }
 @media (max-width: 800px) { button, select, [role="button"], .profile-toggle, .btn-icon, .btn-small, .btn-primary, .btn-secondary, .btn-outline { min-height: 44px !important; min-width: 44px !important; } }
+
+/* Phone shell: input size, loaders, confirm dialog */
+@media (max-width: 800px) {
+  /* 16px stops iOS zooming on focus; !important beats component rules and inline styles */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* The emoji picker sizes its own buttons: the 44px floor above breaks its category sprites */
+  .EmojiPickerReact button {
+    min-height: 0 !important;
+    min-width: 0 !important;
+  }
+
+  /* Room for its search icon, which the global input padding ignores */
+  .EmojiPickerReact input[type="text"] {
+    padding-left: 2.25rem;
+  }
+
+  .text-xs,
+  .smart-image-placeholder-text {
+    font-size: var(--font-xs);
+  }
+
+  /* Inline height on the loaders needs !important */
+  .app-loader {
+    height: 100dvh !important;
+  }
+
+  .app-loader__sub {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  /* ConfirmDialog: its markup is inline-styled, so the overrides need !important */
+  .cd-overlay {
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .cd-panel {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow: hidden;
+    padding: 20px 16px !important;
+  }
+
+  .cd-title {
+    flex-shrink: 0;
+    font-size: var(--font-xl) !important;
+    margin-bottom: 8px !important;
+  }
+
+  .cd-message {
+    min-height: 0;
+    overflow-y: auto;
+    font-size: var(--font-md) !important;
+    margin-bottom: 16px !important;
+  }
+
+  .cd-actions {
+    flex-direction: column-reverse;
+    flex-shrink: 0;
+    gap: 8px !important;
+  }
+
+  .cd-actions > button {
+    flex: none !important;
+    width: 100%;
+    min-height: 48px !important;
+  }
+}
 
 /* --- Reduced motion (WCAG 2.2.2 / 2.3.3) ---
    One switch for the whole app. Animations and transitions drop to a near-zero duration instead of being removed, so

@@ -91,6 +91,15 @@ describe('Login Component', () => {
     expect(toast.success).toHaveBeenCalledWith('Login successful!');
   });
 
+  it('says how many daily ducks were awarded when there is more than one', async () => {
+    server.use(loginResponse({}, { awarded_duck: true, daily_ducks: 2 }));
+    renderWithProviders(<Login />);
+
+    signInAs('testuser', 'password123');
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Welcome! 2 daily ducks awarded.', { icon: '🦆' }));
+  });
+
   it('does not mention a duck when none was awarded', async () => {
     server.use(loginResponse({}, { awarded_duck: false }));
     renderWithProviders(<Login />);

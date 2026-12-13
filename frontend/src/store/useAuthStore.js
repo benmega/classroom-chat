@@ -99,6 +99,7 @@ const useAuthStore = create((set, get) => ({
       return { 
         success: true, 
         awarded_duck: response.data.awarded_duck,
+        daily_ducks: response.data.daily_ducks,
         role: user.role
       };
     } catch (error) {

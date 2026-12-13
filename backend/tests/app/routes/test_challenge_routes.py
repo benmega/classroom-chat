@@ -681,6 +681,7 @@ def test_submit_challenge_get_success_page_escapes_the_challenge_name(
     """The bookmarklet opens this GET; the name must reach the alert and the page
     as text, whatever characters it holds."""
     user, _, _, challenge, url = _seed_claim()
+    user.has_auto_claimer = True
     challenge.name = name
     db.session.commit()
     _login(client, user)
@@ -696,8 +697,23 @@ def test_submit_challenge_get_success_page_escapes_the_challenge_name(
     assert body.endswith(f"{html.escape(alert_text)}</body></html>")
 
 
+def test_submit_challenge_get_without_auto_claimer_claims_nothing(client, init_db):
+    user, _, _, _, url = _seed_claim()
+    user.has_auto_claimer = False
+    db.session.commit()
+    _login(client, user)
+
+    response = client.get("/challenge/submit", query_string={"url": url})
+
+    assert response.status_code == 403
+    assert "Auto Claimer perk" in _popup_alert_text(response.get_data(as_text=True))
+    assert _claim_rows(user) == (0, 0)
+
+
 def test_submit_challenge_get_failure_page_keeps_the_message_intact(client, init_db):
     user, _, instance, _, _ = _seed_claim()
+    user.has_auto_claimer = True
+    db.session.commit()
     _login(client, user)
     url = (
         "https://codecombat.com/play/level/no-such-level"
