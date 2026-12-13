@@ -1,16 +1,17 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { transformWithEsbuild } from 'vite'
+import { transformWithOxc } from 'vite'
 import config from './vite.config.js'
 
 // Guards the route-level code splitting: the student entry path (index.html) must only
-// pull in vendor-react, never the admin / chart / MUI stack. See the manualChunks comment.
-const manualChunks = config.build.rollupOptions.output.manualChunks
+// pull in vendor-react, never the admin / chart / MUI stack. See the codeSplitting comment.
+const { groups } = config.build.rolldownOptions.output.codeSplitting
+const chunkOf = (id) => groups.find((group) => group.test.test(id))?.name
 const dep = (pkg, file = 'index.js') => `C:/repo/frontend/node_modules/${pkg}/${file}`
 
-describe('vite manualChunks', () => {
-  it('leaves application source and virtual modules to Rollup', () => {
-    expect(manualChunks('C:/repo/frontend/src/App.jsx')).toBeUndefined()
-    expect(manualChunks('\0vite/preload-helper.js')).toBeUndefined()
+describe('vite vendor chunks', () => {
+  it('leaves application source and virtual modules to the bundler', () => {
+    expect(chunkOf('C:/repo/frontend/src/App.jsx')).toBeUndefined()
+    expect(chunkOf('\0vite/preload-helper.js')).toBeUndefined()
   })
 
   it.each([
@@ -23,12 +24,21 @@ describe('vite manualChunks', () => {
     ['@tanstack/react-query', 'build/modern/index.js'],
     ['@tanstack/query-core', 'build/modern/index.js'],
   ])('puts %s/%s in the eagerly loaded vendor-react chunk', (pkg, file) => {
-    expect(manualChunks(dep(pkg, file))).toBe('vendor-react')
+    expect(chunkOf(dep(pkg, file))).toBe('vendor-react')
+  })
+
+  it('lists vendor-react first, so it claims the dependencies it shares with later groups', () => {
+    expect(groups[0].name).toBe('vendor-react')
+    expect(groups.filter((group) => 'priority' in group)).toEqual([])
+  })
+
+  it('matches Windows module paths too', () => {
+    expect(chunkOf('C:\\repo\\frontend\\node_modules\\@mui\\material\\index.js')).toBe('vendor-mui')
   })
 
   it('keeps commonjs interop modules of the eager packages in vendor-react', () => {
-    expect(manualChunks(`\0${dep('react')}?commonjs-module`)).toBe('vendor-react')
-    expect(manualChunks(`\0${dep('react-dom', 'client.js')}?commonjs-exports`)).toBe('vendor-react')
+    expect(chunkOf(`\0${dep('react')}?commonjs-module`)).toBe('vendor-react')
+    expect(chunkOf(`\0${dep('react-dom', 'client.js')}?commonjs-exports`)).toBe('vendor-react')
   })
 
   it.each([
@@ -44,17 +54,17 @@ describe('vite manualChunks', () => {
     ['ra-i18n-polyglot', 'vendor-react-admin'],
     ['emoji-picker-react', 'vendor-emoji'],
   ])('keeps %s in its lazy-only %s chunk', (pkg, chunk) => {
-    expect(manualChunks(dep(pkg))).toBe(chunk)
+    expect(chunkOf(dep(pkg))).toBe(chunk)
   })
 
   it('assigns react-admin\'s nested dependencies to vendor-react-admin', () => {
-    expect(manualChunks(dep('react-admin/node_modules/ra-ui-materialui', 'dist/index.js'))).toBe('vendor-react-admin')
+    expect(chunkOf(dep('react-admin/node_modules/ra-ui-materialui', 'dist/index.js'))).toBe('vendor-react-admin')
   })
 
   it.each(['react-hot-toast', 'react-dropzone', 'react-hook-form', 'zustand', 'axios', 'lucide-react'])(
     'does not mistake %s for a react core package',
     (pkg) => {
-      expect(manualChunks(dep(pkg))).toBeUndefined()
+      expect(chunkOf(dep(pkg))).toBeUndefined()
     },
   )
 })
@@ -66,12 +76,12 @@ describe('vite build target', () => {
     expect(config.build.target).toEqual(['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'])
   })
 
-  it('makes esbuild lower syntax older browsers cannot parse', async () => {
+  it('makes the transformer lower syntax older browsers cannot parse', async () => {
     const source = [
       'class A { #x = 1; get() { return this.#x } }',
       'let a; a ??= 2; export { A, a }',
     ].join('\n')
-    const { code } = await transformWithEsbuild(source, 'probe.js', { target: config.build.target })
+    const { code } = await transformWithOxc(source, 'probe.js', { target: config.build.target })
     expect(code).not.toMatch(/\?\?=/)
     expect(code).not.toMatch(/#x/)
   })
