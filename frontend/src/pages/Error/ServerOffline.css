@@ -132,3 +132,58 @@
 @keyframes widthTransition {
   0% { width: 0%; }
 }
+
+@media (max-width: 800px) {
+  .server-offline-container {
+    min-height: 100dvh;
+    padding: 16px;
+  }
+
+  .server-offline-card {
+    padding: 1.5rem 1rem;
+  }
+
+  .server-offline-img {
+    width: 140px;
+    margin-bottom: 1rem;
+  }
+
+  .server-offline-title {
+    font-size: 1.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .server-offline-subtitle {
+    display: none;
+  }
+
+  .server-offline-btn {
+    font-size: 1rem;
+    padding: 14px 16px;
+    min-height: 44px;
+  }
+
+  .server-offline-error {
+    margin-top: 1rem;
+    font-size: 1rem;
+  }
+
+  .server-offline-rocket {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+  }
+
+  .server-offline-progress-container {
+    height: 20px;
+    margin-bottom: 1rem;
+  }
+
+  .server-offline-time {
+    font-size: 1.75rem;
+  }
+
+  .server-offline-status,
+  .server-offline-fun-msg {
+    font-size: 1rem;
+  }
+}

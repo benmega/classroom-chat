@@ -1,9 +1,10 @@
 from application.decorators.login_required import require_login
 from application.extensions import db
-from application.models.store_item import StoreItem
+from application.models.store_item import PERK_FLAGS, StoreItem
 from application.models.user import User
 from application.models.user_item_purchase import UserItemPurchase
 from flask import Blueprint, jsonify, session
+from sqlalchemy import or_, update
 from sqlalchemy.exc import IntegrityError
 
 shop_bp = Blueprint("shop_routes", __name__)
@@ -13,6 +14,7 @@ shop_bp = Blueprint("shop_routes", __name__)
 @require_login
 def get_store_items():
     user_id = session.get("user")
+    current_user = db.session.get(User, user_id)
     items = StoreItem.query.all()
 
     # Get user's purchases
@@ -21,13 +23,19 @@ def get_store_items():
 
     result = []
     for item in items:
+        flag = PERK_FLAGS.get(item.name)
+        owned = (
+            bool(getattr(current_user, flag))
+            if flag
+            else item.id in purchased_item_ids
+        )
         result.append(
             {
                 "id": item.id,
                 "name": item.name,
                 "description": item.description,
                 "base_price": item.base_price,
-                "is_purchased": item.id in purchased_item_ids,
+                "is_purchased": owned,
             }
         )
 
@@ -44,11 +52,12 @@ def purchase_item(item_id):
     if not item:
         return jsonify({"message": "Item not found"}), 404
 
-    # Check if already purchased
+    # Check if already owned
+    flag = PERK_FLAGS.get(item.name)
     existing_purchase = UserItemPurchase.query.filter_by(
         user_id=user_id, item_id=item.id
     ).first()
-    if existing_purchase:
+    if getattr(current_user, flag) if flag else existing_purchase:
         return jsonify({"message": "You already own this item!"}), 400
 
     item_price = float(item.base_price)
@@ -58,24 +67,18 @@ def purchase_item(item_id):
     if not current_user.add_packets(-item_price, min_balance=0.0):
         return jsonify({"message": "Not enough packets!"}), 400
 
-    try:
-        # Create purchase record
-        purchase = UserItemPurchase(user_id=user_id, item_id=item.id, times_purchased=1)
-        db.session.add(purchase)
+    # Apply the perk immediately, claiming it so that a concurrent purchase of
+    # the same item cannot charge twice.
+    if flag and not _claim_perk(user_id, flag):
+        db.session.rollback()
+        return jsonify({"message": "You already own this item!"}), 400
 
-        # Apply perks immediately
-        if item.name == "Chat Font Color":
-            current_user.has_chat_font = True
-        elif item.name == "Animated Profile Border":
-            current_user.has_animated_border = True
-        elif item.name == "Auto Bitshift":
-            current_user.has_auto_bitshift = True
-        elif item.name == "Custom Profile Wallpaper":
-            current_user.has_custom_wallpaper = True
-        elif item.name == "Auto Challenge Claimer":
-            current_user.has_auto_claimer = True
-        elif item.name == "Permanent Double Duck":
-            current_user.has_double_duck = True
+    try:
+        # A row can outlive its perk (revoked before revoking removed the row).
+        if not existing_purchase:
+            db.session.add(
+                UserItemPurchase(user_id=user_id, item_id=item.id, times_purchased=1)
+            )
 
         db.session.commit()
     except IntegrityError:
@@ -90,6 +93,18 @@ def purchase_item(item_id):
             "user": current_user.to_dict_auth(),
         }
     )
+
+
+def _claim_perk(user_id, flag):
+    """Set a perk flag with one conditional UPDATE; False if it was already set."""
+    column = getattr(User, flag)
+    result = db.session.execute(
+        update(User)
+        .where(User.id == user_id, or_(column.is_(None), column.is_(False)))
+        .values({column: True})
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
 
 
 @shop_bp.route("/configure", methods=["PUT"])

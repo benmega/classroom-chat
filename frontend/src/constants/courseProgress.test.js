@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     TRACKS, ALIGNED_NODES, DOMAINS, TRACK_DOMAINS, matchCourse, getAncestors, getDescendants,
     getPrerequisiteTitles, getDomainConfig, getTrackDomain,
-    levelMatchesProject, findLevelForProject, findProjectForLevel
+    levelMatchesProject, findLevelForProject, findProjectForLevel, getCertificateState
 } from './courseProgress';
 
 const nodes = [...ALIGNED_NODES].sort((a, b) => a.row - b.row);
@@ -140,4 +140,40 @@ describe('courseProgress - project/level pairing', () => {
         expect(findProjectForLevel(levels[1], [{ id: 4, name: 'Other' }])).toBeNull();
         expect(findLevelForProject({ id: 5, name: 'x' }, undefined)).toBeNull();
     });
+});
+
+describe('getCertificateState', () => {
+  const slug = '560f1a9f22961295f9427742';
+  const cert = (status, extra = {}) => ({ id: 7, status, achievement: { slug }, ...extra });
+
+  it('is null for a chapter without a certificate', () => {
+    expect(getCertificateState(undefined, { certificates: [] })).toBeNull();
+  });
+
+  it('is not earned with no certificate or achievement for the slug', () => {
+    const user = { certificates: [{ id: 1, status: 'approved', achievement: { slug: 'other' } }], achievements: [] };
+    expect(getCertificateState(slug, user)).toEqual({ key: 'none', label: 'Not earned', certificate: null });
+  });
+
+  it.each([
+    ['pending', 'pending'],
+    ['rejected', 'rejected'],
+    ['approved', 'approved'],
+  ])('maps a %s certificate to %s', (status, key) => {
+    const c = cert(status);
+    expect(getCertificateState(slug, { certificates: [c] })).toMatchObject({ key, certificate: c });
+  });
+
+  it('counts an earned achievement without a certificate row as approved', () => {
+    const user = { certificates: [], achievements: [{ achievement: { slug } }] };
+    expect(getCertificateState(slug, user)).toMatchObject({ key: 'approved', certificate: null });
+  });
+
+  it('gives every CodeCombat and Ozaria chapter a certificate, and no 3D chapter', () => {
+    ALIGNED_NODES.forEach(node => {
+      if (node.domain === '3d-modeling') expect(node.certSlug).toBeUndefined();
+      else expect(node.certSlug).toMatch(/^[0-9a-f]{24}$/);
+    });
+    expect(new Set(ALIGNED_NODES.map(n => n.certSlug).filter(Boolean)).size).toBe(16);
+  });
 });

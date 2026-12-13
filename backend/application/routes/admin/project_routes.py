@@ -192,11 +192,12 @@ def handle_project_review(project_id):
         if newly_approved:
             student_nickname = student.nickname if student else "A student"
             student_slug = student.slug if student else ""
+            possessive = student.pronoun_forms[2] if student else "their"
 
             profile_link = frontend_url(f"profile/{student_slug}")
 
             subject = f"Project Approved: {project.name}"
-            body = f"We are pleased to inform you that {student_nickname} has successfully completed a new project: {project.name}.\n\nYou can review their accomplishment at the link below:\n{profile_link}"
+            body = f"We are pleased to inform you that {student_nickname} has successfully completed a new project: {project.name}.\n\nYou can review {possessive} accomplishment at the link below:\n{profile_link}"
             send_admin_email(subject, body)
 
         return jsonify(
