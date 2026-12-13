@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, ExternalLink, Trophy, Play, Box } from 'lucide-react';
+import { ArrowLeft, Check, ExternalLink, Trophy, Play, Box, Award } from 'lucide-react';
 import client from '../../api/client';
 
 import './CourseProgressTree.css';
 import {
     ALIGNED_NODES, matchCourse, getDomainConfig, findProjectForLevel,
-    findStudentProjectForTemplate, getStudentProjectStatus
+    findStudentProjectForTemplate, getStudentProjectStatus, getCertificateState
 } from '../../constants/courseProgress';
+import CertificateBadge from './CertificateBadge';
+import { getApiUrl } from '../../utils/apiUrl';
+import { safeDate } from '../../utils/formatters';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useAuthStore from '../../store/useAuthStore';
 import useMediaQuery from '../../hooks/useMediaQuery';
@@ -148,13 +151,17 @@ const CourseLevelBreakdown = () => {
     const nodeConfig = ALIGNED_NODES.find(n => n.id === selectedNode?.id);
     const nodeAliases = selectedNode?.aliases || nodeConfig?.aliases || (selectedNode?.title ? [selectedNode.title] : []);
     const nodeAliasKey = nodeAliases.join('|');
+    const certSlug = selectedNode?.certSlug || nodeConfig?.certSlug || null;
 
-    // The 3D section needs the student's own projects (status + "Continue project"), which the
-    // full profile carries. Fetch the profile when we have no user at all, or (3D only) when the
-    // user passed through navigation state has no projects list. Only ever fetched once.
+    // The 3D section needs the student's own projects (status + "Continue project") and the
+    // certificate panel needs their certificates, which the full profile carries. Fetch the
+    // profile when we have no user at all, or when the user passed through navigation state
+    // lacks the list this chapter needs. Only ever fetched once.
     const profileRequested = useRef(false);
     useEffect(() => {
-        const needsProfile = !userObj || (is3D && !Array.isArray(userObj.projects));
+        const needsProfile = !userObj
+            || (is3D && !Array.isArray(userObj.projects))
+            || (!!certSlug && !Array.isArray(userObj.certificates));
         if (!needsProfile || !slug || profileRequested.current) return;
         profileRequested.current = true;
         client.get(`/user/profile/${slug}`)
@@ -165,7 +172,7 @@ const CourseLevelBreakdown = () => {
                 }
             })
             .catch(() => {});
-    }, [slug, userObj, is3D]);
+    }, [slug, userObj, is3D, certSlug]);
 
     // 3D Modeling is mini-project based: each challenge has one project template whose
     // `chapter` is this course's name (same lookup the progress tree uses).
@@ -236,6 +243,20 @@ const CourseLevelBreakdown = () => {
     const ownProjectFor = (template) => (is3D ? findStudentProjectForTemplate(template, studentProjects) : null);
     const nextOwnProject = ownProjectFor(nextProject);
     const openOwnProject = (ownProject) => navigate(`/project/edit/${ownProject.id}`);
+
+    // Certificate panel: shown once the student's certificates are known.
+    const certState = Array.isArray(userObj?.certificates) ? getCertificateState(certSlug, userObj) : null;
+    const certificate = certState?.certificate;
+    const isOwnProgress = authUser?.id != null && authUser.id === userObj?.id;
+    const certDate = certState?.key === 'approved' && certificate
+        ? safeDate(certificate.reviewed_at || certificate.submitted_at, { month: 'short', day: 'numeric', year: 'numeric' })
+        : null;
+    const CERT_STATUS_TEXT = {
+        approved: certDate ? `Earned ${certDate}` : 'Earned',
+        pending: 'Submitted — waiting for teacher',
+        rejected: 'Needs changes',
+        none: 'Not earned yet',
+    };
 
 
     return (
@@ -359,6 +380,52 @@ const CourseLevelBreakdown = () => {
                             </a>
                         )}
                     </div>
+
+                    {certState && (
+                        <section className="glass-panel p-1-5rem d-flex flex-col gap-md" aria-labelledby="cert-panel-title" data-testid="cert-panel">
+                            <h3 id="cert-panel-title" className="m-0 text-primary d-flex align-center gap-sm">
+                                <Award size={20} aria-hidden="true" />
+                                <span>Certificate</span>
+                            </h3>
+                            <div className="cert-panel-body">
+                                <CertificateBadge certSlug={certSlug} state={certState.key} size="md" />
+                                <div className="d-flex flex-col gap-xs">
+                                    <span className={`cert-panel-status ${certState.key}`}>{CERT_STATUS_TEXT[certState.key]}</span>
+                                    {certState.key === 'none' && isOwnProgress && (
+                                        <p className="cert-panel-note">Finish the chapter, then submit your certificate link.</p>
+                                    )}
+                                    {certState.key === 'rejected' && certificate?.review_note && (
+                                        <p className="cert-panel-note">{certificate.review_note}</p>
+                                    )}
+                                </div>
+                            </div>
+                            {(certificate?.file_path || (isOwnProgress && (certState.key === 'none' || certState.key === 'rejected'))) && (
+                                <div className="cert-panel-actions">
+                                    {certificate?.file_path && (
+                                        <a
+                                            href={getApiUrl(`/api/achievements/view_certificate/${certificate.id}`)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="cert-panel-btn secondary"
+                                        >
+                                            <span>View certificate</span>
+                                            <ExternalLink size={14} aria-hidden="true" />
+                                            <span className="cpt-sr-only">(opens in new tab)</span>
+                                        </a>
+                                    )}
+                                    {isOwnProgress && (certState.key === 'none' || certState.key === 'rejected') && (
+                                        <button
+                                            type="button"
+                                            className="cert-panel-btn"
+                                            onClick={() => navigate(location.pathname.replace(/\/breakdown\/?$/, ''), { state: { openSubmit: true } })}
+                                        >
+                                            {certState.key === 'rejected' ? 'Resubmit certificate' : 'Submit certificate'}
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                        </section>
+                    )}
                 </div>
 
                 <div className="dashboard-column flex-1 d-flex flex-col gap-lg min-w-300px">
