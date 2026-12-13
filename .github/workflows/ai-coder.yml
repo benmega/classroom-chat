@@ -213,7 +213,7 @@ jobs:
 
       - name: Create Pull Request (New Issue)
         if: github.event.pull_request == null
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.MY_WORKFLOW_TOKEN }}
           commit-message: "AI Agent: Initial fix for #${{ github.event.issue.number }}"
