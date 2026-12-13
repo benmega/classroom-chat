@@ -33,6 +33,7 @@ from flask import (
     session,
     url_for,
 )
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import contains_eager, joinedload
 from werkzeug.utils import secure_filename
 
@@ -545,6 +546,15 @@ def submit_certificate():
             "error": "No matching achievement found for this course."
         }), 422
 
+    # An approved certificate is final: a repeat submit must not touch the file or status.
+    existing = UserCertificate.query.filter_by(
+        user_id=current_user.id, achievement_id=achievement.id
+    ).first()
+    if existing and existing.status == "approved":
+        return jsonify(
+            {"success": True, "message": "Certificate submitted successfully."}
+        )
+
     # 2. Handle File (Upload or Generate)
     file = request.files.get("certificate_file")
 
@@ -571,9 +581,7 @@ def submit_certificate():
             return jsonify({"success": False, "error": f"Failed to generate certificate: {e}"}), 500
 
     # 3. Create or update cert entry
-    cert = UserCertificate.query.filter_by(
-        user_id=current_user.id, achievement_id=achievement.id
-    ).first()
+    cert = existing
 
     if not cert:
         cert = UserCertificate(
@@ -595,7 +603,11 @@ def submit_certificate():
         cert.status = "pending"
         cert.reviewed_at = None
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # First-submit race: the other request created the row; treat it as the existing one.
+        db.session.rollback()
 
     # Success return
     return jsonify(
@@ -671,6 +683,8 @@ View Student Profile:
 @admin_only
 def mark_reviewed(cert_id):
     cert = db.get_or_404(UserCertificate, cert_id)
+    if cert.status == "approved":
+        return jsonify({"status": "success", "message": "Certificate marked as reviewed."})
     cert.status = "approved"
     cert.reviewed_at = utcnow_naive()
     db.session.commit()

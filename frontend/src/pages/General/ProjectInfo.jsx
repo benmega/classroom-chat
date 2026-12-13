@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useParams, useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Award, BookOpen, Code2, CheckCircle2, HelpCircle, Loader2, Check, ExternalLink } from 'lucide-react';
 import client from '../../api/client';
@@ -28,6 +28,7 @@ const ProjectInfo = () => {
     const [assignedProject, setAssignedProject] = useState(null);
     const [loading, setLoading] = useState(!project);
     const [assigning, setAssigning] = useState(false);
+    const assignInFlightRef = useRef(false);
     const [error, setError] = useState(null);
 
 
@@ -75,6 +76,8 @@ const ProjectInfo = () => {
 
     const handleAssign = async () => {
         if (!project || !user) return;
+        if (assignInFlightRef.current) return;
+        assignInFlightRef.current = true;
         setAssigning(true);
         
         const formData = new FormData();
@@ -82,6 +85,9 @@ const ProjectInfo = () => {
         formData.append('description', project.description || '');
         formData.append('student_id', user.id);
         formData.append('template_id', project.id);
+        if (project.project_type) {
+            formData.append('project_type', project.project_type);
+        }
         
         try {
             const response = await client.post('/user/project/new', formData);
@@ -102,6 +108,7 @@ const ProjectInfo = () => {
             console.error('Assign project error:', err);
             toast.error(getErrorMessage(err, 'An error occurred during assignment.'));
         } finally {
+            assignInFlightRef.current = false;
             setAssigning(false);
         }
     };

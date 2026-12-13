@@ -31,6 +31,8 @@ import '../Profile/Profile.css';
 import './ParentReportCard.css';
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useAuthStore from '../../store/useAuthStore';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 ChartJS.register(
     CategoryScale,
@@ -65,6 +67,10 @@ const ParentReportCard = () => {
     useDocumentTitle('Progress report');
     const { studentId } = useParams();
     const navigate = useNavigate();
+    const { user } = useAuthStore();
+    const isPhone = useMediaQuery('(max-width: 800px)');
+    const isObserver = user?.role === 'observer';
+    const dashboardPath = isObserver ? '/observer/dashboard' : '/parent/dashboard';
     const [reportData, setReportData] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -80,7 +86,9 @@ const ParentReportCard = () => {
                 const response = await client.get(`/api/parents/student/${studentId}/report`);
                 setReportData(response.data.data);
                 // Persist so the nav rail can offer a quick-return link
-                localStorage.setItem('parent_last_report_child_id', studentId);
+                if (!isObserver) {
+                    localStorage.setItem('parent_last_report_child_id', studentId);
+                }
             } catch (err) {
                 setError(getErrorMessage(err, 'Failed to load report card'));
             } finally {
@@ -88,7 +96,7 @@ const ParentReportCard = () => {
             }
         };
         fetchReport();
-    }, [studentId, error]);
+    }, [studentId, error, isObserver]);
 
     useEffect(() => {
         if (!studentId || error) return;
@@ -184,19 +192,21 @@ const ParentReportCard = () => {
                     <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '2rem' }}>
                         <button
                             className="btn-secondary"
-                            onClick={() => navigate('/parent/dashboard')}
+                            onClick={() => navigate(dashboardPath)}
                             style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                         >
                             <ArrowLeft size={16} />
                             Back to Dashboard
                         </button>
-                        <button
-                            className="btn-primary"
-                            onClick={() => navigate('/parent/connect')}
-                            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                        >
-                            Link a New Student
-                        </button>
+                        {!isObserver && (
+                            <button
+                                className="btn-primary"
+                                onClick={() => navigate('/parent/connect')}
+                                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                            >
+                                Link a New Student
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
@@ -221,6 +231,52 @@ const ParentReportCard = () => {
             (!historyData.challenge_history?.labels || historyData.challenge_history.labels.length === 0)
         ));
 
+    const achievementStrip = (
+        <div className="achievement-strip-container">
+            <div className="achievement-strip">
+                {(reportData.unlocked_achievements || []).map((ua) => (
+                    <div key={ua.id} className="ach-strip-item">
+                        <div className={`badge badge-${ua.achievement?.slug || ua.slug || 'default'} mini`}>&nbsp;</div>
+                        <div className="ach-strip-info">
+                            <span className="ach-name">
+                                {ua.achievement?.name || ua.name}
+                            </span>
+                            {(ua.achievement?.description || ua.description) && (
+                                <span className="ach-desc">
+                                    {ua.achievement?.description || ua.description}
+                                </span>
+                            )}
+                            {ua.earned_at && (
+                                <span className="ach-date">
+                                    Earned {parseServerDate(ua.earned_at).toLocaleDateString()}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+
+    const eventsFeed = (
+        <div className="events-feed" style={{ maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }}>
+            {(historyData?.recent_events || []).map((event, idx) => (
+                <div key={idx} className={`event-item event-item--${event.type}`}>
+                    <div className="event-icon">
+                        {event.icon === 'award'
+                            ? <Award size={15} />
+                            : <Zap size={15} />
+                        }
+                    </div>
+                    <div className="event-body">
+                        <span className="event-label">{event.label}</span>
+                        <span className="event-time">{timeAgo(event.timestamp)}</span>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+
     return (
         <>
         <div className="report-card-page animate-page-entry">
@@ -228,7 +284,7 @@ const ParentReportCard = () => {
                 <div className="report-header-inner">
                     <button
                         className="btn-secondary btn-secondary-sm report-back-btn"
-                        onClick={() => navigate('/parent/dashboard')}
+                        onClick={() => navigate(dashboardPath)}
                         title="Back to Dashboard"
                         aria-label="Back to Dashboard"
                     >
@@ -273,7 +329,9 @@ const ParentReportCard = () => {
             {isReportEmpty ? (
                 <div className="report-empty-state glass-panel animate-page-entry" style={{ padding: '3rem', textAlign: 'center', margin: '2rem auto', maxWidth: '600px', borderRadius: '12px' }}>
                     <p style={{ fontSize: '1.2rem', color: 'var(--text-secondary)', margin: 0, fontWeight: '500', lineHeight: '1.6' }}>
-                        Welcome to the classroom chat. You'll be able to see your child's activity here.
+                        {isObserver
+                            ? 'No activity recorded for this student yet.'
+                            : "Welcome to the classroom chat. You'll be able to see your child's activity here."}
                     </p>
                 </div>
             ) : (
@@ -282,7 +340,7 @@ const ParentReportCard = () => {
                         <CourseProgress target={reportData} isParentView={true} studentId={studentId} />
 
                         {testAttempts.length > 0 && (
-                            <section className="dashboard-panel">
+                            <section className="dashboard-panel report-sec-tests">
                                 <div className="panel-header">
                                     <h2><ClipboardList size={20} /> Tests</h2>
                                 </div>
@@ -320,61 +378,41 @@ const ParentReportCard = () => {
                         )}
 
                         {reportData.unlocked_achievements && reportData.unlocked_achievements.length > 0 && (
-                            <section className="dashboard-panel">
+                            isPhone ? (
+                            <section className="dashboard-panel report-sec-ach">
+                                <details className="report-fold">
+                                    <summary><h2><Award size={20} /> Achievements</h2><span className="report-fold-count">{reportData.unlocked_achievements.length}</span></summary>
+                                {achievementStrip}
+                                </details>
+                            </section>
+                        ) : (
+                            <section className="dashboard-panel report-sec-ach">
                                 <div className="panel-header">
                                     <h2><Award size={20} /> Achievements</h2>
                                 </div>
-                                <div className="achievement-strip-container">
-                                    <div className="achievement-strip">
-                                        {reportData.unlocked_achievements.map((ua) => (
-                                            <div key={ua.id} className="ach-strip-item">
-                                                <div className={`badge badge-${ua.achievement?.slug || ua.slug || 'default'} mini`}>&nbsp;</div>
-                                                <div className="ach-strip-info">
-                                                    <span className="ach-name">
-                                                        {ua.achievement?.name || ua.name}
-                                                    </span>
-                                                    {(ua.achievement?.description || ua.description) && (
-                                                        <span className="ach-desc">
-                                                            {ua.achievement?.description || ua.description}
-                                                        </span>
-                                                    )}
-                                                    {ua.earned_at && (
-                                                        <span className="ach-date">
-                                                            Earned {parseServerDate(ua.earned_at).toLocaleDateString()}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                {achievementStrip}
                             </section>
+                        )
                         )}
 
 
 
                         {historyData?.recent_events && historyData.recent_events.length > 0 && (
-                            <section className="dashboard-panel">
+                            isPhone ? (
+                            <section className="dashboard-panel report-sec-recent">
+                                <details className="report-fold">
+                                    <summary><h2><Activity size={20} /> Recent Activity</h2></summary>
+                                {eventsFeed}
+                                </details>
+                            </section>
+                        ) : (
+                            <section className="dashboard-panel report-sec-recent">
                                 <div className="panel-header">
                                     <h2><Activity size={20} /> Recent Activity</h2>
                                 </div>
-                                <div className="events-feed" style={{ maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }}>
-                                    {historyData.recent_events.map((event, idx) => (
-                                        <div key={idx} className={`event-item event-item--${event.type}`}>
-                                            <div className="event-icon">
-                                                {event.icon === 'award'
-                                                    ? <Award size={15} />
-                                                    : <Zap size={15} />
-                                                }
-                                            </div>
-                                            <div className="event-body">
-                                                <span className="event-label">{event.label}</span>
-                                                <span className="event-time">{timeAgo(event.timestamp)}</span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
+                                {eventsFeed}
                             </section>
+                        )
                         )}
                     </div>
 
@@ -386,14 +424,25 @@ const ParentReportCard = () => {
                         />
 
                         {reportData.contribution_data?.rows?.some(row => row && row.some(cell => cell && cell.level > 0)) && (
-                            <section className="dashboard-panel">
-                                <div className="panel-header">
-                                    <h2><Activity size={20} /> Coding Activity</h2>
-                                </div>
-                                <div className="contribution-container">
+                            isPhone ? (
+                                <section className="dashboard-panel report-sec-graph">
+                                    <details className="report-fold">
+                                        <summary><h2><Activity size={20} /> Coding Activity</h2></summary>
+                                        <div className="contribution-container">
                                     <ContributionGraph data={reportData.contribution_data} />
                                 </div>
-                            </section>
+                                    </details>
+                                </section>
+                            ) : (
+                                <section className="dashboard-panel">
+                                    <div className="panel-header">
+                                        <h2><Activity size={20} /> Coding Activity</h2>
+                                    </div>
+                                    <div className="contribution-container">
+                                    <ContributionGraph data={reportData.contribution_data} />
+                                </div>
+                                </section>
+                            )
                         )}
 
                         <DigitalNotebook 

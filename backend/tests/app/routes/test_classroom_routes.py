@@ -88,9 +88,42 @@ def test_join_classroom_success_and_already_enrolled(client, app):
     assert data["data"]["classroom"]["name"] == "CS 101"
 
     res2 = client.post("/api/classroom/join", json={"code": "JOIN1"})
-    assert res2.status_code == 400
-    data2 = res2.get_json()
-    assert "Already enrolled" in data2.get("error", "")
+    assert res2.status_code == 200
+    data2 = res2.get_json()["data"]
+    assert data2["already_enrolled"] is True
+    assert data2["classroom"]["name"] == "CS 101"
+
+    with app.app_context():
+        from application.models.classroom_join_attempt import ClassroomJoinAttempt
+
+        assert ClassroomJoinAttempt.query.filter_by(student_id=s_id, success=False).count() == 0
+        assert ClassroomJoinAttempt.query.filter_by(student_id=s_id, success=True).count() == 1
+
+
+def test_join_classroom_race_integrity_error_is_success(client, app, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+
+    with app.app_context():
+        student = UserFactory(role="student")
+        ClassroomFactory(name="CS 202", join_code="RACE1")
+        s_id = student.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = s_id
+
+    real_commit = db.session.commit
+    calls = {"n": 0}
+
+    def flaky_commit():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise IntegrityError("INSERT", {}, Exception("duplicate"))
+        return real_commit()
+
+    monkeypatch.setattr(db.session, "commit", flaky_commit)
+    res = client.post("/api/classroom/join", json={"code": "RACE1"})
+    assert res.status_code == 200
+    assert res.get_json()["data"]["already_enrolled"] is True
 
 
 def test_my_classrooms_endpoint(client, app):

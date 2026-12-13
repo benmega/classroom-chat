@@ -16,6 +16,7 @@ import pytest
 from application import create_app, db
 from application.config import Config, TestingConfig
 from application.extensions import scheduler, socketio
+from application.models.duck_transaction import DuckTransaction
 from application.models.project import Project
 from application.models.project_template import ProjectTemplate
 from application.models.skill import Skill
@@ -128,17 +129,17 @@ def test_logout(client, init_db):
     assert sample_user.is_online is False
 
 
-def test_logout_get_is_still_accepted_for_one_release(client, init_db):
-    """A frontend bundle from before the switch to POST still signs out (deprecated path)."""
+def test_logout_get_is_not_allowed(client, init_db):
+    """Signing out is POST only: a GET falls through to the SPA catch-all and leaves the session signed in."""
     sample_user = UserFactory()
     with client.session_transaction() as sess:
         sess["user"] = sample_user.id
 
     response = client.get("/user/logout")
 
-    assert response.status_code == 302
+    assert response.status_code != 302
     with client.session_transaction() as sess:
-        assert "user" not in sess
+        assert sess["user"] == sample_user.id
 
 
 def test_signup_get(client, init_db):
@@ -604,6 +605,43 @@ def test_daily_duck_logic(client, init_db, monkeypatch):
     assert sample_user.last_daily_duck == day_two
 
 
+@pytest.mark.parametrize(
+    "username, role, password, double_duck, ducks",
+    [
+        ("pupil07", "student", "my own password", False, 2),
+        ("pupil07", "student", "8chars!!", False, 2),
+        ("pupil07", "student", "7chars!", False, 1),
+        ("pupil07", "student", "tiny1", False, 1),
+        # no number in the username: not a class account
+        ("pupil", "student", "my own password", False, 1),
+        ("pupil07", "admin", "my own password", False, 1),
+        ("pupil07", "student", "my own password", True, 4),
+        ("pupil07", "student", "tiny1", True, 2),
+    ],
+)
+def test_login_daily_ducks_by_password(
+    client, init_db, username, role, password, double_duck, ducks
+):
+    """A numbered student who set a password of their own gets a second daily duck."""
+    user = UserFactory(_username=username, role=role, has_double_duck=double_duck)
+    user.set_password(password)
+    db.session.commit()
+
+    def log_in():
+        return client.post(
+            "/user/login", json={"username": username, "password": password}
+        ).get_json()
+
+    first = log_in()
+    assert (first["awarded_duck"], first["daily_ducks"]) == (True, ducks)
+    # Achievements can add ducks of their own, so read the daily award itself
+    daily = DuckTransaction.query.filter_by(user_id=user.id, reason="Daily Duck")
+    assert [tx.amount for tx in daily] == [ducks]
+
+    again = log_in()
+    assert (again["awarded_duck"], again["daily_ducks"]) == (False, 0)
+
+
 def test_get_project_templates(client, init_db):
     sample_user = UserFactory()
     """Test retrieving list of default projects."""
@@ -825,16 +863,6 @@ def test_logout_post_of_an_expired_session_is_answered_as_signed_out(csrf_client
 
     assert resp.status_code == 200
     assert resp.json["status"] == "success"
-    assert _session_user(csrf_client) is None
-
-
-def test_logout_get_skips_the_csrf_check(csrf_client):
-    """The deprecated GET carries no token, as a bundle from before the switch sends none."""
-    _sign_in(csrf_client)
-
-    resp = csrf_client.get("/user/logout")
-
-    assert resp.status_code == 302
     assert _session_user(csrf_client) is None
 
 
@@ -2082,3 +2110,40 @@ def test_project_image_handler_returns_none_without_a_file(test_app):
 
     with test_app.test_request_context():
         assert handle_project_image_upload(None) is None
+
+
+def test_edit_project_upload_video_action_preserves_metadata(client, init_db):
+    sample_user = UserFactory()
+    project = Project(
+        name="Preserved Title",
+        description="Preserved Description",
+        link="https://example.com",
+        user_id=sample_user.id,
+    )
+    db.session.add(project)
+    db.session.commit()
+    _login(client, sample_user)
+
+    with patch("application.routes.user_routes.threading.Thread.start", synchronous_thread_start), patch(
+        "application.routes.user_routes.get_s3_client"
+    ) as mock_get_s3:
+        mock_s3 = mock_get_s3.return_value
+        resp = client.post(
+            f"/user/project/edit/{project.id}",
+            data={
+                "action": "upload_video",
+                "project_video": (BytesIO(b"video bytes"), "demo.mp4"),
+            },
+            content_type="multipart/form-data",
+        )
+
+    assert resp.status_code == 200
+    assert resp.json["data"]["video_processing"] is True
+    mock_s3.upload_fileobj.assert_called_once()
+    db.session.refresh(project)
+    assert project.name == "Preserved Title"
+    assert project.description == "Preserved Description"
+    assert project.link == "https://example.com"
+    assert project.video_url is not None
+    assert project.video_url.endswith(".mp4")
+

@@ -11,6 +11,7 @@ import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import Modal from '../../components/common/Modal';
 import { getApiUrl } from '../../utils/apiUrl';
+import { PRONOUN_OPTIONS } from '../../utils/pronouns';
 import './AdminUserDashboard.css';
 import { useAdminUserDashboard } from '../../hooks/useAdminUserDashboard';
 import { listStudentAttempts } from '../../api/quizzes';
@@ -19,6 +20,7 @@ import { ALIGNED_NODES } from '../../constants/courseProgress';
 import codecombatLogo from '../../assets/codecombat-logo.png';
 import ozariaLogo from '../../assets/ozaria-logo.png';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const TRACKS = [
     { id: 'cs', label: 'Computer Science', short: 'CS', type: 'image', logo: codecombatLogo, desc: 'Core Programming & Algorithms' },
@@ -28,8 +30,18 @@ const TRACKS = [
     { id: '3d', label: '3D Modeling', short: '3D', type: 'icon', icon: Box, desc: '3D Modeling & Printing' }
 ];
 
+const PERKS = [
+    { field: 'has_chat_font', title: 'Chat Font', desc: 'Customizes chat font style' },
+    { field: 'has_animated_border', title: 'Animated Border', desc: 'Animated avatar border' },
+    { field: 'has_auto_bitshift', title: 'Auto-Bitshift Powerup', desc: 'Automatic hacking mini-game perk' },
+    { field: 'has_auto_claimer', title: 'Auto Claim', desc: 'Bookmarklet that claims levels' },
+    { field: 'has_double_duck', title: '2x Duck Earnings', desc: 'Doubles duck yield from tasks' },
+    { field: 'has_custom_wallpaper', title: 'Custom Wallpaper', desc: 'Unlock custom dashboard backgrounds' }
+];
+
 const AdminUserDashboard = () => {
     useDocumentTitle('User · Admin');
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const { userId } = useParams();
     const navigate = useNavigate();
 
@@ -42,12 +54,13 @@ const AdminUserDashboard = () => {
         handlePassChapterPreview, handlePassChapterConfirm, handleAdjustDucks,
         handleAdjustPackets, handleResetPassword, handleRemoveUser,
         handleApproveUser, handleRejectUser, handleToggleChildLink, handleToggleParentLink,
-        handleAssignProjectSubmit, handleUpdateUser, handleGenerateManualCertificate
+        handleAssignProjectSubmit, handleUpdateUser, handleTogglePerk, handleGenerateManualCertificate
     } = useAdminUserDashboard(userId);
 
     const [editForm, setEditForm] = useState({
         username: '',
         nickname: '',
+        pronouns: '',
         active_track: 'cs',
         role: 'student',
         bio: '',
@@ -87,6 +100,7 @@ const AdminUserDashboard = () => {
             setEditForm({
                 username: user.username || '',
                 nickname: user.nickname || '',
+                pronouns: user.pronouns || '',
                 active_track: user.active_track || 'cs',
                 role: user.role || 'student',
                 bio: user.bio || '',
@@ -244,56 +258,24 @@ const AdminUserDashboard = () => {
                     className={`admin-tab ${activeTab === 'standard' ? 'active' : ''}`}
                     onClick={() => setActiveTab('standard')}
                 >
-                    Standard Operations
+                    {isPhone ? <>Standard<span className="sr-only"> Operations</span></> : 'Standard Operations'}
                 </button>
                 <button 
                     className={`admin-tab ${activeTab === 'account' ? 'active' : ''}`}
                     onClick={() => setActiveTab('account')}
                 >
-                    Account & Connections
+                    {isPhone ? <>Account<span className="sr-only"> & Connections</span></> : 'Account & Connections'}
                 </button>
                 <button 
                     className={`admin-tab ${activeTab === 'sensitive' ? 'active' : ''}`}
                     onClick={() => setActiveTab('sensitive')}
                 >
-                    Sensitive Actions
+                    {isPhone ? <>Sensitive<span className="sr-only"> Actions</span></> : 'Sensitive Actions'}
                 </button>
             </div>
 
             {activeTab === 'standard' && (
                 <>
-
-                {user.role === 'student' && (
-                    <div className="admin-section section-grid-inline">
-                        <div className="compact-panel full-width">
-                            <div className="panel-head">Current Learning Track</div>
-                            <div className="track-cards-grid">
-                                {TRACKS.map((t) => {
-                                    const IconComponent = t.icon;
-                                    const isActive = editForm.active_track === t.id;
-                                    return (
-                                        <div
-                                            key={t.id}
-                                            className={`track-card-btn ${isActive ? 'active' : ''}`}
-                                            style={{ cursor: 'default' }}
-                                        >
-                                            {t.type === 'image' ? (
-                                                <img src={t.logo} alt={t.label} className="track-card-icon track-logo-img" />
-                                            ) : (
-                                                <IconComponent size={20} className="track-card-icon" />
-                                            )}
-                                            <div className="track-card-info">
-                                                <div className="track-card-name">{t.label}</div>
-                                            </div>
-                                            {isActive && <div className="track-active-badge">✓ Active</div>}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    </div>
-                )}
-
                 {user.role === 'student' && (
                     <div className="admin-section section-grid-inline economy-grid">
 
@@ -358,31 +340,12 @@ const AdminUserDashboard = () => {
                         <div className="compact-panel perks-panel">
                             <div className="panel-head">Student Perks Matrix</div>
                             <div className="perks-list">
-                                <button type="button" className={`perk-list-item ${user.has_chat_font ? 'on' : 'off'}`} onClick={() => handleUpdateUser({ has_chat_font: !user.has_chat_font })}>
-                                    <span className="perk-title">Chat Font</span>
-                                    <span className="perk-desc">Customizes chat font style</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_animated_border ? 'on' : 'off'}`} onClick={() => handleUpdateUser({ has_animated_border: !user.has_animated_border })}>
-                                    <span className="perk-title">Animated Border</span>
-                                    <span className="perk-desc">Animated avatar border</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_auto_bitshift ? 'on' : 'off'}`} onClick={() => handleUpdateUser({ has_auto_bitshift: !user.has_auto_bitshift })}>
-                                    <span className="perk-title">Auto-Bitshift Powerup</span>
-                                    <span className="perk-desc">Automatic hacking mini-game perk</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_auto_claimer ? 'on' : 'off'}`} onClick={() => handleUpdateUser({ has_auto_claimer: !user.has_auto_claimer })}>
-                                    <span className="perk-title">Auto Claim</span>
-                                    {/* Note: This perk actually provides a bookmarklet for auto-claiming CodeCombat/Ozaria challenges, rather than daily/periodic rewards. */}
-                                    <span className="perk-desc">Automatically claims periodic rewards</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_double_duck ? 'on' : 'off'}`} onClick={() => handleUpdateUser({ has_double_duck: !user.has_double_duck })}>
-                                    <span className="perk-title">2x Duck Earnings</span>
-                                    <span className="perk-desc">Doubles duck yield from tasks</span>
-                                </button>
-                                <button type="button" className={`perk-list-item ${user.has_custom_wallpaper ? 'on' : 'off'}`} onClick={() => handleUpdateUser({ has_custom_wallpaper: !user.has_custom_wallpaper })}>
-                                    <span className="perk-title">Custom Wallpaper</span>
-                                    <span className="perk-desc">Unlock custom dashboard backgrounds</span>
-                                </button>
+                                {PERKS.map(({ field, title, desc }) => (
+                                    <button key={field} type="button" className={`perk-list-item ${user[field] ? 'on' : 'off'}`} aria-pressed={!!user[field]} onClick={() => handleTogglePerk(field, title)}>
+                                        <span className="perk-title">{title}</span>
+                                        <span className="perk-desc">{desc}</span>
+                                    </button>
+                                ))}
                             </div>
                         </div>
                     </div>
@@ -439,6 +402,15 @@ const AdminUserDashboard = () => {
                                 <label htmlFor="input-nickname">Nickname</label>
                                 <input id="input-nickname" type="text" value={editForm.nickname} onChange={(e) => setEditForm({ ...editForm, nickname: e.target.value })} />
                             </div>
+                            {isStudent && (
+                                <div className="dense-group">
+                                    <label htmlFor="input-pronouns">Pronouns</label>
+                                    <select id="input-pronouns" value={editForm.pronouns} onChange={(e) => setEditForm({ ...editForm, pronouns: e.target.value })}>
+                                        <option value="">Not set</option>
+                                        {PRONOUN_OPTIONS.map(option => <option key={option} value={option}>{option}</option>)}
+                                    </select>
+                                </div>
+                            )}
                             <div className="dense-group">
                                 <label htmlFor="input-username">Username</label>
                                 <input id="input-username" type="text" value={editForm.username} onChange={(e) => setEditForm({ ...editForm, username: e.target.value.toLowerCase() })} />
@@ -452,6 +424,7 @@ const AdminUserDashboard = () => {
                                 <select id="input-role" value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}>
                                     <option value="student">Student</option>
                                     <option value="parent">Parent</option>
+                                    <option value="observer">Observer</option>
                                     <option value="teacher">Teacher</option>
                                 </select>
                             </div>

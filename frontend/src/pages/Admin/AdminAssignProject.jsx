@@ -10,10 +10,12 @@ import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import '../User/ManageProject.css'; // Reuse ManageProject styles for the split layout
 import './AdminAssignProject.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const AdminAssignProject = () => {
     useDocumentTitle('Assign project · Admin');
     const navigate = useNavigate();
+    const isPhone = useMediaQuery('(max-width: 800px)');
     
     const [activeTab, setActiveTab] = useState('core');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -27,7 +29,8 @@ const AdminAssignProject = () => {
         video_url: '',
         code_snippet: '',
         image_url: '',
-        project_type: 'code'
+        project_type: 'code',
+        template_id: null
     });
 
 
@@ -155,7 +158,7 @@ const AdminAssignProject = () => {
                                                     <Search size={18} className="text-muted" />
                                                     <input id="input-148" 
                                                         type="text" 
-                                                        placeholder="Type to search by username or nickname..." 
+                                                        placeholder={isPhone ? 'Type to search' : 'Type to search by username or nickname...'} 
                                                         value={userSearchQuery}
                                                         onChange={(e) => setUserSearchQuery(e.target.value)}
                                                         className="search-input-field-styled"
@@ -196,8 +199,22 @@ const AdminAssignProject = () => {
                                         <label htmlFor="input-193">Standard Project Template (Optional)</label>
                                         <select id="input-193" 
                                             className="form-control"
+                                            value={assignForm.template_id ?? ''}
                                             onChange={(e) => {
-                                                if (!e.target.value) return;
+                                                if (!e.target.value) {
+                                                    setAssignForm({
+                                                        name: '',
+                                                        description: '',
+                                                        link: '',
+                                                        github_link: '',
+                                                        video_url: '',
+                                                        code_snippet: '',
+                                                        image_url: '',
+                                                        project_type: 'code',
+                                                        template_id: null
+                                                    });
+                                                    return;
+                                                }
                                                 const sp = standardProjects.find(p => p.id === parseInt(e.target.value));
                                                 if (sp) {
                                                     setAssignForm({
@@ -208,7 +225,8 @@ const AdminAssignProject = () => {
                                                         video_url: sp.video_url || '',
                                                         code_snippet: sp.code_snippet || '',
                                                         image_url: sp.image_url || '',
-                                                        project_type: sp.project_type || 'code'
+                                                        project_type: sp.project_type || 'code',
+                                                        template_id: sp.id
                                                     });
                                                 }
                                             }}

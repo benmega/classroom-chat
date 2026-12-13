@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 // Padding cells (before the first / after the last day of the grid) are null: no tooltip for them.
 const cellTitle = (cell) => {
@@ -8,12 +9,34 @@ const cellTitle = (cell) => {
 };
 
 const ContributionGraph = ({ data }) => {
+    const containerRef = useRef(null);
+    const isPhone = useMediaQuery('(max-width: 800px)');
+
+    // On phones the graph scrolls sideways: hide a month name that is only partly in view.
+    useEffect(() => {
+        const box = containerRef.current;
+        if (!isPhone || !box) return undefined;
+        const update = () => {
+            const edge = box.getBoundingClientRect();
+            box.querySelectorAll('.month-label').forEach((label) => {
+                const r = label.getBoundingClientRect();
+                label.style.visibility = r.left < edge.left - 0.5 || r.right > edge.right + 0.5 ? 'hidden' : '';
+            });
+        };
+        update();
+        box.addEventListener('scroll', update, { passive: true });
+        return () => {
+            box.removeEventListener('scroll', update);
+            box.querySelectorAll('.month-label').forEach((label) => { label.style.visibility = ''; });
+        };
+    }, [isPhone, data]);
+
     if (!data || !data.rows) return <div className="no-data">No activity data available.</div>;
 
     const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     
     return (
-        <div className="contribution-container">
+        <div className="contribution-container" ref={containerRef}>
             <div className="graph-header">
                 {data.months?.map((m, i) => (
                     <span key={i} className="month-label" style={{ gridColumn: `span ${m.colspan}` }}>
