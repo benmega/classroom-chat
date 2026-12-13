@@ -43,7 +43,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
     };
 
     return (
-        <section className="dashboard-panel">
+        <section className="dashboard-panel panel-progress">
             <div role="button" tabIndex={0}
                 className="panel-header d-flex justify-between align-center cursor-pointer"
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}

@@ -327,3 +327,114 @@
         grid-template-columns: 1fr;
     }
 }
+
+@media (max-width: 800px) {
+    .admin-submissions-page .submission-card:hover {
+        transform: none;
+    }
+
+    .admin-submissions-page.p-2rem {
+        padding: 0;
+    }
+
+    .admin-submissions-page .submission-card.card[style] {
+        padding: 12px !important;
+    }
+
+    .admin-submissions-page .tab-btn {
+        font-size: var(--font-sm);
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-submissions-page .submissions-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-submissions-page .submission-card {
+        min-width: 0;
+    }
+
+    .admin-submissions-page .submission-header {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .admin-submissions-page .user-info {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .admin-submissions-page .submission-user-name {
+        font-size: var(--font-md);
+        overflow-wrap: anywhere;
+    }
+
+    .admin-submissions-page .submission-user-handle,
+    .admin-submissions-page .timestamp,
+    .admin-submissions-page .submission-filesize,
+    .admin-submissions-page .status-badge {
+        font-size: var(--font-xs);
+    }
+
+    .admin-submissions-page .submission-meta-column {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-left: auto;
+        gap: 8px;
+    }
+
+    .admin-submissions-page .submission-filename {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+    }
+
+    .admin-submissions-page .submission-note-row {
+        font-size: var(--font-sm);
+    }
+
+    .admin-submissions-page .teacher-note-input {
+        min-height: 44px;
+    }
+
+    .admin-submissions-page .submission-actions {
+        gap: 8px;
+    }
+
+    .admin-submissions-page .submission-actions .btn-secondary,
+    .admin-submissions-page .submission-actions .btn-approve,
+    .admin-submissions-page .submission-actions .btn-reject {
+        width: 44px;
+        height: 44px;
+    }
+
+    .admin-submissions-page .empty-state {
+        padding: 2rem 1rem;
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-submissions-page .empty-state {
+        gap: 16px;
+        background: var(--bg-primary);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-sm);
+    }
+
+    .admin-submissions-page .empty-state svg {
+        box-sizing: border-box;
+        width: 56px;
+        height: 56px;
+        padding: 4px;
+        border-radius: 50%;
+        background: var(--bg-secondary);
+    }
+
+    .admin-submissions-page .empty-state h3 {
+        font-size: var(--font-xl);
+    }
+}

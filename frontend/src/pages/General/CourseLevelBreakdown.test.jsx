@@ -6,6 +6,7 @@ import { renderWithProviders } from '../../test/test-utils';
 import { server } from '../../test/mocks/server';
 import CourseLevelBreakdown from './CourseLevelBreakdown';
 import { ALIGNED_NODES } from '../../constants/courseProgress';
+import useAuthStore from '../../store/useAuthStore';
 
 const mockLocation = { pathname: '/course-progress/student-1/breakdown', state: null };
 const mockNavigate = vi.fn();
@@ -260,5 +261,76 @@ describe('CourseLevelBreakdown - existing game domains keep their flow', () => {
 
     expect(screen.getByRole('link', { name: /Continue/ })).toHaveAttribute('href', 'https://codecombat.com/play');
     expect(screen.getByText('Computer Science (CS)')).toBeInTheDocument();
+  });
+});
+
+describe('CourseLevelBreakdown - chapter certificate panel', () => {
+  const cs1 = { ...baseNode('cs-1'), levels_completed: 1, levels_total: 2, levels: [{ name: 'A', is_completed: true }, { name: 'B', is_completed: false }] };
+  const slug = baseNode('cs-1').certSlug;
+  const renderWithUser = (user, node = cs1) => {
+    mockLocation.pathname = '/course-progress/student-1/breakdown';
+    mockLocation.state = { selectedNode: node, userObj: { id: 10, achievements: [], ...user } };
+    return renderWithProviders(<CourseLevelBreakdown />);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user: { id: 10, role: 'student', username: 'student1' }, isAuthenticated: true });
+  });
+
+  it('offers the student a submit when not earned, returning to the tree with the claim popover open', () => {
+    renderWithUser({ certificates: [] });
+    const panel = screen.getByTestId('cert-panel');
+    expect(within(panel).getByText('Not earned yet')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Submit certificate' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/course-progress/student-1', { state: { openSubmit: true } });
+  });
+
+  it('shows an earned certificate with a link to its PDF and no submit', () => {
+    renderWithUser({ certificates: [{ id: 7, status: 'approved', file_path: 'c.pdf', reviewed_at: '2026-03-02T10:00:00Z', achievement: { slug } }] });
+    const panel = screen.getByTestId('cert-panel');
+    expect(within(panel).getByText(/^Earned/)).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: /View certificate/ })).toHaveAttribute('href', expect.stringContaining('/api/achievements/view_certificate/7'));
+    expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows a pending certificate as waiting for the teacher', () => {
+    renderWithUser({ certificates: [{ id: 7, status: 'pending', achievement: { slug } }] });
+    const panel = screen.getByTestId('cert-panel');
+    expect(within(panel).getByText('Submitted — waiting for teacher')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows the review note and a resubmit for a rejected certificate', () => {
+    renderWithUser({ certificates: [{ id: 7, status: 'rejected', review_note: 'Wrong course', achievement: { slug } }] });
+    const panel = screen.getByTestId('cert-panel');
+    expect(within(panel).getByText('Needs changes')).toBeInTheDocument();
+    expect(within(panel).getByText('Wrong course')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Resubmit certificate' })).toBeInTheDocument();
+  });
+
+  it('shows status but no submit to someone viewing another student', () => {
+    useAuthStore.setState({ user: { id: 99, role: 'teacher', username: 't' }, isAuthenticated: true });
+    renderWithUser({ certificates: [] });
+    expect(within(screen.getByTestId('cert-panel')).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('has no panel on a 3D chapter', () => {
+    server.use(http.get('*/api/project-templates', () => HttpResponse.json({ data: { templates: {} } })));
+    renderWithUser({ certificates: [], projects: [] }, tinkercadNode);
+    expect(screen.queryByTestId('cert-panel')).not.toBeInTheDocument();
+  });
+
+  it('fetches the profile for certificates when navigation state has none', async () => {
+    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({
+      data: { target: { id: 10, achievements: [], certificates: [{ id: 7, status: 'pending', achievement: { slug } }] } },
+    })));
+    mockLocation.pathname = '/course-progress/student-1/breakdown';
+    mockLocation.state = { selectedNode: cs1, userObj: { id: 10 } };
+    renderWithProviders(
+      <Routes><Route path="/course-progress/:slug/breakdown" element={<CourseLevelBreakdown />} /></Routes>,
+      { route: '/course-progress/student-1/breakdown' }
+    );
+    expect(await screen.findByText('Submitted — waiting for teacher')).toBeInTheDocument();
   });
 });

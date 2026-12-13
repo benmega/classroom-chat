@@ -17,6 +17,18 @@ from ..utilities.helper_functions import to_utc_iso, utc_today, utcnow_naive
 # binary-float residue (4.4e-16) behind, or a balance a hair under what was earned.
 DUCK_DECIMALS = 6
 
+# What sign-up requires, and what a student's own password needs for the extra
+# daily duck.
+MIN_PASSWORD_LENGTH = 8
+
+# The pronouns a student can have on record, as (subject, object, possessive).
+PRONOUN_FORMS = {
+    "she/her": ("she", "her", "her"),
+    "he/him": ("he", "him", "his"),
+    "they/them": ("they", "them", "their"),
+}
+DEFAULT_PRONOUNS = "they/them"
+
 
 def default_nickname(context):
     return context.get_current_parameters().get("username")
@@ -38,6 +50,8 @@ class User(db.Model):
         db.String(50), default="cs", server_default="cs", nullable=False
     )
     can_chat = db.Column(db.Boolean, default=True)
+    # A PRONOUN_FORMS key, or None when not on record. Only admins see and set it.
+    pronouns = db.Column(db.String(20), nullable=True)
 
     # OAuth / Cognito fields
     email = db.Column(db.String(120), unique=True, nullable=True)
@@ -168,6 +182,12 @@ class User(db.Model):
         d["course_progress"] = self.get_course_progress_data()
 
         return d
+
+    @property
+    def pronoun_forms(self):
+        """(subject, object, possessive) for text written about this user. They/them
+        when none are on record: pronouns are never guessed from a name."""
+        return PRONOUN_FORMS.get(self.pronouns, PRONOUN_FORMS[DEFAULT_PRONOUNS])
 
     @property
     def has_activity(self):
@@ -745,12 +765,27 @@ class User(db.Model):
         db.session.refresh(self, ["packets"])
         return True
 
+    def daily_duck_base(self, password):
+        """Daily ducks, before any shop perk, for a login made with ``password``.
+
+        Pass only a password that has just passed ``check_password``.  A student
+        whose username ends in their class number was handed a short default
+        password, and earns a second duck once theirs is at least
+        ``MIN_PASSWORD_LENGTH`` long.  The length alone rules every default out,
+        so the default's pattern is deliberately not written here.
+        """
+        numbered_student = self.role == "student" and re.search(r"[0-9]$", self.username)
+        return 2 if numbered_student and len(password) >= MIN_PASSWORD_LENGTH else 1
+
+    def daily_duck_total(self, base=1):
+        """What a daily award of ``base`` ducks comes to with the shop perk."""
+        return base * 2 if self.has_double_duck else base
+
     def award_daily_duck(self, amount=1):
         if self.role in ("parent", "observer"):
             return False
 
-        if self.has_double_duck:
-            amount *= 2
+        amount = self.daily_duck_total(amount)
 
         # The day boundary is UTC, like every other timestamp in the app.
         today = utc_today()

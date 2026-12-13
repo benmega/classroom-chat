@@ -549,6 +549,39 @@ describe('useAdminUserDashboard', () => {
         expect(result.current.user.nickname).toBe('newnick');
     });
 
+    it.each([
+        ['refunds the packets', true, { has_auto_claimer: false, refund_packets: true }],
+        ['keeps the packets', 'alt', { has_auto_claimer: false, refund_packets: false }],
+        ['does nothing on cancel', false, null],
+    ])('revoking a bought perk %s', async (_name, choice, body) => {
+        client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student', has_auto_claimer: true, perk_refunds: { has_auto_claimer: 0.018 } } } });
+        client.put.mockResolvedValue({ data: { message: 'ok', user: { id: 1 } } });
+        showConfirm.mockResolvedValue(choice);
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        await act(async () => { await result.current.handleTogglePerk('has_auto_claimer', 'Auto Claim'); });
+
+        expect(showConfirm.mock.calls[0][0]).toContain('Refund 0.018 packets?');
+        if (body) expect(client.put).toHaveBeenCalledWith('/api/admin/user/1', body);
+        else expect(client.put).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['granting', false, true],
+        ['revoking a granted', true, false],
+    ])('%s perk saves without asking', async (_name, before, after) => {
+        client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student', has_auto_claimer: before, perk_refunds: before ? {} : { has_auto_claimer: 0.018 } } } });
+        client.put.mockResolvedValue({ data: { message: 'ok', user: { id: 1 } } });
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        await act(async () => { await result.current.handleTogglePerk('has_auto_claimer', 'Auto Claim'); });
+
+        expect(showConfirm).not.toHaveBeenCalled();
+        expect(client.put).toHaveBeenCalledWith('/api/admin/user/1', { has_auto_claimer: after });
+    });
+
     it('assigns a project once when the form is submitted twice before the first post resolves', async () => {
         const result = await loadStudent();
         await act(async () => { result.current.setSelectedTemplateName('Template1'); });

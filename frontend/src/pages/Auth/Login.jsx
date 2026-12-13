@@ -30,7 +30,8 @@ const Login = () => {
             if (result.success) {
                 toast.success('Login successful!');
                 if (result.awarded_duck) {
-                    toast.success('Welcome! Daily duck awarded.', { icon: '🦆' });
+                    const reward = result.daily_ducks > 1 ? `${result.daily_ducks} daily ducks` : 'Daily duck';
+                    toast.success(`Welcome! ${reward} awarded.`, { icon: '🦆' });
                 }
 
                 const pendingCode = localStorage.getItem('pendingConnectionCode');

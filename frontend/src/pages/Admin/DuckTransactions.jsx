@@ -16,10 +16,12 @@ import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import './DuckTransactions.css';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const DuckTransactions = () => {
     useDocumentTitle('Duck transactions · Admin');
     const [searchParams, setSearchParams] = useSearchParams();
+    const isPhone = useMediaQuery('(max-width: 800px)');
     
     const typeParam = searchParams.get('type') || 'all';
     const pageParam = parseInt(searchParams.get('page') || '1', 10);
@@ -194,7 +196,7 @@ const DuckTransactions = () => {
                         className={`tab-btn ${typeParam === 'all' ? 'active' : ''}`}
                         onClick={() => handleTypeChange('all')}
                     >
-                        All Transactions
+                        {isPhone ? 'All' : 'All Transactions'}
                     </button>
                     <button 
                         role="tab"
@@ -202,7 +204,7 @@ const DuckTransactions = () => {
                         className={`tab-btn ${typeParam === 'earned' ? 'active' : ''}`}
                         onClick={() => handleTypeChange('earned')}
                     >
-                        Ducks Earned (+)
+                        {isPhone ? 'Ducks Earned' : 'Ducks Earned (+)'}
                     </button>
                     <button 
                         role="tab"
@@ -210,7 +212,7 @@ const DuckTransactions = () => {
                         className={`tab-btn ${typeParam === 'spent' ? 'active' : ''}`}
                         onClick={() => handleTypeChange('spent')}
                     >
-                        Ducks Spent (-)
+                        {isPhone ? 'Ducks Spent' : 'Ducks Spent (-)'}
                     </button>
                 </div>
             </div>

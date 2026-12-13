@@ -4,6 +4,7 @@ import { Toaster, ToastBar } from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
 import useAuthStore from './store/useAuthStore';
 import { isSigningOut } from './hooks/useLogout';
+import useMediaQuery from './hooks/useMediaQuery';
 import { SidebarProvider } from './context/SidebarContext';
 import ConfirmDialog from './components/common/ConfirmDialog';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -78,7 +79,7 @@ const RouteAwareBoundary = ({ children }) => {
 
 // Fallback spinner shown while lazy chunks are loading
 const PageLoader = () => (
-  <div style={{
+  <div className="app-loader" style={{
     display: 'flex',
     justifyContent: 'center',
     alignItems: 'center',
@@ -99,7 +100,7 @@ const LegacyProfileRedirect = () => {
 
 // Full-page loader shown while the first auth check is still running
 const AuthLoader = () => (
-  <div style={{
+  <div className="app-loader" style={{
     display: 'flex',
     flexDirection: 'column',
     gap: '1.5rem',
@@ -112,7 +113,7 @@ const AuthLoader = () => (
       <Loader2 style={{ animation: 'spin 1s linear infinite', color: 'var(--blue-600)' }} size={64} strokeWidth={1.5} />
       <div style={{ textAlign: 'center' }}>
         <h2 style={{ margin: 0, fontSize: 'var(--font-2xl)', fontWeight: 'bold', letterSpacing: '-0.025em' }}>Classroom Chat</h2>
-        <p style={{ margin: '0.25rem 0 0 0', opacity: 0.7, fontSize: 'var(--font-sm)' }}>Preparing your workspace...</p>
+        <p className="app-loader__sub" style={{ margin: '0.25rem 0 0 0', opacity: 0.7, fontSize: 'var(--font-sm)' }}>Preparing your workspace...</p>
       </div>
   </div>
 );
@@ -204,6 +205,7 @@ const GuestRoute = ({ redirectTo, children }) => {
 
 function App() {
   const { checkAuth, isServerOffline, user } = useAuthStore();
+  const isPhone = useMediaQuery('(max-width: 800px)');
 
   useEffect(() => {
     checkAuth();
@@ -228,9 +230,10 @@ function App() {
     <Router>
       <SidebarProvider>
         <Toaster 
-            position={TOAST_POSITION}
+            position={isPhone ? 'top-center' : TOAST_POSITION}
             gutter={12}
-            containerStyle={{
+            // On phones: inside the screen with 12px margins, above the Modal (10000) and ConfirmDialog (10001) overlays
+            containerStyle={isPhone ? { top: 'calc(12px + env(safe-area-inset-top))', left: 12, right: 12, zIndex: 10002 } : {
                 top: 24,
                 right: 24,
             }}
@@ -240,11 +243,11 @@ function App() {
                     background: 'var(--bg-primary)',
                     color: 'var(--text-primary)',
                     borderRadius: 'var(--radius-lg)',
-                    padding: '14px 20px',
+                    padding: isPhone ? '12px 16px' : '14px 20px',
                     boxShadow: 'var(--shadow-xl)',
-                    fontSize: 'var(--font-sm)',
+                    fontSize: isPhone ? 'var(--font-md)' : 'var(--font-sm)',
                     fontWeight: '600',
-                    maxWidth: '420px',
+                    maxWidth: isPhone ? '100%' : '420px',
                     border: '1px solid var(--border-subtle)',
                     fontFamily: 'var(--font-body)',
                 },
