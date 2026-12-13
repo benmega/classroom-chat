@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Layers,
+    MessageSquareText,
     ShieldAlert,
     Terminal,
     Trash2
@@ -12,6 +13,7 @@ import '../../components/admin/AdminShared.css';
 import './AdvancedPanel.css';
 import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import Modal from '../../components/common/Modal';
+import CommentPromptModal from './CommentPromptModal';
 import { getErrorMessage } from '../../utils/apiError';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
@@ -23,7 +25,10 @@ const AdvancedPanel = () => {
     const [showPurgeModal, setShowPurgeModal] = useState(false);
     const [isFetchingLogs, setIsFetchingLogs] = useState(false);
     const [isPurging, setIsPurging] = useState(false);
+    const [commentPrompt, setCommentPrompt] = useState(null);
+    const [isFetchingPrompt, setIsFetchingPrompt] = useState(false);
     const logsButtonRef = useRef(null);
+    const promptButtonRef = useRef(null);
 
     // These two buttons are disabled while their data loads, so the browser has already moved focus off them when
     // the dialog opens and the Modal has no opener to return to. Hand focus back to the button when it closes.
@@ -45,6 +50,23 @@ const AdvancedPanel = () => {
             console.error(err);
         } finally {
             setIsFetchingLogs(false);
+        }
+    };
+
+    const closePrompt = () => {
+        setCommentPrompt(null);
+        promptButtonRef.current.focus();
+    };
+
+    const fetchPrompt = async () => {
+        setIsFetchingPrompt(true);
+        try {
+            const response = await client.get('/api/admin/comment-prompt');
+            setCommentPrompt(response.data.data);
+        } catch (err) {
+            toast.error(getErrorMessage(err, 'Failed to load the comment prompt.'));
+        } finally {
+            setIsFetchingPrompt(false);
         }
     };
 
@@ -83,6 +105,15 @@ const AdvancedPanel = () => {
                 </button>
 
                 <button
+                    ref={promptButtonRef}
+                    className="btn-utility action-button"
+                    onClick={fetchPrompt}
+                    disabled={isFetchingPrompt}
+                >
+                    <MessageSquareText size={18} /> {isFetchingPrompt ? 'Loading...' : 'Comment Prompt'}
+                </button>
+
+                <button
                     className="btn-danger action-button"
                     onClick={() => setShowPurgeModal(true)}
                 >
@@ -105,6 +136,8 @@ const AdvancedPanel = () => {
                     <button type="button" className="btn-premium" onClick={fetchLogs}>Refresh</button>
                 </div>
             </Modal>
+
+            {commentPrompt && <CommentPromptModal initial={commentPrompt} onClose={closePrompt} />}
 
             <Modal
                 isOpen={showPurgeModal}
