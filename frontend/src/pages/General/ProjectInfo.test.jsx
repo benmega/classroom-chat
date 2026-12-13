@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BrowserRouter } from 'react-router-dom';
 import ProjectInfo from './ProjectInfo';
@@ -265,11 +265,11 @@ describe('ProjectInfo', () => {
         });
     });
 
-    it('sends the template id when assigning', async () => {
+    it('sends the template id and project_type when assigning', async () => {
         client.get.mockImplementation((url) => {
             if (url === '/api/project-templates') {
                 return Promise.resolve({
-                    data: { data: { templates: { 'Test Project': { id: 1, name: 'Test Project', description: 'Desc' } } } }
+                    data: { data: { templates: { 'Test Project': { id: 1, name: 'Test Project', description: 'Desc', project_type: '3d' } } } }
                 });
             }
             if (url === '/user/profile') {
@@ -287,6 +287,7 @@ describe('ProjectInfo', () => {
         expect(url).toBe('/user/project/new');
         expect(body.get('template_id')).toBe('1');
         expect(body.get('name')).toBe('Test Project');
+        expect(body.get('project_type')).toBe('3d');
     });
 
     it('recognises a renamed project through template_id', async () => {
@@ -311,5 +312,32 @@ describe('ProjectInfo', () => {
 
         const link = await screen.findByText('Manage Project');
         expect(link.getAttribute('href')).toBe('/project/edit/99');
+    });
+
+    it('assigns once when Assign to me is clicked twice in the same tick', async () => {
+        client.get.mockImplementation((url) => {
+            if (url === '/api/project-templates') {
+                return Promise.resolve({
+                    data: { data: { templates: { '1': { id: '1', name: 'Test Project', description: 'Desc' } } } }
+                });
+            }
+            if (url === '/user/profile') {
+                return Promise.resolve({ data: { data: { target: { projects: [] } } } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        let resolvePost;
+        client.post.mockReturnValueOnce(new Promise((resolve) => { resolvePost = resolve; }));
+
+        renderWithRouter(<ProjectInfo />);
+        const assignBtn = await screen.findByRole('button', { name: /Assign to me/i });
+
+        await act(async () => {
+            fireEvent.click(assignBtn);
+            fireEvent.click(assignBtn);
+        });
+        await act(async () => { resolvePost({ data: { status: 'success' } }); });
+
+        expect(client.post).toHaveBeenCalledTimes(1);
     });
 });

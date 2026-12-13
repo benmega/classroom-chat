@@ -30,7 +30,8 @@ const Login = () => {
             if (result.success) {
                 toast.success('Login successful!');
                 if (result.awarded_duck) {
-                    toast.success('Welcome! Daily duck awarded.', { icon: '🦆' });
+                    const reward = result.daily_ducks > 1 ? `${result.daily_ducks} daily ducks` : 'Daily duck';
+                    toast.success(`Welcome! ${reward} awarded.`, { icon: '🦆' });
                 }
 
                 const pendingCode = localStorage.getItem('pendingConnectionCode');
@@ -42,6 +43,8 @@ const Login = () => {
                     navigate(fromPath, { replace: true });
                 } else if (result.role === 'parent') {
                     navigate('/parent/dashboard', { replace: true });
+                } else if (result.role === 'observer') {
+                    navigate('/observer/dashboard', { replace: true });
                 } else {
                     const currentUser = useAuthStore.getState().user;
                     if (currentUser?.role === 'student' && currentUser?.slug) {

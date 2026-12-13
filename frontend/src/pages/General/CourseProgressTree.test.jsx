@@ -425,4 +425,83 @@ describe('CourseProgressTree - 3D Modeling track', () => {
       { state: expect.objectContaining({ selectedNode: expect.objectContaining({ id: '3d-1', domain: '3d-modeling', toolName: 'Tinkercad' }) }) }
     );
   });
+  it('renders custom icon, falls back to thumbnail, or falls back to generic symbol', async () => {
+    server.use(http.get('*/api/project-templates', () => HttpResponse.json({
+      data: {
+        templates: {
+          withIcon: { id: 10, name: 'Project Custom Icon', chapter: 'Computer Science 1', icon_url: '/icons/proj1.svg' },
+          withThumb: { id: 11, name: 'Project Thumbnail Fallback', chapter: 'Computer Science 1', image_url: '/images/thumb2.jpg' },
+          generic: { id: 12, name: 'Project Generic', chapter: 'Computer Science 1' },
+        },
+      },
+    })));
+    renderWithProviders(<CourseProgressTree />);
+
+    const btnWithIcon = await screen.findByRole('button', { name: 'Project Custom Icon' });
+    const imgIcon = btnWithIcon.querySelector('img.project-icon-img');
+    expect(imgIcon).toBeInTheDocument();
+    expect(imgIcon.getAttribute('src')).toContain('/icons/proj1.svg');
+
+    const btnWithThumb = screen.getByRole('button', { name: 'Project Thumbnail Fallback' });
+    const imgThumb = btnWithThumb.querySelector('img.project-icon-img');
+    expect(imgThumb).toBeInTheDocument();
+    expect(imgThumb.getAttribute('src')).toContain('/images/thumb2.jpg');
+
+    const btnGeneric = screen.getByRole('button', { name: 'Project Generic' });
+    expect(btnGeneric.querySelector('img.project-icon-img')).not.toBeInTheDocument();
+    expect(btnGeneric.querySelector('.project-icon')).toBeInTheDocument();
+
+    fireEvent.error(imgThumb);
+    expect(btnWithThumb.querySelector('img.project-icon-img')).not.toBeInTheDocument();
+    expect(btnWithThumb.querySelector('.project-icon')).toBeInTheDocument();
+  });
+});
+
+describe('CourseProgressTree - chapter certificates', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLocation.pathname = '/course-progress/student-1';
+    useAuthStore.setState({ user: null, isAuthenticated: false });
+  });
+
+  const cellFor = (title) => screen.getAllByTestId('skill-node-cell').find(c => titleOf(c) === title);
+
+  it('shows each chapter certificate by state, and none on 3D chapters', async () => {
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: {
+        id: 10,
+        certificates: [
+          { id: 1, status: 'pending', achievement: { slug: '5632661322961295f9428638' } },
+          { id: 2, status: 'rejected', achievement: { slug: '5d41d731a8d1836b5aa3cba1' } },
+        ],
+        achievements: [{ achievement: { slug: '560f1a9f22961295f9427742' } }],
+      },
+    };
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => expect(cellFor('Introduction to Computer Science')).toBeTruthy());
+    const stateOf = (title) => within(cellFor(title)).queryByTestId('cert-medallion')?.dataset.state;
+    expect(stateOf('Introduction to Computer Science')).toBe('approved');
+    expect(stateOf('Computer Science 2')).toBe('pending');
+    expect(stateOf('Sky Mountain')).toBe('rejected');
+    expect(stateOf('Computer Science 6')).toBe('none');
+    expect(stateOf('TinkerCAD 1')).toBeUndefined();
+    expect(within(cellFor('Introduction to Computer Science')).getByText('Certificate: Earned')).toBeInTheDocument();
+  });
+
+  it('opens the claim popover when the chapter page sent the student here to submit', async () => {
+    useAuthStore.setState({ user: { id: 10, role: 'student', username: 'student1' }, isAuthenticated: true });
+    mockLocation.state = {
+      openSubmit: true,
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, certificates: [], achievements: [] },
+    };
+    const { container } = renderWithProviders(<CourseProgressTree />);
+    await waitFor(() => expect(container.querySelector('.submit-challenge-popover')).not.toBeNull());
+    expect(mockNavigate).toHaveBeenCalledWith('/course-progress/student-1', {
+      replace: true,
+      state: expect.not.objectContaining({ openSubmit: true }),
+    });
+  });
 });

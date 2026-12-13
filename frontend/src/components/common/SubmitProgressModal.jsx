@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import useAuthStore from '../../store/useAuthStore';
 import UserSearchInput from './UserSearchInput';
 import Modal from './Modal';
+import useMediaQuery from '../../hooks/useMediaQuery';
 import confetti from 'canvas-confetti';
 import { Users } from 'lucide-react';
 import { getErrorMessage } from '../../utils/apiError';
@@ -15,6 +16,7 @@ const CERT_URL_PATTERN = /^https:\/\/(?:www\.)?(?:codecombat|ozaria)\.com\/certi
 const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
     const { refreshUser } = useAuthStore();
     const popoverRef = useRef(null);
+    const isPhone = useMediaQuery('(max-width: 800px)');
     
     const [url, setUrl] = useState('');
     const [helpers, setHelpers] = useState('');
@@ -190,6 +192,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                 {/* Floating Helper Icon */}
                 <button
                     type="button"
+                    className="submit-helper-btn"
                     onClick={() => setShowHelperModal(!showHelperModal)}
                     style={{
                         position: 'absolute',
@@ -218,7 +221,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                     onClose={() => setShowHelperModal(false)}
                     title="Who helped you?"
                 >
-                    <p style={{ marginBottom: '1rem', color: 'var(--text-secondary)' }}>
+                    <p className="helper-intro" style={{ marginBottom: '1rem', color: 'var(--text-secondary)' }}>
                         Search by username or nickname to tag a classmate who helped you.
                     </p>
                     <UserSearchInput
@@ -226,7 +229,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                         value={helpers}
                         onChange={setHelpers}
                         onSelect={(u) => { setHelpers(u.username); setShowHelperModal(false); }}
-                        placeholder="Search by username or nickname..."
+                        placeholder={isPhone ? 'Search by username' : 'Search by username or nickname...'}
                         className="submit-progress-control"
                         showIcon={true}
                     />
@@ -272,7 +275,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                                             style={{ fontSize: '1rem', padding: '0.75rem', borderRadius: 'var(--radius-md)' }}
                                         />
                                     </div>
-                                    <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.25rem', display: 'block' }}>
+                                    <span className="submit-cert-note" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.25rem', display: 'block' }}>
                                         Please upload the certificate PDF
                                     </span>
                                 </div>

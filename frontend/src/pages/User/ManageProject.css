@@ -384,46 +384,20 @@ label.file-upload-btn:has(input:focus-visible) {
 }
 
 /* Dynamic Highlighting Logic */
-.highlight-core .preview-section-media {
-    opacity: 0.5;
-    filter: blur(1px);
-}
-.highlight-core .preview-section-code {
-    opacity: 0.3;
-}
-.highlight-core .preview-section-core {
-    transform: scale(1.02);
-    transform-origin: center left;
-    background: rgba(16, 185, 129, 0.03);
-    border-radius: 8px;
-    box-shadow: var(--shadow-soft);
-}
-
-.highlight-media .preview-section-core {
-    opacity: 0.4;
-}
-.highlight-media .preview-section-code {
-    opacity: 0.3;
-}
-.highlight-media .preview-section-media {
-    transform: scale(1.02);
-    transform-origin: top center;
-    box-shadow: var(--shadow-lg);
-    z-index: 2;
-}
-
-.highlight-code .preview-section-core {
-    opacity: 0.4;
-}
+.highlight-core .preview-section-media,
+.highlight-core .preview-section-code,
+.highlight-media .preview-section-core,
+.highlight-media .preview-section-code,
+.highlight-code .preview-section-core,
 .highlight-code .preview-section-media {
-    opacity: 0.4;
+    opacity: 0.88;
 }
+
+.highlight-core .preview-section-core,
+.highlight-media .preview-section-media,
 .highlight-code .preview-section-code {
-    transform: scale(1.02);
-    transform-origin: bottom center;
-    background: rgba(16, 185, 129, 0.03);
-    border-radius: 8px;
-    padding-top: 1rem;
+    box-shadow: inset 3px 0 0 var(--primary-color);
+    background: rgba(16, 185, 129, 0.02);
 }
 
 /* Floating Action Bar */
@@ -612,7 +586,7 @@ label.file-upload-btn:has(input:focus-visible) {
 }
 
 .inline-code-editor {
-    min-height: 240px; /* the step also holds the source file and asset cards, which must stay in view */
+    min-height: 140px; /* the step also holds the source file and asset cards, which must stay in view */
     font-family: 'Fira Code', Consolas, Monaco, 'Courier New', Courier, monospace;
     font-size: 0.9rem;
     line-height: 1.5;
@@ -809,3 +783,248 @@ label.file-upload-btn:has(input:focus-visible) {
     font-weight: 600;
 }
 
+/* Responsive 2-column form row */
+.form-row-2col {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+}
+
+@media (min-width: 640px) {
+    .form-row-2col {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* Compact model card for non-3D projects with no model files */
+:where(.manage-project-page) .media-input-card.compact-model-card,
+.compact-model-card {
+    padding: 1rem 1.25rem;
+    border-style: dashed;
+}
+
+/* Selected video row with optional remove action */
+.file-selected-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 0.75rem;
+}
+
+.video-replace-hint {
+    margin-top: 0.5rem;
+    margin-bottom: 0;
+    font-size: 0.85rem;
+    font-style: italic;
+}
+
+/* Header rows with inline instructional tooltips */
+.media-card-header,
+.form-label-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 0.75rem;
+}
+
+.media-card-header h4,
+:where(.manage-project-page) .form-group .form-label-row label {
+    margin: 0;
+}
+
+.info-tooltip-wrapper {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-muted);
+    cursor: help;
+    transition: color 0.15s ease;
+}
+
+.info-tooltip-wrapper:hover {
+    color: var(--primary-accessible);
+}
+
+.info-tooltip-bubble {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) translateY(4px);
+    width: max-content;
+    max-width: 260px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--slate-800);
+    color: var(--text-on-primary);
+    font-size: 0.8rem;
+    font-weight: 400;
+    line-height: 1.4;
+    box-shadow: var(--shadow-lg);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+    z-index: 30;
+}
+
+.info-tooltip-wrapper:hover .info-tooltip-bubble {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+}
+
+
+
+@media (max-width: 800px) {
+    .manage-project-form .manage-project-grid {
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .manage-project-form .form-column {
+        padding: 0.5rem 0 1rem;
+        border-right: 0;
+    }
+    /* Only the cover / 3D hero of the preview is kept, and only on the Media step */
+    .manage-project-form .preview-column {
+        padding: 0 0 1rem;
+    }
+    .manage-project-form .preview-card-wrapper:not(.highlight-media) {
+        display: none;
+    }
+    .manage-project-form .highlight-media .preview-section-core,
+    .manage-project-form .highlight-media .preview-section-code {
+        display: none;
+    }
+    .manage-project-form .preview-section-media {
+        height: 200px;
+    }
+    .manage-project-form .form-wizard-header {
+        gap: 4px;
+        margin-bottom: 1rem;
+    }
+    .manage-project-form .form-wizard-header .step {
+        padding: 0.5rem 0.25rem;
+        line-height: 1.2;
+        min-height: 44px;
+    }
+    .manage-project-form .form-control {
+        min-height: 44px;
+    }
+    .manage-project-form .form-control.with-icon-pl {
+        padding-left: 40px;
+    }
+    .manage-project-form .info-tooltip-wrapper,
+    .manage-project-form .media-hint:not(.video-replace-hint),
+    .manage-project-form .project-file-empty,
+    .manage-project-form .action-record {
+        display: none;
+    }
+    .manage-project-form .project-file-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+    .manage-project-form .optional-badge {
+        font-size: var(--font-xs);
+    }
+    .manage-project-form .floating-action-bar {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.5rem 0;
+    }
+    .manage-project-form .footer-left {
+        flex-direction: row-reverse;
+        gap: 0.5rem;
+    }
+    .manage-project-form .footer-actions {
+        gap: 0.5rem;
+        margin-left: auto;
+    }
+    /* Label text stays in the DOM (accessible name); only the icon shows */
+    .manage-project-form .btn-delete,
+    .manage-project-form .btn-secondary-outline {
+        font-size: 0;
+        padding: 0;
+        width: 44px;
+        justify-content: center;
+    }
+    .manage-project-form .btn-primary,
+    .manage-project-form .btn-save {
+        padding: 12px 16px;
+    }
+    .manage-project-form .btn-save {
+        background: var(--primary-accessible);
+    }
+    .manage-project-form .btn-cancel {
+        min-width: 44px;
+        padding: 0 0.5rem;
+    }
+    .manage-project-form .project-file-item {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+    .manage-project-form .project-file-icon {
+        display: none;
+    }
+    .manage-project-form .project-file-path {
+        flex: 1 1 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .manage-project-form .project-file-action {
+        font-size: 0;
+        width: 44px;
+        justify-content: center;
+        margin-left: auto;
+    }
+    .manage-project-form .project-file-size,
+    .manage-project-form .project-file-badge {
+        font-size: var(--font-xs);
+    }
+    .manage-project-form .preview-section-core {
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 800px) {
+    .manage-project-form .manage-project-grid {
+        grid-template-rows: minmax(min-content, 1fr) auto;
+    }
+    .manage-project-form .form-column {
+        padding: 1rem;
+        border-radius: var(--radius-lg);
+    }
+    .manage-project-form .form-wizard-header .step {
+        flex: 1 1 auto;
+        padding: 0.5rem 0.125rem;
+        font-size: var(--font-sm);
+    }
+    .manage-project-form .form-wizard-header:not(:has(.step:nth-child(4))) .step {
+        white-space: nowrap;
+    }
+    /* One row: tabs already move between steps, so Back and Next go once Update is there */
+    .manage-project-form .footer-actions:has(.btn-save) .btn-secondary-outline,
+    .manage-project-form .footer-actions .btn-primary:not(:last-child) {
+        display: none;
+    }
+    .manage-project-form .floating-action-bar {
+        flex-wrap: nowrap;
+    }
+    .manage-project-form .footer-actions {
+        flex: 1;
+        justify-content: flex-end;
+    }
+    .manage-project-form .btn-save {
+        padding: 12px;
+        gap: 6px;
+    }
+}

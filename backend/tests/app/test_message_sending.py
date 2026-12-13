@@ -190,3 +190,67 @@ def test_student_cannot_target_unenrolled_classroom(connect, sample_user):
     msg = Message.query.filter_by(user_id=sample_user.id, content="sneaky").one()
     assert list(msg.target_classrooms) == []
     assert msg.is_global is False
+
+
+def test_resend_with_same_request_id_posts_once(connect, sample_user):
+    """A double click or a retry after a lost ack is confirmed, not posted again,
+    and the cooldown the first send started does not refuse it."""
+    _set_sending(True)
+    classroom = _classroom("cs_101", sample_user)
+    socket_client = connect(sample_user)
+    payload = {
+        "content": "hello",
+        "target_classrooms": [classroom.id],
+        "client_request_id": "3f2b8a4e-0c1d-4e5f-9a6b-7c8d9e0f1a2b",
+    }
+
+    first = _send(socket_client, payload)
+    socket_client.get_received()
+    second = _send(socket_client, payload)
+
+    assert first["success"] is True
+    assert second["success"] is True
+    assert second["duplicate"] is True
+    assert Message.query.filter_by(user_id=sample_user.id).count() == 1
+    received = socket_client.get_received()
+    assert not any(e["name"] == "message_received" for e in received)
+
+
+def test_new_request_id_is_a_new_message(connect, sample_admin):
+    socket_client = connect(sample_admin)
+
+    _send(socket_client, {"content": "hi", "is_global": True, "client_request_id": "aaaaaaaa-1"})
+    _send(socket_client, {"content": "hi", "is_global": True, "client_request_id": "aaaaaaaa-2"})
+    _send(socket_client, {"content": "hi", "is_global": True})
+    _send(socket_client, {"content": "hi", "is_global": True, "client_request_id": "bad id!"})
+
+    assert Message.query.filter_by(user_id=sample_admin.id).count() == 4
+
+
+def test_request_ids_are_per_user(connect, sample_admin, sample_user):
+    _set_sending(True)
+    classroom = _classroom("cs_101", sample_user)
+    key = "shared-key-123"
+
+    admin_ack = _send(connect(sample_admin), {"content": "a", "is_global": True, "client_request_id": key})
+    student_ack = _send(
+        connect(sample_user),
+        {"content": "b", "target_classrooms": [classroom.id], "client_request_id": key},
+    )
+
+    assert admin_ack["success"] is True
+    assert student_ack["success"] is True
+    assert "duplicate" not in student_ack
+    assert Message.query.count() == 2
+
+
+def test_racing_resend_is_reported_as_duplicate(app, init_db, sample_admin):
+    """Two sends of one message racing past the lookup: the unique index keeps one."""
+    from application.utilities.db_helpers import save_message_to_db
+
+    first = save_message_to_db(sample_admin.id, "hi", is_global=True, client_request_id="race-key-1")
+    second = save_message_to_db(sample_admin.id, "hi", is_global=True, client_request_id="race-key-1")
+
+    assert first["success"] is True
+    assert second == {"success": False, "duplicate": True}
+    assert Message.query.filter_by(user_id=sample_admin.id).count() == 1

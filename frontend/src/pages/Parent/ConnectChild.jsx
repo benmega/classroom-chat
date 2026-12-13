@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
 import client from '../../api/client';
@@ -13,6 +13,7 @@ const ConnectChild = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const { user, isAuthenticated, completeTutorial } = useAuthStore();
+    const postedCode = useRef(null);
     const [status, setStatus] = useState('loading');
     const [message, setMessage] = useState('Connecting to student...');
     
@@ -41,11 +42,18 @@ const ConnectChild = () => {
             return;
         }
 
+        // Post once per code; StrictMode and user-object changes re-run this effect
+        if (postedCode.current === code) {
+            return;
+        }
+        postedCode.current = code;
+
         const connectChild = async () => {
             try {
-                await client.post('/api/parents/connect/code', { code });
+                const res = await client.post('/api/parents/connect/code', { code });
+                const payload = res.data?.data || res.data;
                 setStatus('success');
-                setMessage('Successfully linked student account!');
+                setMessage(payload?.already_linked ? 'Student account already linked!' : 'Successfully linked student account!');
                 if (!user.has_seen_tutorial) {
                     completeTutorial();
                 }

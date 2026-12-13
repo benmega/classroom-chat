@@ -1,3 +1,5 @@
+import sqlalchemy as sa
+
 from ..extensions import db
 from .project import DEFAULT_PROJECT_TYPE
 
@@ -15,6 +17,7 @@ class ProjectTemplate(db.Model):
     video_url = db.Column(db.String(255), nullable=True)
     code_snippet = db.Column(db.Text, nullable=True)
     image_url = db.Column(db.String(255), nullable=True)
+    icon_url = db.Column(db.String(255), nullable=True)
 
     difficulty = db.Column(db.String(50), nullable=True, default="Intermediate")
     concepts = db.Column(db.JSON, nullable=True, default=list)
@@ -28,6 +31,9 @@ class ProjectTemplate(db.Model):
         nullable=False,
         default=DEFAULT_PROJECT_TYPE,
         server_default=DEFAULT_PROJECT_TYPE,
+    )
+    is_active = db.Column(
+        db.Boolean, default=True, nullable=False, server_default=sa.text("1")
     )
 
     def __repr__(self):
@@ -44,9 +50,11 @@ class ProjectTemplate(db.Model):
             "video_url": self.video_url,
             "code_snippet": self.code_snippet,
             "image_url": self.image_url,
+            "icon_url": self.icon_url,
             "difficulty": self.difficulty,
             "concepts": self.concepts,
             "goals": self.goals,
             "challenge_slug": self.challenge_slug,
             "project_type": self.project_type,
+            "is_active": bool(self.is_active),
         }
