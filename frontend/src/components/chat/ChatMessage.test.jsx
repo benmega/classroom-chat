@@ -105,3 +105,42 @@ describe('ChatMessage', () => {
         });
     });
 });
+
+describe('ChatMessage replies', () => {
+    const quote = { id: 3, user_name: 'Bob', content: 'the question', is_deleted: false };
+
+    it('offers a reply to the message', () => {
+        const onReply = vi.fn();
+        renderMessage({}, { onReply });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Reply to Alice' }));
+
+        expect(onReply).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
+    });
+
+    it.each(['parent', 'observer'])('offers no reply to a %s, who cannot post', (role) => {
+        renderMessage({}, { onReply: vi.fn(), user: { id: 1, role } });
+
+        expect(screen.queryByRole('button', { name: /reply to/i })).not.toBeInTheDocument();
+    });
+
+    it('quotes the message it replies to and jumps to it on click', () => {
+        const original = document.createElement('div');
+        original.dataset.messageId = '3';
+        original.scrollIntoView = vi.fn();
+        document.body.appendChild(original);
+
+        renderMessage({ reply_to: quote });
+        fireEvent.click(screen.getByRole('button', { name: /Bob\s*the question/ }));
+
+        expect(original.scrollIntoView).toHaveBeenCalled();
+        expect(original).toHaveClass('highlighted');
+        original.remove();
+    });
+
+    it('says a quoted message was deleted', () => {
+        renderMessage({ reply_to: { id: 3, is_deleted: true } });
+
+        expect(screen.getByText('Message deleted')).toBeInTheDocument();
+    });
+});
