@@ -180,6 +180,26 @@ describe('useFeedLogic', () => {
       expect(authState.setLastReadMessageId).toHaveBeenCalledWith(12);
     });
 
+    it('waits until a background tab is shown before marking anything as read', async () => {
+      serveFeed({ pages: [[msg(12), msg(11)]] });
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+
+      await mountFeed();
+
+      await waitFor(() => expect(authState.setLastReadMessageId).toHaveBeenCalledWith(12));
+      expect(localStorage.getItem('last_read_message_id_1')).toBeNull();
+      expect(authState.setUnreadCount).not.toHaveBeenCalled();
+
+      hidden.mockReturnValue(false);
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+
+      expect(localStorage.getItem('last_read_message_id_1')).toBe('12');
+      expect(authState.setUnreadCount).toHaveBeenCalledWith(0);
+      hidden.mockRestore();
+    });
+
     it('marks nothing as read when the feed is empty', async () => {
       await mountFeed();
 
@@ -488,6 +508,7 @@ describe('useFeedLogic', () => {
           target_live: false,
           target_classrooms: [],
           target_users: [],
+          client_request_id: expect.any(String),
         },
         expect.any(Function)
       );
@@ -527,6 +548,7 @@ describe('useFeedLogic', () => {
         target_live: true,
         target_classrooms: ['class-4'],
         target_users: [12],
+        client_request_id: expect.any(String),
       });
     });
 
@@ -608,6 +630,20 @@ describe('useFeedLogic', () => {
       await send(result);
 
       expect(socket.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the next message a new request id once the server confirmed one', async () => {
+      authState.user = admin;
+      const { result } = await mountFeed();
+      typeMessage(result, 'same');
+      await send(result);
+      acknowledge({ success: true });
+      typeMessage(result, 'same');
+
+      await send(result);
+
+      const [first, second] = socket.sendMessage.mock.calls.map(([payload]) => payload.client_request_id);
+      expect(second).not.toBe(first);
     });
 
     it('can send again once the server has answered', async () => {
@@ -696,6 +732,32 @@ describe('useFeedLogic', () => {
 
         expect(socket.sendMessage).toHaveBeenCalledTimes(2);
         expect(socket.sendMessage.mock.calls[1][0].content).toBe('try again');
+      });
+
+      it('sends the retry with the same request id, so the server posts it once', async () => {
+        const { result } = await mountFeed();
+        typeMessage(result, 'try again');
+        await send(result);
+        acknowledge(unconfirmed);
+
+        await send(result);
+
+        const [first, second] = socket.sendMessage.mock.calls.map(([payload]) => payload.client_request_id);
+        expect(first).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+        expect(second).toBe(first);
+      });
+
+      it('gives an edited message a new request id', async () => {
+        const { result } = await mountFeed();
+        typeMessage(result, 'try again');
+        await send(result);
+        acknowledge(unconfirmed);
+        typeMessage(result, 'try again!');
+
+        await send(result);
+
+        const [first, second] = socket.sendMessage.mock.calls.map(([payload]) => payload.client_request_id);
+        expect(second).not.toBe(first);
       });
 
       it('keeps the text, too, when the socket was down and nothing could be sent', async () => {
@@ -804,6 +866,36 @@ describe('useFeedLogic', () => {
         await send(result);
 
         expect(toast.error).toHaveBeenCalledWith(shown);
+      });
+
+      it('uploads once when Send is pressed again while the upload runs', async () => {
+        let finish;
+        client.post.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+        const { result } = await mountFeed();
+        act(() => result.current.setFile(file));
+
+        let first;
+        act(() => { first = result.current.handleSendMessage(); });
+        expect(result.current.isSending).toBe(true);
+        await send(result);
+        await act(async () => { finish({ data: {} }); await first; });
+
+        expect(client.post).toHaveBeenCalledTimes(1);
+        expect(result.current.isSending).toBe(false);
+      });
+
+      it('retries a failed upload with the same request id', async () => {
+        client.post.mockRejectedValueOnce(new Error('Network Error'));
+        const { result } = await mountFeed();
+        act(() => result.current.setFile(file));
+        typeMessage(result, 'note');
+
+        await send(result);
+        await send(result);
+
+        const [first, second] = client.post.mock.calls.map(([, body]) => body.get('client_request_id'));
+        expect(first).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+        expect(second).toBe(first);
       });
 
       it('keeps the file and the note when the upload fails', async () => {
@@ -1137,5 +1229,65 @@ describe('useFeedLogic', () => {
       expect(toast.error).toHaveBeenCalledWith('Failed to delete message');
       expect(result.current.messages).toHaveLength(2);
     });
+  });
+});
+
+describe('useFeedLogic replies', () => {
+  const original = msg(3, { is_global: false, target_classroom_ids: ['a'] });
+  const reply = msg(4, { reply_to: { id: 3, user_name: 'Alice', content: 'message 3', is_deleted: false } });
+
+  const acknowledge = (response) => act(() => {
+    socket.sendMessage.mock.calls.at(-1)[1](response);
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    authState.user = student;
+    authState.lastReadMessageId = null;
+    socket.isConnected = true;
+    serveFeed({ pages: [[reply, original]] });
+  });
+
+  it('sends the id of the message being replied to, then drops the reply', async () => {
+    const { result } = await mountFeed();
+    act(() => result.current.startReply(original));
+    typeMessage(result, 'agreed');
+    await act(() => result.current.handleSendMessage());
+
+    expect(socket.sendMessage.mock.calls[0][0]).toMatchObject({ content: 'agreed', reply_to_id: 3 });
+    expect(result.current.replyTo).toEqual(original);
+
+    await acknowledge({ success: true });
+    expect(result.current.replyTo).toBeNull();
+  });
+
+  it('keeps the reply when the server refuses it', async () => {
+    const { result } = await mountFeed();
+    act(() => result.current.startReply(original));
+    typeMessage(result, 'agreed');
+    await act(() => result.current.handleSendMessage());
+    await acknowledge({ success: false, error: 'You are currently muted' });
+
+    expect(result.current.replyTo).toEqual(original);
+  });
+
+  it('sends no reply id once the reply is cancelled with Escape', async () => {
+    const { result } = await mountFeed();
+    act(() => result.current.startReply(original));
+    act(() => result.current.handleTextareaKeyDown({ key: 'Escape' }));
+    typeMessage(result, 'hello');
+    await act(() => result.current.handleSendMessage());
+
+    expect(socket.sendMessage.mock.calls[0][0]).not.toHaveProperty('reply_to_id');
+  });
+
+  it('forgets a deleted message in the reply bar and in quotes of it', async () => {
+    const { result } = await mountFeed();
+    act(() => result.current.startReply(original));
+    act(() => socket.lifecycle.onMessageDeleted({ message_id: 3 }));
+
+    expect(result.current.replyTo).toBeNull();
+    expect(result.current.messages).toEqual([{ ...reply, reply_to: { id: 3, is_deleted: true } }]);
   });
 });

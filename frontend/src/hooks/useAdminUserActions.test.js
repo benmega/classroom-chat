@@ -93,6 +93,41 @@ describe('useAdminUserActions', () => {
         showConfirm.mockResolvedValue(true);
     });
 
+    describe('in-flight guard', () => {
+        it('submits once when called again before the first request settles', async () => {
+            let resolve;
+            client.post.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+            const actions = setup();
+
+            let first;
+            let second;
+            await act(async () => {
+                first = actions.adjustPackets(formWith({ username: 'kid', amount: '5' }), onSuccess);
+                second = actions.adjustPackets(formWith({ username: 'kid', amount: '5' }), onSuccess);
+                resolve({ data: { success: true } });
+                await Promise.all([first, second]);
+            });
+
+            expect(client.post).toHaveBeenCalledTimes(1);
+            expect(await first).toBe(true);
+            expect(await second).toBe(false);
+            expect(onSuccess).toHaveBeenCalledTimes(1);
+        });
+
+        it('accepts a new submit after the previous one failed', async () => {
+            client.post.mockRejectedValueOnce(rejection({ message: 'nope' }));
+            client.post.mockResolvedValueOnce({ data: { success: true } });
+            const actions = setup();
+
+            await act(async () => { await actions.adjustDucks(formWith({ username: 'kid', amount: '1' })); });
+            let ok;
+            await act(async () => { ok = await actions.adjustDucks(formWith({ username: 'kid', amount: '1' })); });
+
+            expect(ok).toBe(true);
+            expect(client.post).toHaveBeenCalledTimes(2);
+        });
+    });
+
     describe('createUser', () => {
         it('trims the fields, posts the form and reports success', async () => {
             client.post.mockResolvedValueOnce({ data: { success: true } });
@@ -107,6 +142,7 @@ describe('useAdminUserActions', () => {
             expect(formData.get('username')).toBe('newkid');
             expect(formData.get('password')).toBe('pw');
             expect(formData.get('ducks')).toBe('5');
+            expect(formData.get('role')).toBe('student');
             expect(onSuccess).toHaveBeenCalledTimes(1);
             expect(setFormErrors).toHaveBeenCalledWith({});
             expect(setFormLoading.mock.calls).toEqual([[true], [false]]);
@@ -214,6 +250,33 @@ describe('useAdminUserActions', () => {
 
             await act(async () => { await create(); });
             expect(toast.error).toHaveBeenLastCalledWith('Failed to create user.');
+            expect(onSuccess).not.toHaveBeenCalled();
+        });
+
+        it.each(['parent', 'observer', 'admin'])('creates a user with %s role', async (role) => {
+            client.post.mockResolvedValueOnce({ data: { success: true } });
+            const actions = setup();
+            const formData = formWith({ username: 'user1', password: 'password123', role, ducks: '0' });
+
+            let ok;
+            await act(async () => { ok = await actions.createUser(formData, onSuccess); });
+
+            expect(ok).toBe(true);
+            expect(client.post).toHaveBeenCalledWith('/api/admin/create_user', formData);
+            expect(formData.get('role')).toBe(role);
+            expect(onSuccess).toHaveBeenCalledTimes(1);
+        });
+
+        it('rejects an invalid role', async () => {
+            const actions = setup();
+            const formData = formWith({ username: 'user1', password: 'password123', role: 'invalid_role' });
+
+            let ok;
+            await act(async () => { ok = await actions.createUser(formData, onSuccess); });
+
+            expect(ok).toBe(false);
+            expect(setFormErrors).toHaveBeenCalledWith({ role: 'Invalid role' });
+            expect(client.post).not.toHaveBeenCalled();
             expect(onSuccess).not.toHaveBeenCalled();
         });
     });

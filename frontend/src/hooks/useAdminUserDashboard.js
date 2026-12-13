@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import client from '../api/client';
 import toast from 'react-hot-toast';
@@ -26,6 +26,7 @@ export const useAdminUserDashboard = (userId) => {
     const [templates, setTemplates] = useState({});
     const [selectedTemplateName, setSelectedTemplateName] = useState('');
     const [templatesSaving, setTemplatesSaving] = useState(false);
+    const assignInFlightRef = useRef(false);
 
     const [passChapterLoading, setPassChapterLoading] = useState(false);
     const [selectedChapterId, setSelectedChapterId] = useState('');
@@ -224,6 +225,8 @@ export const useAdminUserDashboard = (userId) => {
             return;
         }
 
+        if (assignInFlightRef.current) return;
+        assignInFlightRef.current = true;
         setTemplatesSaving(true);
         const template = templates[selectedTemplateName];
         const formData = new FormData();
@@ -242,6 +245,7 @@ export const useAdminUserDashboard = (userId) => {
             console.error('Assign error:', error);
             toast.error(getErrorMessage(error, 'Failed to assign project.'));
         } finally {
+            assignInFlightRef.current = false;
             setTemplatesSaving(false);
         }
     };
@@ -299,6 +303,23 @@ export const useAdminUserDashboard = (userId) => {
         }
     };
 
+    // Granting is one click. Revoking a perk the student paid for asks about the packets first.
+    const handleTogglePerk = async (field, label) => {
+        if (!user[field]) {
+            await handleUpdateUser({ [field]: true });
+            return;
+        }
+        const price = user.perk_refunds?.[field];
+        if (price == null) {
+            await handleUpdateUser({ [field]: false });
+            return;
+        }
+        const amount = Number(price.toFixed(4));
+        const choice = await showConfirm(`Revoke ${label}? It was bought in the shop. Refund ${amount} packets?`, { title: 'Revoke Perk', confirmText: 'Revoke & refund', altText: 'Revoke, no refund', destructive: true });
+        if (!choice) return;
+        await handleUpdateUser({ [field]: false, refund_packets: choice === true });
+    };
+
     const handleGenerateManualCertificate = async (courseId = 'cs-1') => {
         setFormLoading(true);
         try {
@@ -334,7 +355,7 @@ export const useAdminUserDashboard = (userId) => {
         fetchUser, handlePassChapterPreview, handlePassChapterConfirm, handleAdjustDucks,
         handleAdjustPackets, handleResetPassword, handleRemoveUser,
         handleApproveUser, handleRejectUser, handleToggleChildLink, handleToggleParentLink,
-        handleAssignProjectSubmit, handleUpdateUser, handleGenerateManualCertificate
+        handleAssignProjectSubmit, handleUpdateUser, handleTogglePerk, handleGenerateManualCertificate
     };
 };
 

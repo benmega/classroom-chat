@@ -4,6 +4,7 @@ import { Toaster, ToastBar } from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
 import useAuthStore from './store/useAuthStore';
 import { isSigningOut } from './hooks/useLogout';
+import useMediaQuery from './hooks/useMediaQuery';
 import { SidebarProvider } from './context/SidebarContext';
 import ConfirmDialog from './components/common/ConfirmDialog';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -56,10 +57,11 @@ const KioskUpload = React.lazy(() => import('./pages/Admin/KioskUpload'));
 const AdminTests = React.lazy(() => import('./pages/Admin/AdminTests'));
 const AdminTestNew = React.lazy(() => import('./pages/Admin/AdminTestNew'));
 
-// --- Parent pages: lazily loaded (students never need these) ---
+// --- Parent & Observer pages: lazily loaded (students never need these) ---
 const ParentDashboard = React.lazy(() => import('./pages/Parent/ParentDashboard'));
 const ParentReportCard = React.lazy(() => import('./pages/Parent/ParentReportCard'));
 const ConnectChild = React.lazy(() => import('./pages/Parent/ConnectChild'));
+const ObserverDashboard = React.lazy(() => import('./pages/Observer/ObserverDashboard'));
 const JoinClassroomLink = React.lazy(() => import('./pages/General/JoinClassroomLink'));
 
 // Development-only shortcut page — Vite's tree-shaking removes this module
@@ -77,7 +79,7 @@ const RouteAwareBoundary = ({ children }) => {
 
 // Fallback spinner shown while lazy chunks are loading
 const PageLoader = () => (
-  <div style={{
+  <div className="app-loader" style={{
     display: 'flex',
     justifyContent: 'center',
     alignItems: 'center',
@@ -98,7 +100,7 @@ const LegacyProfileRedirect = () => {
 
 // Full-page loader shown while the first auth check is still running
 const AuthLoader = () => (
-  <div style={{
+  <div className="app-loader" style={{
     display: 'flex',
     flexDirection: 'column',
     gap: '1.5rem',
@@ -111,7 +113,7 @@ const AuthLoader = () => (
       <Loader2 style={{ animation: 'spin 1s linear infinite', color: 'var(--blue-600)' }} size={64} strokeWidth={1.5} />
       <div style={{ textAlign: 'center' }}>
         <h2 style={{ margin: 0, fontSize: 'var(--font-2xl)', fontWeight: 'bold', letterSpacing: '-0.025em' }}>Classroom Chat</h2>
-        <p style={{ margin: '0.25rem 0 0 0', opacity: 0.7, fontSize: 'var(--font-sm)' }}>Preparing your workspace...</p>
+        <p className="app-loader__sub" style={{ margin: '0.25rem 0 0 0', opacity: 0.7, fontSize: 'var(--font-sm)' }}>Preparing your workspace...</p>
       </div>
   </div>
 );
@@ -137,7 +139,24 @@ const ProtectedRoute = ({ children, adminOnly = false, parentOnly = false }) => 
     return <Navigate to="/parent/dashboard" replace />;
   }
 
-  if (parentOnly && user?.role !== 'parent') {
+  if (user?.role === 'observer' &&
+      !location.pathname.startsWith('/observer/') &&
+      !location.pathname.startsWith('/parent/') &&
+      !location.pathname.startsWith('/profile') &&
+      !location.pathname.startsWith('/settings') &&
+      !location.pathname.startsWith('/project-info/')) {
+    return <Navigate to="/observer/dashboard" replace />;
+  }
+
+  if (user?.role === 'observer' && (location.pathname === '/parent/dashboard' || location.pathname.startsWith('/parent/connect'))) {
+    return <Navigate to="/observer/dashboard" replace />;
+  }
+
+  if (user?.role === 'parent' && location.pathname.startsWith('/observer/')) {
+    return <Navigate to="/parent/dashboard" replace />;
+  }
+
+  if (parentOnly && user?.role !== 'parent' && user?.role !== 'observer') {
     return <Navigate to="/chat" replace />;
   }
 
@@ -162,7 +181,7 @@ const PublicLayout = () => (
   </Layout>
 );
 
-const TOAST_POSITION = 'bottom-right';
+const TOAST_POSITION = 'top-right';
 
 // react-hot-toast announces every toast politely (role="status"). Errors should interrupt the screen
 // reader instead, so they are rendered as an assertive alert; the bar, its styling and animation are unchanged.
@@ -186,6 +205,7 @@ const GuestRoute = ({ redirectTo, children }) => {
 
 function App() {
   const { checkAuth, isServerOffline, user } = useAuthStore();
+  const isPhone = useMediaQuery('(max-width: 800px)');
 
   useEffect(() => {
     checkAuth();
@@ -198,6 +218,8 @@ function App() {
   let authRedirect = '/chat';
   if (user?.role === 'parent') {
     authRedirect = '/parent/dashboard';
+  } else if (user?.role === 'observer') {
+    authRedirect = '/observer/dashboard';
   } else if (user?.role === 'admin') {
     authRedirect = '/admin/dashboard';
   } else if (user?.role === 'student' && user?.slug) {
@@ -208,10 +230,11 @@ function App() {
     <Router>
       <SidebarProvider>
         <Toaster 
-            position={TOAST_POSITION}
+            position={isPhone ? 'top-center' : TOAST_POSITION}
             gutter={12}
-            containerStyle={{
-                bottom: 24,
+            // On phones: inside the screen with 12px margins, above the Modal (10000) and ConfirmDialog (10001) overlays
+            containerStyle={isPhone ? { top: 'calc(12px + env(safe-area-inset-top))', left: 12, right: 12, zIndex: 10002 } : {
+                top: 24,
                 right: 24,
             }}
             toastOptions={{
@@ -220,11 +243,11 @@ function App() {
                     background: 'var(--bg-primary)',
                     color: 'var(--text-primary)',
                     borderRadius: 'var(--radius-lg)',
-                    padding: '14px 20px',
+                    padding: isPhone ? '12px 16px' : '14px 20px',
                     boxShadow: 'var(--shadow-xl)',
-                    fontSize: 'var(--font-sm)',
+                    fontSize: isPhone ? 'var(--font-md)' : 'var(--font-sm)',
                     fontWeight: '600',
-                    maxWidth: '420px',
+                    maxWidth: isPhone ? '100%' : '420px',
                     border: '1px solid var(--border-subtle)',
                     fontFamily: 'var(--font-body)',
                 },
@@ -345,6 +368,7 @@ function App() {
         } />
 
         <Route element={<ProtectedLayout parentOnly />}>
+          <Route path="/observer/dashboard" element={<ObserverDashboard />} />
           <Route path="/parent/dashboard" element={<ParentDashboard />} />
           <Route path="/parent/report/:studentId" element={<ParentReportCard />} />
           <Route path="/parent/tests/results/:attemptId" element={<TestResult />} />

@@ -223,3 +223,10 @@
     --z-toast: 9999;      /* toasts (react-hot-toast default) */
     --z-tutorial: 10000;  /* onboarding tutorial overlay */
 }
+
+@media (max-width: 800px) {
+    :root {
+        --font-xs: 0.8rem;     /* 12px at the 15px phone root */
+        --font-sm: 0.934rem;   /* 14px */
+    }
+}

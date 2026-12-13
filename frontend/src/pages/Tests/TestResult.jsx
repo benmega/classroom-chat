@@ -66,7 +66,7 @@ const TestResult = () => {
                     <ArrowLeft size={16} aria-hidden="true" /> Back
                 </Link>
                 {attempt?.status === 'submitted' && viewer !== 'student' && (
-                    <button type="button" className="test-result-back" onClick={() => window.print()}>
+                    <button type="button" className="test-result-back test-result-print" onClick={() => window.print()}>
                         <Printer size={16} aria-hidden="true" /> Print
                     </button>
                 )}
