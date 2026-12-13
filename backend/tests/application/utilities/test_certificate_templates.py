@@ -23,14 +23,9 @@ HEADINGS = {
 def _lines(slug):
     with pymupdf.open(os.path.join(DEFAULT_TEMPLATES_DIR, f"{slug}.pdf")) as doc:
         text = doc[0].get_text()
-    return [_unspace(line) for line in text.splitlines()]
-
-
-def _unspace(line):
-    # Letter-spaced headings ("F O R  C H A P T E R  2") become "FOR CHAPTER 2".
-    if re.fullmatch(r"\S( {1,2}\S)+", line.strip()):
-        return " ".join(word.replace(" ", "") for word in line.strip().split("  "))
-    return line.strip()
+    # Headings are letter-spaced, and PyMuPDF versions space them differently:
+    # compare with all whitespace removed.
+    return [re.sub(r"\s+", "", line) for line in text.splitlines()]
 
 
 def test_every_committed_template_is_checked():
@@ -41,11 +36,11 @@ def test_every_committed_template_is_checked():
 @pytest.mark.parametrize("slug,heading", HEADINGS.items())
 def test_template_heading_matches_course(slug, heading):
     lines = _lines(slug)
-    assert any(line.startswith(f"FOR {heading}") for line in lines), lines[:4]
+    assert any(line.startswith("FOR" + heading.replace(" ", "")) for line in lines), lines[:4]
 
 
 @pytest.mark.parametrize("slug", HEADINGS)
 def test_template_has_no_sample_student_name(slug):
     lines = _lines(slug)
-    assert lines[0] == "CERTIFICATE OF COMPLETION"
-    assert lines[1].startswith("FOR "), f"leftover text under the title: {lines[1]!r}"
+    assert lines[0] == "CERTIFICATEOFCOMPLETION"
+    assert lines[1].startswith("FOR"), f"leftover text under the title: {lines[1]!r}"
