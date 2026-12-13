@@ -16,6 +16,7 @@ import { modelFormatFromName } from '../../utils/modelFormats';
 
 import { useProjectManagement } from '../../hooks/useProjectManagement';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const InfoTooltip = ({ text }) => (
     <span className="info-tooltip-wrapper" aria-label={text}>
@@ -69,6 +70,7 @@ const ManageProject = () => {
         navigate
     } = useProjectManagement();
 
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const [isRecorderOpen, setIsRecorderOpen] = useState(false);
     const [activeTab, setActiveTab] = useState('core');
     const descRef = useRef(null);
@@ -251,7 +253,7 @@ const ManageProject = () => {
                                             list="project-template-options"
                                             value={projectData.name || ''}
                                             onChange={handleInputChange}
-                                            placeholder="Choose a template or type a custom name..."
+                                            placeholder={isPhone ? "Choose a template" : "Choose a template or type a custom name..."}
                                             className="form-control title-input-left"
                                             required
                                         />

@@ -875,3 +875,156 @@ label.file-upload-btn:has(input:focus-visible) {
 }
 
 
+
+@media (max-width: 800px) {
+    .manage-project-form .manage-project-grid {
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .manage-project-form .form-column {
+        padding: 0.5rem 0 1rem;
+        border-right: 0;
+    }
+    /* Only the cover / 3D hero of the preview is kept, and only on the Media step */
+    .manage-project-form .preview-column {
+        padding: 0 0 1rem;
+    }
+    .manage-project-form .preview-card-wrapper:not(.highlight-media) {
+        display: none;
+    }
+    .manage-project-form .highlight-media .preview-section-core,
+    .manage-project-form .highlight-media .preview-section-code {
+        display: none;
+    }
+    .manage-project-form .preview-section-media {
+        height: 200px;
+    }
+    .manage-project-form .form-wizard-header {
+        gap: 4px;
+        margin-bottom: 1rem;
+    }
+    .manage-project-form .form-wizard-header .step {
+        padding: 0.5rem 0.25rem;
+        line-height: 1.2;
+        min-height: 44px;
+    }
+    .manage-project-form .form-control {
+        min-height: 44px;
+    }
+    .manage-project-form .form-control.with-icon-pl {
+        padding-left: 40px;
+    }
+    .manage-project-form .info-tooltip-wrapper,
+    .manage-project-form .media-hint:not(.video-replace-hint),
+    .manage-project-form .project-file-empty,
+    .manage-project-form .action-record {
+        display: none;
+    }
+    .manage-project-form .project-file-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+    .manage-project-form .optional-badge {
+        font-size: var(--font-xs);
+    }
+    .manage-project-form .floating-action-bar {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.5rem 0;
+    }
+    .manage-project-form .footer-left {
+        flex-direction: row-reverse;
+        gap: 0.5rem;
+    }
+    .manage-project-form .footer-actions {
+        gap: 0.5rem;
+        margin-left: auto;
+    }
+    /* Label text stays in the DOM (accessible name); only the icon shows */
+    .manage-project-form .btn-delete,
+    .manage-project-form .btn-secondary-outline {
+        font-size: 0;
+        padding: 0;
+        width: 44px;
+        justify-content: center;
+    }
+    .manage-project-form .btn-primary,
+    .manage-project-form .btn-save {
+        padding: 12px 16px;
+    }
+    .manage-project-form .btn-save {
+        background: var(--primary-accessible);
+    }
+    .manage-project-form .btn-cancel {
+        min-width: 44px;
+        padding: 0 0.5rem;
+    }
+    .manage-project-form .project-file-item {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+    .manage-project-form .project-file-icon {
+        display: none;
+    }
+    .manage-project-form .project-file-path {
+        flex: 1 1 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .manage-project-form .project-file-action {
+        font-size: 0;
+        width: 44px;
+        justify-content: center;
+        margin-left: auto;
+    }
+    .manage-project-form .project-file-size,
+    .manage-project-form .project-file-badge {
+        font-size: var(--font-xs);
+    }
+    .manage-project-form .preview-section-core {
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 800px) {
+    .manage-project-form .manage-project-grid {
+        grid-template-rows: minmax(min-content, 1fr) auto;
+    }
+    .manage-project-form .form-column {
+        padding: 1rem;
+        border-radius: var(--radius-lg);
+    }
+    .manage-project-form .form-wizard-header .step {
+        flex: 1 1 auto;
+        padding: 0.5rem 0.125rem;
+        font-size: var(--font-sm);
+    }
+    .manage-project-form .form-wizard-header:not(:has(.step:nth-child(4))) .step {
+        white-space: nowrap;
+    }
+    /* One row: tabs already move between steps, so Back and Next go once Update is there */
+    .manage-project-form .footer-actions:has(.btn-save) .btn-secondary-outline,
+    .manage-project-form .footer-actions .btn-primary:not(:last-child) {
+        display: none;
+    }
+    .manage-project-form .floating-action-bar {
+        flex-wrap: nowrap;
+    }
+    .manage-project-form .footer-actions {
+        flex: 1;
+        justify-content: flex-end;
+    }
+    .manage-project-form .btn-save {
+        padding: 12px;
+        gap: 6px;
+    }
+}

@@ -27,6 +27,11 @@ from .models.classroom import Classroom, user_classrooms
 from .models.message import Message
 from .models.session_log import SessionLog
 from .models.user import User
+from .services.reply_service import (
+    find_message_to_reply_to,
+    quotes_for,
+    reply_audience,
+)
 from .utilities.db_helpers import save_message_to_db
 from .utilities.helper_functions import (
     clean_client_request_id,
@@ -321,6 +326,23 @@ def handle_send_message(data):
         # But per the prompt, students can post to live students and their specific classroom.
         target_users = []
 
+    # A reply goes where the message it answers went, not where the client says
+    quote = None
+    reply_to_id = data.get("reply_to_id")
+    if reply_to_id is not None:
+        enrolled_ids = _get_enrolled_classroom_ids(user.id)
+        original = find_message_to_reply_to(user, reply_to_id, enrolled_ids)
+        if original is None:
+            return {
+                "success": False,
+                "error": "The message you are replying to is no longer available.",
+            }
+        is_global, target_classrooms, target_users = reply_audience(
+            user, original, enrolled_ids
+        )
+        target_live = False
+        quote = quotes_for([original.id])[original.id]
+
     save_result = save_message_to_db(
         user.id,
         message=content,
@@ -329,6 +351,7 @@ def handle_send_message(data):
         target_classrooms=target_classrooms,
         target_user_ids=target_users,
         client_request_id=client_request_id,
+        reply_to_id=reply_to_id,
     )
 
     if save_result.get("duplicate"):
@@ -361,6 +384,7 @@ def handle_send_message(data):
         "animated_border_speed": msg["animated_border_speed"],
         "animated_border_color": msg["animated_border_color"],
         "chat_font_color": msg["chat_font_color"],
+        "reply_to": quote,
     }
 
     # Emit to appropriate rooms

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import QuizResultView from './QuizResultView';
 import { formatDuration } from './formatDuration';
+import { mockMatchMedia } from '../../test/mockMatchMedia';
 
 vi.mock('./DiagramFrame', () => ({
     default: ({ html, title }) => <div data-testid="diagram" data-title={title}>{html}</div>,
@@ -468,5 +469,28 @@ describe('QuizResultView meta', () => {
         expect(meta('Time')).toBeNull();
         expect(meta('Class')).toBe('Period 1');
         expect(meta('Attempt')).toBe('1/1');
+    });
+});
+
+describe('QuizResultView on a phone', () => {
+    let media;
+    afterEach(() => media?.restore());
+
+    it('keeps the review closed until opened, and a grid tile opens its question', async () => {
+        media = mockMatchMedia(['(max-width: 800px)']);
+        const user = userEvent.setup();
+        const { container } = render(<QuizResultView attempt={result()} />);
+
+        const review = container.querySelector('details.test-result-review');
+        expect(review.open).toBe(false);
+        expect(container.querySelector('.test-result-bar')).toBeNull();
+        expect(container.querySelectorAll('details.test-result-question-details')).toHaveLength(3);
+        expect(container.querySelector('.test-result-question-details').open).toBe(false);
+
+        await user.click(screen.getByRole('button', { name: /^Q2:/ }));
+
+        await waitFor(() => expect(review.open).toBe(true));
+        expect(screen.getByTestId('review-2').querySelector('details').open).toBe(true);
+        expect(screen.getByTestId('review-1').querySelector('details').open).toBe(false);
     });
 });
