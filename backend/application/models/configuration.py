@@ -16,6 +16,8 @@ class Configuration(db.Model):
     )
     message_sending_enabled = db.Column(db.Boolean, default=True)
     duck_multiplier = db.Column(db.Float, default=1)
+    # Instructions for "Generate comment" on To Review; NULL means the built-in ones
+    comment_prompt = db.Column(db.Text, nullable=True)
 
     @classmethod
     def get_current(cls):
