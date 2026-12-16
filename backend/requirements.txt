@@ -22,3 +22,5 @@ boto3~=1.43.123
 flask_wtf~=1.2.2
 Flask-Migrate~=4.1.0
 requests==2.34.2
+pyotp~=2.12.5  # admin two-factor codes (TOTP)
+segno~=1.6.6  # its setup QR code
