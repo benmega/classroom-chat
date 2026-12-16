@@ -18,7 +18,8 @@ Routes decorated with `@api_response` return `{"status": "success" | "error", "d
 
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
-| `GET`, `POST /user/login` | public | Starts a session; returns the user and any daily currency awarded. POST limited to 10/minute and 100/hour per address |
+| `GET`, `POST /user/login` | public | Starts a session; returns the user and any daily currency awarded. For an admin it starts no session and answers `two_factor: verify`, or `setup` with `secret` and a `qr` data URI. POST limited to 10/minute and 100/hour per address |
+| `POST /user/login/two-factor` | public | An admin's code step: `{code}` from the authenticator; answers like a login. 401 `Wrong code.`, or `expired: true` when the password step must be redone (after 5 minutes). Limited per address and to 10 per 10 minutes and 30/hour per account |
 | `POST /user/signup` | public | Creates an unapproved student (an admin approves first); 5/minute, 30/hour |
 | `POST /user/logout` | public | Ends the session and disconnects the user's sockets. CSRF-checked unless the session already expired |
 | `GET /user/api/auth/status` | public | Current user, or the signed-out answer |
