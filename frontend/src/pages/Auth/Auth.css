@@ -569,7 +569,6 @@
 .auth-page .two-factor-qr {
     width: 180px;
     height: 180px;
-    background: #fff;
     border-radius: var(--radius-md);
     border: 1px solid var(--border-subtle);
 }

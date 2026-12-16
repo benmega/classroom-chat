@@ -5,6 +5,7 @@ the session; every test here turns it back on.
 """
 
 import time
+from urllib.parse import unquote
 
 import pyotp
 import pytest
@@ -105,6 +106,8 @@ def test_an_admin_without_an_authenticator_gets_a_qr_code_and_no_session(client,
     assert body["two_factor"] == "setup"
     assert len(body["secret"]) == 32
     assert body["qr"].startswith("data:image/svg+xml")
+    # Its own white ground, so it scans whatever the page behind it
+    assert "<path fill='#fff' d='M0 0h" in unquote(body["qr"])
     assert "user" not in body
     assert _signed_in_user(client) is None
     assert client.get("/user/api/auth/status").get_json()["data"]["logged_in"] is False

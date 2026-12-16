@@ -88,7 +88,8 @@ def begin(user, daily_duck_base):
         answer = {
             "two_factor": "setup",
             "secret": secret,
-            "qr": segno.make(uri, error="m").svg_data_uri(scale=5, border=2),
+            # A white ground of its own: a scanner needs dark on light, whatever the page theme
+            "qr": segno.make(uri, error="m").svg_data_uri(scale=5, border=2, light="white"),
         }
     session[PENDING_KEY] = pending
     return answer
