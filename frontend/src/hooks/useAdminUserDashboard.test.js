@@ -110,7 +110,7 @@ describe('useAdminUserDashboard', () => {
 
     it('handles chapter pass preview and confirm', async () => {
         client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student' } } });
-        client.post.mockResolvedValueOnce({ data: { success: true, preview: 'test_preview' } });
+        client.post.mockResolvedValueOnce({ data: { status: 'success', data: { success: true, preview: 'test_preview' }, error: null } });
         
         const { result } = renderHook(() => useAdminUserDashboard(1));
 
@@ -130,7 +130,7 @@ describe('useAdminUserDashboard', () => {
 
         expect(result.current.passPreview).toBe('test_preview');
 
-        client.post.mockResolvedValueOnce({ data: { success: true, message: 'Chapter passed' } });
+        client.post.mockResolvedValueOnce({ data: { status: 'success', data: { success: true, message: 'Chapter passed' }, error: null } });
         await act(async () => {
             await result.current.handlePassChapterConfirm();
         });
@@ -400,7 +400,7 @@ describe('useAdminUserDashboard', () => {
     });
 
     it('labels the confirmation buttons of the other destructive actions', async () => {
-        client.post.mockResolvedValue({ data: { success: true, status: 'success', preview: 'p' } });
+        client.post.mockResolvedValue({ data: { status: 'success', data: { success: true }, error: null } });
         const result = await loadStudent();
 
         await act(async () => { await result.current.handleRejectUser(); });
