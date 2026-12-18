@@ -514,6 +514,19 @@ describe('ToReview Component', () => {
         expect(client.post).toHaveBeenCalledTimes(1);
       });
 
+      it('leaves a trade handled on its own card out of a later bulk run', async () => {
+        await loadItems({ trades }, 'Duck Trades');
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+
+        fireEvent.click(screen.getByText(/Select All/).previousSibling);
+        fireEvent.click(screen.getAllByRole('button', { name: /Approve Trade/ })[0]);
+        await waitFor(() => expect(screen.getByText('Select All (1)')).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: /Reject Selected/ }));
+
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(2));
+        expect(showConfirm).toHaveBeenLastCalledWith('Reject 1 trade? This cannot be undone.', expect.anything());
+      });
+
       it('keeps everything selected when a bulk confirmation is cancelled', async () => {
         await loadItems({ trades }, 'Duck Trades');
         showConfirm.mockResolvedValue(false);
@@ -566,6 +579,39 @@ describe('ToReview Component', () => {
         expect(screen.getByRole('heading', { name: 'New Kid' })).toBeInTheDocument();
       });
 
+      it('leaves an account approved on its own card out of a later bulk reject', async () => {
+        await loadItems({ users: pendingUsers }, 'Account Signups');
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+
+        fireEvent.click(screen.getByText(/Select All/).previousSibling);
+        fireEvent.click(screen.getAllByRole('button', { name: /Approve Account/ })[0]);
+        await waitFor(() => expect(screen.queryByText('@newkid')).not.toBeInTheDocument());
+        expect(screen.getByText('Select All (1)')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Reject Selected/ }));
+
+        await waitFor(() => expect(screen.queryByText('@newkid2')).not.toBeInTheDocument());
+        expect(showConfirm).toHaveBeenCalledWith(
+          'Are you sure you want to reject and delete 1 user?',
+          { title: 'Reject Users', destructive: true }
+        );
+        expect(client.post.mock.calls.map(([url]) => url)).toEqual([
+          '/api/admin/approve_user/31',
+          '/api/admin/reject_user/32',
+        ]);
+      });
+
+      it('disables the bulk buttons once every selected account was handled on its own card', async () => {
+        await loadItems({ users: pendingUsers }, 'Account Signups');
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Select account signup for @newkid' }));
+        fireEvent.click(screen.getAllByRole('button', { name: /Approve Account/ })[0]);
+
+        await waitFor(() => expect(screen.getByText('Select All (0)')).toBeInTheDocument());
+        expect(screen.getByRole('button', { name: /Reject Selected/ })).toBeDisabled();
+      });
+
       it('summarises bulk failures instead of swallowing them and keeps the failed users selected', async () => {
         await loadItems({ users: pendingUsers }, 'Account Signups');
         client.post
@@ -585,6 +631,40 @@ describe('ToReview Component', () => {
 
     describe('projects', () => {
       const typeFeedback = (text) => fireEvent.change(screen.getByLabelText(/Teacher Feedback/), { target: { value: text } });
+
+      it('fills the feedback field with a generated comment', async () => {
+        await loadItems({ projects });
+        client.post.mockResolvedValueOnce({ data: { status: 'success', data: { comment: 'Sam did a great job.' } } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Generate comment/ }));
+
+        await waitFor(() => expect(screen.getByLabelText(/Teacher Feedback/)).toHaveValue('Sam did a great job.'));
+        expect(client.post).toHaveBeenCalledWith('/api/admin/generate-project-comment/11');
+        expect(showConfirm).not.toHaveBeenCalled();
+      });
+
+      it('keeps typed feedback when the admin declines to replace it', async () => {
+        await loadItems({ projects });
+        typeFeedback('My own words');
+        showConfirm.mockResolvedValueOnce(false);
+
+        fireEvent.click(screen.getByRole('button', { name: /Generate comment/ }));
+
+        await waitFor(() => expect(showConfirm).toHaveBeenCalled());
+        expect(client.post).not.toHaveBeenCalled();
+        expect(screen.getByLabelText(/Teacher Feedback/)).toHaveValue('My own words');
+      });
+
+      it('shows the server error and leaves the field alone when generation fails', async () => {
+        await loadItems({ projects });
+        client.post.mockRejectedValueOnce({ response: { data: { message: 'OPENAI_API_KEY is not configured.' } } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Generate comment/ }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('OPENAI_API_KEY is not configured.'));
+        expect(screen.getByLabelText(/Teacher Feedback/)).toHaveValue('');
+        expect(screen.getByRole('button', { name: /Generate comment/ })).toBeEnabled();
+      });
 
       it('asks for feedback before approving and does not prompt without it', async () => {
         await loadItems({ projects });
@@ -1143,6 +1223,22 @@ describe('ToReview Component', () => {
 
     const shown = (text) => screen.queryByText(text) !== null;
 
+    describe('issue ordering', () => {
+      it('lists projects with nothing missing first, keeping the incoming order within each group', async () => {
+        await loadProjects(
+          makeProject({ id: 1, name: 'No Video', code_snippet: 'x', video_url: null }),
+          makeProject({ id: 2, name: 'Complete A', code_snippet: 'x' }),
+          makeProject({ id: 3, name: 'No Code', video_url: 'https://video.test/demo' }),
+          makeProject({ id: 4, name: 'Complete B', github_link: 'https://github.com/a/b' })
+        );
+        fireEvent.click(screen.getByRole('button', { name: /Projects/ }));
+
+        const titles = screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent);
+
+        expect(titles).toEqual(['Complete A', 'Complete B', 'No Video', 'No Code']);
+      });
+    });
+
     describe('type badge', () => {
       it('marks a 3D project right after the Project badge', async () => {
         await loadProjects(makeProject({ project_type: '3d', files: [robot] }));
@@ -1355,6 +1451,50 @@ describe('ToReview Component', () => {
         fireEvent.click(toggle);
         expect(screen.queryByText('Welcome to my robot')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Files (1)' })).toHaveAttribute('aria-expanded', 'false');
+      });
+
+      describe('copy buttons', () => {
+        let writeText;
+
+        beforeEach(() => {
+          writeText = vi.fn().mockResolvedValue(undefined);
+          Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        });
+
+        it('copies the code snippet', async () => {
+          await loadProjects(makeProject({ code_snippet: 'x = 1' }));
+          fireEvent.click(screen.getByRole('button', { name: 'Code Snippet' }));
+
+          fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+
+          expect(writeText).toHaveBeenCalledWith('x = 1');
+          expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+        });
+
+        it('copies the video transcript', async () => {
+          await loadProjects(makeProject({ video_transcript: 'Welcome to my robot' }));
+          fireEvent.click(screen.getByRole('button', { name: 'Video Transcript' }));
+
+          fireEvent.click(screen.getByRole('button', { name: 'Copy transcript' }));
+
+          expect(writeText).toHaveBeenCalledWith('Welcome to my robot');
+        });
+
+        it('shows no copy button while the box is collapsed', async () => {
+          await loadProjects(makeProject({ code_snippet: 'x = 1', video_transcript: 'Hi' }));
+
+          expect(screen.queryByRole('button', { name: /^Copy/ })).not.toBeInTheDocument();
+        });
+
+        it('reports a failed copy', async () => {
+          writeText.mockRejectedValue(new Error('denied'));
+          await loadProjects(makeProject({ code_snippet: 'x = 1' }));
+          fireEvent.click(screen.getByRole('button', { name: 'Code Snippet' }));
+
+          fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+
+          await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Copy failed'));
+        });
       });
 
       it('keeps the open state per project', async () => {

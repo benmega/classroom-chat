@@ -87,6 +87,9 @@ export const useProjectManagement = () => {
     // isCustomImage for a model snapshot that resolves after the student picked a cover of their own
     const customCoverRef = useRef(false);
     const nextLocalFileIdRef = useRef(1);
+    const submitInFlightRef = useRef(false);
+    const initialTemplateIdRef = useRef(null);
+    const templateChangedRef = useRef(false);
 
     const revokePreviewBlob = useCallback(() => {
         if (previewBlobRef.current) {
@@ -165,7 +168,8 @@ export const useProjectManagement = () => {
                     }
                     setExistingFiles(Array.isArray(p.files) ? p.files : []);
                     
-                    // Preselect the template this project was built from: by template_id
+                    initialTemplateIdRef.current = p.template_id ?? null;
+                    templateChangedRef.current = false;
                     // when present, else by exact (case-insensitive) name for older projects.
                     let matchingTemplate = 'custom';
                     const templateNames = Object.keys(fetchedTemplates);
@@ -208,26 +212,70 @@ export const useProjectManagement = () => {
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
+        if (name === 'name') {
+            templateChangedRef.current = true;
+            const trimmed = (value || '').trim().toLowerCase();
+            const matched = trimmed
+                ? (Object.keys(templates).find(t => t.toLowerCase() === trimmed) || 'custom')
+                : 'custom';
+            const prevTemplate = selectedTemplate;
+            setSelectedTemplate(matched);
+            if (matched !== 'custom') {
+                const tmpl = templates[matched] || {};
+                const prevTmpl = prevTemplate !== 'custom' ? templates[prevTemplate] : null;
+                setProjectData(prev => ({
+                    ...prev,
+                    name: value,
+                    description: (!prev.description || prev.description === prevTmpl?.description)
+                        ? (tmpl.description || '')
+                        : prev.description,
+                    link: tmpl.link ?? prev.link,
+                    github_link: tmpl.github_link ?? prev.github_link,
+                    code_snippet: tmpl.code_snippet ?? prev.code_snippet,
+                }));
+                if (!isCustomImage && tmpl.image_url) {
+                    setImagePreview(formatStaticUrl(tmpl.image_url));
+                }
+                setProjectTypeState(knownProjectType(tmpl.project_type) || 'code');
+            } else {
+                setProjectData(prev => ({ ...prev, name: value }));
+                if (prevTemplate !== 'custom') {
+                    setProjectTypeState('code');
+                }
+            }
+            return;
+        }
         setProjectData(prev => ({ ...prev, [name]: value }));
         
-        if (e.target.tagName.toLowerCase() === 'textarea') {
+        if (e.target.tagName && e.target.tagName.toLowerCase() === 'textarea') {
             adjustTextareaHeight(e.target);
         }
     };
 
     const handleTemplateChange = (e) => {
         const template = e.target.value;
+        templateChangedRef.current = true;
         setSelectedTemplate(template);
         if (template !== 'custom') {
+            const tmpl = templates[template] || {};
             setProjectData(prev => ({ 
                 ...prev, 
                 name: template,
-                description: templates[template]?.description || ''
+                description: tmpl.description || '',
+                link: tmpl.link ?? prev.link,
+                github_link: tmpl.github_link ?? prev.github_link,
+                code_snippet: tmpl.code_snippet ?? prev.code_snippet,
             }));
+            if (!isCustomImage && tmpl.image_url) {
+                setImagePreview(formatStaticUrl(tmpl.image_url));
+            }
             // A template decides what kind of project it is
-            setProjectTypeState(knownProjectType(templates[template]?.project_type) || 'code');
+            setProjectTypeState(knownProjectType(tmpl.project_type) || 'code');
         } else {
-            setProjectData(prev => ({ ...prev, name: '' }));
+            setProjectData(prev => ({
+                ...prev,
+                name: (!projectId || prev.name === selectedTemplate) ? '' : prev.name
+            }));
         }
     };
 
@@ -263,8 +311,19 @@ export const useProjectManagement = () => {
     };
 
     const handleRecordedVideo = async (blob) => {
+        if (!blob) return;
         const file = new File([blob], `recorded_video_${Date.now()}.webm`, { type: 'video/webm' });
         setProjectVideo(file);
+
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.download = file.name;
+        link.setAttribute('download', file.name);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(downloadUrl);
         
         if (!isCustomImage) {
             try {
@@ -382,9 +441,12 @@ export const useProjectManagement = () => {
             fileCounts[file.kind] += 1;
         }
     });
+    const effectiveProjectType = fileCounts.model > 0 ? '3d' : projectType;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submitInFlightRef.current) return;
+        submitInFlightRef.current = true;
         setIsSaving(true);
 
         const formData = new FormData();
@@ -393,20 +455,21 @@ export const useProjectManagement = () => {
                 formData.append(key, value);
             }
         });
-        formData.append('project_type', projectType);
+        formData.append('project_type', effectiveProjectType);
 
         // Link the project to its template so renaming it later can't break the link.
         // A custom project is only sent explicitly (as "null") when editing, to clear a link;
         // on create the server links exact name matches itself.
-        const templateId = selectedTemplate !== 'custom' ? templates[selectedTemplate]?.id : null;
+        const templateId = selectedTemplate !== 'custom'
+            ? templates[selectedTemplate]?.id
+            : (!templateChangedRef.current && initialTemplateIdRef.current != null ? initialTemplateIdRef.current : null);
         if (templateId != null) {
             formData.append('template_id', templateId);
-        } else if (projectId && Object.keys(templates).length > 0) {
+        } else if (projectId && (templateChangedRef.current || Object.keys(templates).length > 0)) {
             formData.append('template_id', 'null');
         }
 
         if (projectImage) formData.append('project_image', projectImage);
-        if (projectVideo) formData.append('project_video', projectVideo);
         // The part's file name carries the path inside the project, so an uploaded folder keeps its layout
         FILE_KIND_LIST.forEach((kind) => {
             pendingFiles[kind].forEach(({ file, path }) => formData.append(FILE_FIELDS[kind], file, path));
@@ -414,7 +477,7 @@ export const useProjectManagement = () => {
         removedFileIds.forEach((id) => formData.append('remove_file_ids', id));
 
         // Only a save that carries files can take long enough for its progress to be worth showing
-        const sendsFiles = Boolean(projectImage || projectVideo) || FILE_KIND_LIST.some((kind) => pendingFiles[kind].length > 0);
+        const sendsFiles = Boolean(projectImage) || FILE_KIND_LIST.some((kind) => pendingFiles[kind].length > 0);
         const trackUpload = (event) => {
             if (event.total) setUploadProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
         };
@@ -428,7 +491,18 @@ export const useProjectManagement = () => {
                 : await client.post(url, formData);
 
             if (response.data.status === 'success') {
-                if (response.data.data?.video_processing) {
+                const savedProjectId = projectId || response.data.data?.project_id || response.data.data?.project?.id;
+                if (projectVideo && savedProjectId) {
+                    const videoFormData = new FormData();
+                    videoFormData.append('action', 'upload_video');
+                    videoFormData.append('project_video', projectVideo);
+                    client.post(`/user/project/edit/${savedProjectId}`, videoFormData).catch((err) => {
+                        console.error('Background video upload error:', err);
+                        toast.error(getErrorMessage(err, 'Video upload failed, but your project was saved.'));
+                    });
+                }
+
+                if (projectVideo || response.data.data?.video_processing) {
                     toast.success(isResubmit ? 'Project resubmitted! Your video is being processed in the background.' : 'Project saved! Your video is being processed in the background.');
                 } else {
                     toast.success(isResubmit ? 'Project resubmitted for review!' : (projectId ? 'Project updated!' : 'Project created!'));
@@ -450,9 +524,14 @@ export const useProjectManagement = () => {
             console.error('Save error:', error);
             toast.error(getErrorMessage(error, 'An error occurred.'));
         } finally {
+            submitInFlightRef.current = false;
             setIsSaving(false);
             setUploadProgress(null);
         }
+    };
+
+    const clearProjectVideo = () => {
+        setProjectVideo(null);
     };
 
     const handleDelete = async () => {
@@ -495,7 +574,7 @@ export const useProjectManagement = () => {
         projectVideo,
         isCustomImage,
         error,
-        projectType,
+        projectType: effectiveProjectType,
         setProjectType,
         existingFiles,
         pendingFiles,
@@ -507,6 +586,7 @@ export const useProjectManagement = () => {
         handleTemplateChange,
         handleFileChange,
         handleRecordedVideo,
+        clearProjectVideo,
         addFiles,
         removePendingFile,
         toggleRemoveExisting,

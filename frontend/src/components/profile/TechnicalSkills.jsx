@@ -27,7 +27,7 @@ const TechnicalSkills = ({ skills }) => {
     };
 
     return (
-        <section className="dashboard-panel">
+        <section className="dashboard-panel panel-skills">
             <div className="panel-header">
                 <h2><Code size={20} /> Technical Skills</h2>
             </div>

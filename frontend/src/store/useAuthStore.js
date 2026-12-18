@@ -14,17 +14,6 @@ const setHamburgerOverride = (username, progress) => {
   localStorage.setItem(`hamburger_override_${username}`, progress);
 };
 
-// Signing out is a POST. A backend from before that switch answers it with 405 and still serves
-// the deprecated GET, so fall back to that once; remove together with the GET route next release.
-const endServerSession = async () => {
-  try {
-    await client.post('/user/logout');
-  } catch (error) {
-    if (error.response?.status !== 405) throw error;
-    await client.get('/user/logout');
-  }
-};
-
 // What /user/api/auth/status says about the session, as the store state it implies
 const sessionFromStatus = ({ logged_in: loggedIn, user }) => {
   if (!loggedIn) {
@@ -39,6 +28,21 @@ const sessionFromStatus = ({ logged_in: loggedIn, user }) => {
 const fetchAuthStatus = async () => {
   const response = await client.get('/user/api/auth/status', { timeout: 10000 });
   return response.data.data;
+};
+
+// What a successful password or two-factor login does: sign the user in and report what to welcome them with
+const signIn = (set, data) => {
+  const { user } = data;
+  const completedChallenges = user.completed_challenges_count ?? 0;
+  const savedOverride = getHamburgerOverride(user.username);
+  const progress = savedOverride !== null ? savedOverride : Math.min(completedChallenges / 10, 1.0);
+  set({ user, isAuthenticated: true, hamburgerProgress: progress });
+  return {
+    success: true,
+    awarded_duck: data.awarded_duck,
+    daily_ducks: data.daily_ducks,
+    role: user.role
+  };
 };
 
 const useAuthStore = create((set, get) => ({
@@ -97,25 +101,27 @@ const useAuthStore = create((set, get) => ({
   login: async (username, password) => {
     try {
       const response = await client.post('/user/login', { username, password });
-      const user = response.data.user;
-      const completedChallenges = user.completed_challenges_count ?? 0;
-      const savedOverride = getHamburgerOverride(user.username);
-      const progress = savedOverride !== null ? savedOverride : Math.min(completedChallenges / 10, 1.0);
-
-      set({ 
-        user, 
-        isAuthenticated: true,
-        hamburgerProgress: progress
-      });
-      return { 
-        success: true, 
-        awarded_duck: response.data.awarded_duck,
-        role: user.role
-      };
+      const { two_factor: mode, secret, qr } = response.data;
+      // An admin's password was right but the session starts only after the code: no user yet
+      if (mode) return { success: false, twoFactor: { mode, secret, qr } };
+      return signIn(set, response.data);
     } catch (error) {
       return { 
         success: false, 
         error: getErrorMessage(error, 'Login failed') 
+      };
+    }
+  },
+
+  verifyTwoFactor: async (code) => {
+    try {
+      const response = await client.post('/user/login/two-factor', { code });
+      return signIn(set, response.data);
+    } catch (error) {
+      return {
+        success: false,
+        error: getErrorMessage(error, 'Verification failed'),
+        expired: Boolean(error.response?.data?.expired),
       };
     }
   },
@@ -155,7 +161,7 @@ const useAuthStore = create((set, get) => ({
 
   logout: async () => {
     try {
-      await endServerSession();
+      await client.post('/user/logout');
     } catch (error) {
       // Sign out locally regardless: callers navigate away afterwards, so they must not get a rejection.
       // The server may still hold the session though, which a reload would pick up again.

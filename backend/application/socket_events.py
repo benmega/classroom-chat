@@ -24,10 +24,21 @@ from flask_socketio import emit, join_room
 from sqlalchemy import select
 
 from .models.classroom import Classroom, user_classrooms
+from .models.message import Message
 from .models.session_log import SessionLog
 from .models.user import User
+from .services import two_factor
+from .services.reply_service import (
+    find_message_to_reply_to,
+    quotes_for,
+    reply_audience,
+)
 from .utilities.db_helpers import save_message_to_db
-from .utilities.helper_functions import to_utc_iso, utcnow_naive
+from .utilities.helper_functions import (
+    clean_client_request_id,
+    to_utc_iso,
+    utcnow_naive,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -172,7 +183,7 @@ def handle_connect(auth=None):
         return False  # Reject unauthenticated connections
 
     user = db.session.get(User, user_id)
-    if not user:
+    if not user or two_factor.blocks(user):
         return False
 
     # Personal room (push events like classroom_enrolled), the global room,
@@ -223,6 +234,10 @@ def handle_disconnect(auth=None):
         )
 
 
+# The answer to a resend of a message that was already posted
+_ALREADY_SENT = {"success": True, "new_awards": [], "duplicate": True}
+
+
 @socketio.on("send_message")
 def handle_send_message(data):
     """
@@ -238,7 +253,7 @@ def handle_send_message(data):
 
     touch_presence(user.id)
 
-    if getattr(user, "role", None) == "parent":
+    if getattr(user, "role", None) in ("parent", "observer"):
         return {"success": False, "error": "Forbidden: Parents cannot send chat messages"}
 
     if not isinstance(data, dict):
@@ -247,6 +262,18 @@ def handle_send_message(data):
     content = data.get("content")
     if not isinstance(content, str) or not content.strip() or len(content) > 4000:
         return {"success": False, "error": "Invalid message length"}
+
+    # A resend of a message that already went out (a double click, a retry after
+    # a lost acknowledgement) is confirmed again, not posted twice. Checked before
+    # the cooldown, which the first send started and would refuse the resend.
+    client_request_id = clean_client_request_id(data.get("client_request_id"))
+    if client_request_id and db.session.scalar(
+        select(Message.id).where(
+            Message.user_id == user.id,
+            Message.client_request_id == client_request_id,
+        )
+    ):
+        return dict(_ALREADY_SENT)
 
     # Parse targeting parameters from frontend
     is_global = data.get("is_global", False)
@@ -261,8 +288,6 @@ def handle_send_message(data):
 
         if user.can_chat is False:
             return {"success": False, "error": "You are currently muted"}
-
-        from .models.message import Message
 
         # Only the timestamp is needed, not the message and everything it targets
         last_message_at = db.session.scalar(
@@ -302,6 +327,23 @@ def handle_send_message(data):
         # But per the prompt, students can post to live students and their specific classroom.
         target_users = []
 
+    # A reply goes where the message it answers went, not where the client says
+    quote = None
+    reply_to_id = data.get("reply_to_id")
+    if reply_to_id is not None:
+        enrolled_ids = _get_enrolled_classroom_ids(user.id)
+        original = find_message_to_reply_to(user, reply_to_id, enrolled_ids)
+        if original is None:
+            return {
+                "success": False,
+                "error": "The message you are replying to is no longer available.",
+            }
+        is_global, target_classrooms, target_users = reply_audience(
+            user, original, enrolled_ids
+        )
+        target_live = False
+        quote = quotes_for([original.id])[original.id]
+
     save_result = save_message_to_db(
         user.id,
         message=content,
@@ -309,8 +351,12 @@ def handle_send_message(data):
         target_live=target_live,
         target_classrooms=target_classrooms,
         target_user_ids=target_users,
+        client_request_id=client_request_id,
+        reply_to_id=reply_to_id,
     )
 
+    if save_result.get("duplicate"):
+        return dict(_ALREADY_SENT)
     if not save_result.get("success"):
         return {
             "success": False,
@@ -339,6 +385,7 @@ def handle_send_message(data):
         "animated_border_speed": msg["animated_border_speed"],
         "animated_border_color": msg["animated_border_color"],
         "chat_font_color": msg["chat_font_color"],
+        "reply_to": quote,
     }
 
     # Emit to appropriate rooms

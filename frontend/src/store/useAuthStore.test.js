@@ -314,59 +314,6 @@ describe('useAuthStore', () => {
     expect(warn).toHaveBeenCalled();
   });
 
-  it('logout falls back to the deprecated GET when the server does not accept POST yet', async () => {
-    const methods = [];
-    server.use(
-      http.post('*/user/logout', ({ request }) => {
-        methods.push(request.method);
-        return new HttpResponse(null, { status: 405 });
-      }),
-      http.get('*/user/logout', ({ request }) => {
-        methods.push(request.method);
-        return HttpResponse.json({ status: 'success', message: 'Logged out' });
-      })
-    );
-    useAuthStore.setState({ isAuthenticated: true, user: { id: 1 } });
-
-    await useAuthStore.getState().logout();
-
-    expect(methods).toEqual(['POST', 'GET']);
-    expect(toast.error).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
-    expect(useAuthStore.getState().isAuthenticated).toBe(false);
-    expect(useAuthStore.getState().user).toBeNull();
-  });
-
-  it('logout warns when neither POST nor the deprecated GET ends the session', async () => {
-    server.use(
-      http.post('*/user/logout', () => new HttpResponse(null, { status: 405 })),
-      http.get('*/user/logout', () => new HttpResponse(null, { status: 500 }))
-    );
-    useAuthStore.setState({ isAuthenticated: true, user: { id: 1 } });
-
-    await expect(useAuthStore.getState().logout()).resolves.toBeUndefined();
-
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('still be signed in'));
-    expect(useAuthStore.getState().isAuthenticated).toBe(false);
-  });
-
-  it('logout does not retry with GET on an error other than 405', async () => {
-    const methods = [];
-    server.use(
-      http.post('*/user/logout', () => new HttpResponse(null, { status: 500 })),
-      http.get('*/user/logout', ({ request }) => {
-        methods.push(request.method);
-        return HttpResponse.json({ status: 'success' });
-      })
-    );
-    useAuthStore.setState({ isAuthenticated: true, user: { id: 1 } });
-
-    await useAuthStore.getState().logout();
-
-    expect(methods).toEqual([]);
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('still be signed in'));
-  });
-
   it('logout stays quiet when the request succeeds', async () => {
     useAuthStore.setState({ isAuthenticated: true, user: { id: 1 } });
 
@@ -634,5 +581,57 @@ describe('useAuthStore', () => {
     expect(state.isAuthenticated).toBe(false);
     expect(state.user).toBeNull();
     expect(state.isServerOffline).toBe(true);
+  });
+  describe('two-factor login', () => {
+    it('login hands back the two-factor step without signing in', async () => {
+      server.use(
+        http.post('*/user/login', () =>
+          HttpResponse.json({ two_factor: 'setup', secret: 'ABCD', qr: 'data:image/svg+xml,x' })
+        )
+      );
+
+      const result = await useAuthStore.getState().login('teacher', 'pw');
+
+      expect(result).toEqual({ success: false, twoFactor: { mode: 'setup', secret: 'ABCD', qr: 'data:image/svg+xml,x' } });
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(useAuthStore.getState().user).toBeNull();
+    });
+
+    it('verifyTwoFactor signs in on a right code', async () => {
+      server.use(
+        http.post('*/user/login/two-factor', () =>
+          HttpResponse.json({ user: { id: 2, username: 'teacher', role: 'admin' }, awarded_duck: true, daily_ducks: 1 })
+        )
+      );
+
+      const result = await useAuthStore.getState().verifyTwoFactor('123456');
+
+      expect(result).toEqual({ success: true, awarded_duck: true, daily_ducks: 1, role: 'admin' });
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+      expect(useAuthStore.getState().user.username).toBe('teacher');
+    });
+
+    it('verifyTwoFactor reports a wrong code as not expired', async () => {
+      server.use(
+        http.post('*/user/login/two-factor', () => HttpResponse.json({ error: 'Wrong code.' }, { status: 401 }))
+      );
+
+      const result = await useAuthStore.getState().verifyTwoFactor('000000');
+
+      expect(result).toEqual({ success: false, error: 'Wrong code.', expired: false });
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    });
+
+    it('verifyTwoFactor reports an expired pending login', async () => {
+      server.use(
+        http.post('*/user/login/two-factor', () =>
+          HttpResponse.json({ error: 'Log in again.', expired: true }, { status: 401 })
+        )
+      );
+
+      const result = await useAuthStore.getState().verifyTwoFactor('123456');
+
+      expect(result).toMatchObject({ success: false, error: 'Log in again.', expired: true });
+    });
   });
 });

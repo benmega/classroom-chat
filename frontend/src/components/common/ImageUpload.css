@@ -250,3 +250,32 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+
+@media (max-width: 800px) {
+  .image-upload-container {
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+  .upload-placeholder {
+    gap: 0.5rem;
+    padding: 1rem;
+  }
+  .upload-icon-circle {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 0;
+  }
+  .upload-hint {
+    display: none;
+  }
+  .image-upload-container .image-preview-overlay {
+    height: 140px;
+  }
+  .preview-hover-hint {
+    opacity: 1;
+  }
+  .preview-hover-hint,
+  .upload-status-badge {
+    font-size: var(--font-xs);
+  }
+}

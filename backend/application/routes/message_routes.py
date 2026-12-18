@@ -4,6 +4,7 @@ from application.decorators.login_required import require_login
 from application.extensions import db
 from application.models.message import Message
 from application.models.user import User
+from application.services.reply_service import quotes_for
 from application.utilities.helper_functions import to_utc_iso, utcnow_naive
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy import select, union
@@ -90,6 +91,13 @@ def get_feed():
         before_id = request.args.get("before_id", type=int)
         classroom_id = request.args.get("classroom_id", type=str)
 
+        if (
+            classroom_id
+            and user.role != "admin"
+            and classroom_id not in {c.id for c in user.classrooms}
+        ):
+            return jsonify({"success": False, "error": "Forbidden: You are not in this classroom"}), 403
+
         message_ids = _visible_message_ids(user, classroom_id, before_id, limit)
 
         if message_ids:
@@ -102,6 +110,8 @@ def get_feed():
             )
         else:
             messages = []
+
+        quotes = quotes_for(msg.reply_to_id for msg in messages)
 
         message_data = []
         for msg in messages:
@@ -132,6 +142,7 @@ def get_feed():
                 "animated_border_speed": msg.animated_border_speed,
                 "animated_border_color": msg.animated_border_color,
                 "chat_font_color": msg.chat_font_color,
+                "reply_to": quotes.get(msg.reply_to_id),
             }
             message_data.append(msg_dict)
 
@@ -212,7 +223,7 @@ def get_me_context():
                 for uid, username, nickname in db.session.query(
                     User.id, User._username, User.nickname
                 )
-                .filter(User.role != "parent")
+                .filter(~User.role.in_(("parent", "observer")))
                 .order_by(User._username)
             ]
         else:

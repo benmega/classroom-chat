@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import client from '../api/client';
 import toast from 'react-hot-toast';
 import { showConfirm } from '../utils/confirm';
@@ -45,12 +46,16 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
         else toast.error(Object.values(errors)[0]);
     };
 
+    const inFlight = useRef(false);
+
     const submit = async (errors, request, fallback, onSuccess) => {
+        if (inFlight.current) return false;
         if (Object.keys(errors).length > 0) {
             reportInvalid(errors);
             return false;
         }
 
+        inFlight.current = true;
         if (setFormErrors) setFormErrors({});
         setFormLoading(true);
         try {
@@ -65,6 +70,7 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
         } catch (error) {
             toast.error(getErrorMessage(error, fallback));
         } finally {
+            inFlight.current = false;
             setFormLoading(false);
         }
         return false;
@@ -73,13 +79,18 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
     const createUser = (formData, onSuccess) => {
         const username = formData.get('username')?.trim() || '';
         const password = formData.get('password')?.trim() || '';
+        const role = formData.get('role')?.trim() || 'student';
         formData.set('username', username);
         formData.set('password', password);
+        formData.set('role', role);
 
         const errors = {};
         const usernameError = validateUsername(username);
         if (usernameError) errors.username = usernameError;
         if (!password) errors.password = 'Initial password is required';
+        if (!['student', 'parent', 'observer', 'admin'].includes(role)) {
+            errors.role = 'Invalid role';
+        }
 
         return submit(errors, () => client.post('/api/admin/create_user', formData), 'Failed to create user.', onSuccess);
     };

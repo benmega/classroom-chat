@@ -17,14 +17,16 @@ import NoteSlideshow from '../../components/profile/NoteSlideshow';
 import PfpCropModal from '../../components/profile/PfpCropModal';
 import JoinClassroom from '../General/JoinClassroom';
 import Modal from '../../components/common/Modal';
-import Loading from '../../components/common/Loading';
+import ProfileSkeleton from '../../components/profile/ProfileSkeleton';
 
 import { useProfile } from '../../hooks/useProfile';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
 
 const Profile = () => {
     useDocumentTitle('Profile');
     const navigate = useNavigate();
+    const isPhone = useMediaQuery('(max-width: 800px)');
     const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
     const {
         profileData,
@@ -51,7 +53,7 @@ const Profile = () => {
     } = useProfile();
 
 
-    if (isLoading) return <div className="profile-loading"><Loading label="Loading Profile..." showLabel /></div>;
+    if (isLoading) return <ProfileSkeleton />;
     if (!profileData) {
         if (loadError) {
             return (
@@ -131,7 +133,7 @@ const Profile = () => {
                     />
 
                     {target.contribution_data?.rows?.some(row => row && row.some(cell => cell && cell.level > 0)) && (
-                        <section className="dashboard-panel">
+                        <section className="dashboard-panel panel-activity">
                             <div className="panel-header">
                                 <h2><User size={20} /> Coding Activity</h2>
                             </div>
@@ -183,7 +185,7 @@ const Profile = () => {
                 ariaLabel="Join a classroom"
                 maxWidth="500px"
             >
-                <div style={{ padding: 'var(--spacing-md)' }}>
+                <div style={isPhone ? undefined : { padding: 'var(--spacing-md)' }}>
                     <JoinClassroom 
                         compact={false} 
                         onJoined={() => {

@@ -41,6 +41,16 @@ message_users = db.Table(
 
 class Message(db.Model):
     __tablename__ = "messages"
+    # One message per id the sending client picked: a resend of the same message
+    # (a double click, a retry after a lost acknowledgement) finds the first one
+    __table_args__ = (
+        db.Index(
+            "uq_messages_user_id_client_request_id",
+            "user_id",
+            "client_request_id",
+            unique=True,
+        ),
+    )
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
         db.Integer,
@@ -58,6 +68,14 @@ class Message(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow_naive, index=True)
     edited_at = db.Column(db.DateTime, nullable=True)
     deleted_at = db.Column(db.DateTime, nullable=True)
+    client_request_id = db.Column(db.String(64), nullable=True)
+    # The message this one replies to
+    reply_to_id = db.Column(
+        db.Integer,
+        db.ForeignKey("messages.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     # Snapshot of User Perks at Send Time
     has_animated_border = db.Column(db.Boolean, default=False)

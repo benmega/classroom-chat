@@ -1,117 +1,112 @@
 # Student Tests
 
-Multiple-choice tests that students take in the app. Three tests ship with the code (Computer Science, grades 3-5, 6-8 and 9-11; 30 questions each, many with a diagram). Their content lives in JSON files and is loaded by `flask seed`; admins control how each test behaves from the app.
+Multiple-choice tests that students take in the app. Three ship with the code (Computer Science, grades 3-5, 6-8 and 9-11), loaded from JSON files by `flask seed`. Admins can also create tests in the app. Table columns are in [database_schema.md](database_schema.md); endpoints in [api_reference.md](api_reference.md).
 
 ## 1. Overview
 
 | Role | Where | What |
 |-|-|-|
-| Student (and admin) | `/tests` (nav rail "Tests", mobile sidebar) | List of active tests with question count, time limit and past scores; Start, Resume or Retake |
-| Student (and admin) | `/tests/:slug` | Take the test |
-| Student | `/tests/results/:attemptId` | Own result, with the review when "Answers shown" is on |
-| Parent | `/parent/report/:studentId` | "Tests" section of the child's report card (hidden when the child has no attempts); result at `/parent/tests/results/:attemptId` |
-| Admin | `/admin/tests` | Settings per test, results table, CSV export, delete |
+| Student, admin | `/tests` | Tests open to the viewer, with question count, time limit and past scores; Start, Resume or Retake |
+| Student, admin | `/tests/:slug` | Take the test |
+| Student | `/tests/results/:attemptId` | Own result |
+| Parent | `/parent/report/:studentId` | "Tests" section of the report card (hidden without attempts); result at `/parent/tests/results/:attemptId` |
+| Admin | `/admin/tests`, `/admin/tests/new` | Settings, assignment, results table, CSV export, create |
 | Admin | `/admin/users/:userId` | "Tests" table on a student's page; result at `/admin/tests/results/:attemptId` |
 
-- Parents cannot take tests (`403`); a parent who opens `/tests` is redirected to the parent dashboard.
-- Results are only returned by the `/api/quizzes` endpoints. They are not on the public profile, in the chat, in the activity feed, in course progress or in the user objects. Tests in `test_quiz_routes.py` assert this.
-- The result page, `QuizResultView`, shows score, correct/wrong/skipped, a per-domain table, the duck reward and (when allowed) the question review with an All/Incorrect/Correct filter.
+- Parents and observers cannot take tests (`403`). A parent who opens `/tests` is redirected to the parent dashboard.
+- Results come only from the `/api/quizzes` endpoints: not the public profile, chat, activity feed, course progress or user objects.
+- `QuizResultView` shows score, correct/wrong/skipped, a per-domain table, the duck reward and, when allowed, the question review with an All/Incorrect/Correct filter.
 
 ## 2. Taking a test
 
-- **Start**: `POST /api/quizzes/<slug>/attempts` creates an attempt, or returns the one already open (one open attempt per student per test, held by a partial unique index). Reopening the test resumes it with its saved answers, flags and elapsed time. A test that an admin has made inactive cannot be started or resumed (`404`).
-- **Questions**: one at a time with Prev / Next, a Flag toggle and a numbered palette that shows answered and flagged questions. Options are radio buttons. A question may carry a diagram (section 10).
-- **Autosave**: `PATCH /api/quizzes/attempts/<id>` with the whole `answers` map, the `flagged` list and `elapsed_seconds`. It is sent
-    - 800 ms after the last change (debounced),
-    - every 15 s (keeps the elapsed time current),
-    - when the page is hidden (`visibilitychange`) or closed (`pagehide`), and when the page is left with unsaved changes.
-
-  One save is in flight at a time; a change made meanwhile is sent after it. The header shows Saving / Saved / Not saved. A failed save is retried by the next trigger.
-- **Clock**: without a time limit it counts up from the elapsed time the server holds (the attempt never expires). With a limit it counts down to the attempt's `deadline` and turns red in the last 60 s. At zero the page submits by itself; a failed automatic submit is retried once after 5 s.
-- **Deadline**: fixed when the attempt starts, `started_at` plus the test's time limit at that moment. Changing or removing the limit later does not reach an attempt already open. The deadline is wall-clock: time spent away from the page counts against it, while `elapsed_seconds` only counts time on the page.
-- **Grace period**: a save or submit up to 30 s past the deadline (`GRACE_SECONDS`) still counts. Later, a save answers `409` with `expired: true`, and a submit grades the answers already saved and ignores its body.
-- **Submit**: the Submit button asks for confirmation ("N unanswered" / "All answered"), then `POST /api/quizzes/attempts/<id>/submit` with the current progress. The page then opens the result and refreshes the user so the duck balance is current.
-- **Retakes**: with "Retakes" off, a student with a submitted attempt gets `403` on start. With it on, each start after a submit makes a new attempt; earlier results stay.
-- `elapsed_seconds` only grows: a lower value than the stored one is ignored. Accepted range is 0 to 86400.
+- Start: `POST /api/quizzes/<slug>/attempts` creates an attempt or returns the open one (one open attempt per student per test, enforced by a partial unique index). Reopening resumes with saved answers, flags and elapsed time. An inactive test cannot be started or resumed (`404`).
+- Questions: one at a time with Prev/Next, a Flag toggle and a numbered palette. Options are radio buttons.
+- Autosave: `PATCH /api/quizzes/attempts/<id>` with `answers`, `flagged` and `elapsed_seconds`, sent 800 ms after the last change, every 15 s, and on `visibilitychange`/`pagehide`. One save is in flight at a time; the header shows Saving / Saved / Not saved.
+- Clock: without a limit it counts up from the server's elapsed time. With a limit it counts down to the attempt's `deadline`, turns red in the last 60 s and submits itself at zero (one retry after 5 s on failure).
+- Deadline: fixed at start as `started_at` plus the limit at that moment; a later change of the limit does not reach an open attempt. It is wall-clock time; `elapsed_seconds` counts only time on the page and never decreases (range 0 to 86400).
+- Grace: a save or submit up to 30 s past the deadline (`GRACE_SECONDS`) counts. After that a save returns `409` with `expired: true`, and a submit grades the saved answers and ignores its body.
+- Submit: confirmation ("N unanswered" / "All answered"), then `POST .../attempts/<id>/submit`. The page opens the result and refreshes the user for the duck balance.
+- Retakes: with Retakes off, a student with a submitted attempt gets `403` on start. With it on, each start after a submit makes a new attempt and earlier results stay.
 
 ## 3. Grading
 
-- Grading is server-side only. While an attempt is open the API sends questions without `answer` or `explanation` (`serialize_question`); the key appears only in a Result.
-- Submitting is one conditional `UPDATE ... WHERE submitted_at IS NULL` that stores the final answers, the graded snapshot and the score together. Of two racing submits one wins (the other gets `409`), and a save racing a submit cannot change graded answers.
-- **Graded snapshot**: at submit, `quiz_attempts.graded` stores `{"<number>": {"answer", "selected", "domain"}}` for every question. Results are always read from it, so editing the key, adding questions or deleting questions later does not change an old score, counts or domain breakdown. Question text (prompt, options, explanation, diagram) is read live; a question deleted since still counts but is left out of the review.
-- Score: `correct_count`, `total_count`, `score_percent` (whole number, halves rounded up). An unanswered question is "skipped" and counts as not correct.
+- Server-side only. While an attempt is open, questions are sent without `answer` or `explanation`; the key appears only in a Result.
+- Submit is one conditional `UPDATE ... WHERE submitted_at IS NULL` that stores final answers, snapshot and score together. Of two racing submits one wins and the other gets `409`; a save racing a submit cannot change graded answers.
+- Snapshot: `quiz_attempts.graded` holds `{"<number>": {answer, selected, domain}}` per question. Results read from it, so editing the key or adding or deleting questions later never changes an old score or domain breakdown. Question text is read live; a deleted question still counts but is missing from the review.
+- Score: `correct_count`, `total_count`, `score_percent` (whole number, halves up). Unanswered counts as skipped and not correct.
 
 ## 4. Review visibility
 
 | Viewer | Score and domains | Review (key, explanations, diagrams) |
 |-|-|-|
-| Owner | always | only when the test's "Answers shown" is on |
-| Admin | always | always |
-| Linked parent | always | always |
-| Another student, unlinked parent | `403` | `403` |
+| Owner | always | only when "Answers shown" is on |
+| Admin, observer, linked parent | always | always |
+| Anyone else | `403` | `403` |
 
-The same rule decides the body of the submit response. While an attempt is open, the owner gets the attempt state, and an admin or linked parent gets a summary (`status: in_progress`, no answers).
+The submit response follows the same rule (admins always get the review). While an attempt is open the owner gets its state; admins, observers and linked parents get a summary with no answers.
 
 ## 5. Duck reward
 
-- The first submitted attempt of a student on a test pays 1 duck per correct answer (`award_ducks`). Retakes pay nothing.
-- No perk multiplier applies (the "Permanent Double Duck" perk does not touch it).
-- Students only: admins and parents are not paid.
-- `quiz_rewards` (unique on `user_id, quiz_id`) is written in the same transaction as the first submit, even when 0 ducks are earned. It outlives the attempt, so deleting the attempt for a retake does not make the ducks payable again, and two racing submits pay once.
-- The credit is a `DuckTransaction` with reason `Test: <slug>`; `quiz_attempts.ducks_awarded` holds the amount (0 on retakes) and the result page shows it.
+- A student's first submitted attempt at a test pays 1 duck per correct answer; retakes pay nothing. No perk multiplier applies. Admins, parents and observers are not paid.
+- `quiz_rewards` (unique on `user_id, quiz_id`) is written in the same transaction as the first submit, even for 0 ducks. It outlives the attempt, so deleting an attempt for a retake never makes ducks payable again, and racing submits pay once.
+- The credit is a `DuckTransaction` with reason `Test: <slug>`; `quiz_attempts.ducks_awarded` holds the amount.
 
-## 6. Admin settings
+## 6. Admin
 
-`/admin/tests`, one row per test (inactive tests included). A change saves at once and is reverted on failure.
+`/admin/tests` has one row per test, inactive ones included. Each change saves at once and reverts on failure.
 
 | Setting | Column | Effect |
 |-|-|-|
-| Active | `is_active` | Off: hidden from students, cannot be started or resumed; existing results stay readable |
-| Answers shown | `reveal_answers` | Off: the owner sees score and domains but no review (section 4) |
+| Active | `is_active` | Off: hidden from students, cannot be started or resumed; results stay readable |
+| Answers shown | `reveal_answers` | Off: the owner sees score and domains but no review |
 | Retakes | `allow_retakes` | Off: one submitted attempt per student |
-| Time limit (min) | `time_limit_minutes` | Empty (none) or a whole number 1-600; read when an attempt starts |
+| Time limit (min) | `time_limit_minutes` | Empty or 1-600; read when an attempt starts |
+| Assigned | `quiz_assignments` | See below |
 
-The seed never overwrites these (section 9). The API (`PATCH /api/quizzes/admin/<slug>`) accepts only these four fields and rejects wrong types with `400`.
+`PATCH /api/quizzes/admin/<slug>` accepts only the four settings and rejects wrong types with `400`. The seed never overwrites them (section 9).
 
-**Results table**: student (link to `/admin/users/:id`), test, score (link to the result), %, time, submitted date or "In progress", and a delete button. Filters: test and status (All / Submitted / In progress). The API returns the 500 newest attempts (`RESULTS_LIMIT`) and also takes `classroom_id`, which the page does not use.
+Assignment: a test with no assignment rows is open to every student. With rows, it is open only to the students and classrooms named (`PUT /api/quizzes/admin/<slug>/assignments`; students only; empty lists reopen it to all). Parents see tests open to any of their children. A test that stops being open to a student still lists their earlier attempts, and an attempt already open can be resumed; starting a new one gives `404`.
 
-**CSV**: the button exports the rows currently shown (so the filters apply) as `test_results.csv` with the columns Student, Username, Test, Correct, Total, Percent, Seconds, Submitted. It uses Papa Parse with `escapeFormulae: true`, which prefixes a cell starting with `=`, `+`, `-` or `@` so a spreadsheet does not run it.
+Creating a test: `/admin/tests/new` (`POST /api/quizzes/admin`) takes a title, description and questions with 2-8 lettered options, an answer, an optional topic (default "General") and explanation, up to 200 questions. A JSON or CSV file can be imported into the form (`testImportParser.js`). The slug is made from the title (`-2`, `-3` if taken). A new test is inactive, so assign it and switch it on. It has no diagrams.
 
-**Delete**: removes the attempt (submitted or in progress) after a confirmation. The student can then start the test again, even with retakes off, because no submitted attempt is left. The duck reward is not paid again (section 5).
+Results table: student, test, score, %, time, submitted date or "In progress", delete. Filters: test and status. The API returns the 500 newest attempts (`RESULTS_LIMIT`) and also takes `classroom_id`, which the page does not use.
+
+CSV: exports the rows shown (filters apply) as `test_results.csv` with Student, Username, Test, Correct, Total, Percent, Seconds, Submitted. Papa Parse `escapeFormulae: true` prefixes cells starting with `=`, `+`, `-` or `@`.
+
+Delete: removes an attempt after confirmation. The student can start again even with retakes off, since no submitted attempt is left; the reward is not paid again.
 
 ## 7. Data model
 
-Models in `backend/application/models/quiz.py`; migration `4c9a7e2b51d3_student_tests.py` (revises `183122a091ad`; creates only missing tables, so it is safe to rerun). The migration creates the tables and the seed fills them.
+Models in `backend/application/models/quiz.py`; migrations `4c9a7e2b51d3_student_tests.py` (tables) and `7d3e1f9a2c64_quiz_assignments.py`.
 
-| Table | Key columns |
-|-|-|
-| `quizzes` | `slug` (unique), `title`, `description`, `source_url`, `sort_order`; settings `is_active`, `reveal_answers`, `allow_retakes`, `time_limit_minutes`; `created_at`, `updated_at` |
-| `quiz_questions` | `quiz_id` (FK, cascade), `number` (unique with `quiz_id`), `domain`, `prompt`, `options` (JSON `{"A": "text"}`), `answer` (one letter), `explanation`, `diagram_html` |
-| `quiz_attempts` | `quiz_id`, `user_id` (FKs, cascade), `answers` (JSON `{"<number>": "<letter>"}`), `flagged` (JSON list of numbers), `started_at`, `deadline`, `submitted_at` (null while open), `elapsed_seconds`, `correct_count`, `total_count`, `score_percent`, `graded` (snapshot), `ducks_awarded`; partial unique index `uq_quiz_attempts_one_open_per_user_quiz` on `(user_id, quiz_id)` where `submitted_at IS NULL` |
-| `quiz_rewards` | `user_id`, `quiz_id` (FKs, cascade), `ducks`, `created_at`; unique `(user_id, quiz_id)` |
+- `quizzes`: `slug` unique, the settings columns, `sort_order`, `source_url`.
+- `quiz_questions`: `number` unique per quiz; `options` JSON `{"A": "text"}`; `answer` one letter; `diagram_html`.
+- `quiz_attempts`: `answers` `{"<number>": "<letter>"}`, `flagged` list of numbers, `deadline`, `submitted_at` (null while open), score columns, `graded`, `ducks_awarded`; partial unique index `uq_quiz_attempts_one_open_per_user_quiz`.
+- `quiz_rewards`: unique `(user_id, quiz_id)`.
+- `quiz_assignments`: one row per quiz and student or classroom (a check constraint requires exactly one of the two).
 
-Deleting a quiz deletes its questions, attempts and rewards; deleting a user deletes their attempts and rewards (`User.quiz_attempts`, `User.quiz_rewards`).
+Deleting a quiz, user or classroom deletes the dependent rows.
 
 ## 8. API
 
-Blueprint `quiz_bp` (`backend/application/routes/quiz_routes.py`), prefix `/api/quizzes`, all behind a login; logic in `backend/application/services/quiz_service.py`; client in `frontend/src/api/quizzes.js`. Responses use the standard envelope (`api_response`).
+Blueprint `quiz_bp` (`routes/quiz_routes.py`) at `/api/quizzes`, login required; logic in `services/quiz_service.py`; client in `frontend/src/api/quizzes.js`.
 
-| Endpoint | Role | Purpose |
+| Endpoint | Role | Notes |
 |-|-|-|
-| `GET /api/quizzes` | any logged in | Active tests with the caller's attempts, `in_progress_attempt_id` and `can_start` (false for parents, and when retakes are off after a submit) |
-| `POST /api/quizzes/<slug>/attempts` | student, admin | Start or resume; `201` for a new attempt, `200` for a resumed one. `403` for parents or when retakes are off; `404` for an unknown or inactive test. 30/min |
-| `GET /api/quizzes/attempts/<id>` | owner, admin, linked parent | The attempt: state if open (owner), summary if open (others), Result if submitted (review per section 4) |
-| `PATCH /api/quizzes/attempts/<id>` | owner | Save `answers` (merged; empty or null letter clears one), `flagged` (replaces), `elapsed_seconds`. `400` on a bad payload, `409` if submitted or `expired: true` past the deadline. 240/min |
-| `POST /api/quizzes/attempts/<id>/submit` | owner | Optional final progress in the body; grades and closes; returns the Result. `409` if already submitted. 30/min |
-| `GET /api/quizzes/students/<student_id>/attempts` | admin, linked parent | Summaries of all attempts of a student, newest first |
-| `GET /api/quizzes/admin` | admin | All tests with settings, `question_count`, `attempt_count`, `submitted_count`, `average_percent` |
-| `PATCH /api/quizzes/admin/<slug>` | admin | Change `is_active`, `reveal_answers`, `allow_retakes`, `time_limit_minutes` |
-| `GET /api/quizzes/admin/results` | admin | Attempt summaries; query `quiz` (slug), `status` (`submitted` or `in_progress`), `classroom_id`; 500 newest |
-| `DELETE /api/quizzes/admin/attempts/<id>` | admin | Delete an attempt |
+| `GET /` | any | Active tests open to the caller, with their attempts, `in_progress_attempt_id`, `can_start` |
+| `POST /<slug>/attempts` | student, admin | `201` new, `200` resumed; `403` parent/observer or retakes off; `404` unknown, inactive or not open to the caller. 30/min |
+| `GET /attempts/<id>` | owner, admin, observer, linked parent | State, summary or Result (section 4) |
+| `PATCH /attempts/<id>` | owner | `answers` merged (empty or null letter clears), `flagged` replaced, `elapsed_seconds`. `400` bad payload; `409` submitted or expired. 240/min |
+| `POST /attempts/<id>/submit` | owner | Optional final progress; returns the Result; `409` if already submitted. 30/min |
+| `GET /students/<id>/attempts` | admin, observer, linked parent | A student's attempt summaries, newest first |
+| `GET /admin`, `POST /admin` | admin | List with settings and counts; create |
+| `PATCH /admin/<slug>`, `PUT /admin/<slug>/assignments` | admin | Settings; assignment |
+| `GET /admin/results` | admin | Query `quiz`, `status`, `classroom_id`; 500 newest |
+| `DELETE /admin/attempts/<id>` | admin | Delete an attempt |
 
 ## 9. Seed data
 
-Files: `backend/application/commands/quiz_data/*.json`, one test per file, loaded by `application/commands/quiz_seed.py`. `flask seed` runs it as the step "Seeding student tests" (on every deploy, see [infrastructure_and_devops.md](infrastructure_and_devops.md#8-database-migrations)) and prints `Student tests: quizzes +new/~updated, questions +new/~updated[/-deleted].`
+`backend/application/commands/quiz_data/*.json`, one test per file, loaded by `commands/quiz_seed.py`. `flask seed` runs it as "Seeding student tests", on every deploy (see [infrastructure_and_devops.md](infrastructure_and_devops.md#8-database-migrations)).
 
 ```json
 {
@@ -134,89 +129,59 @@ Files: `backend/application/commands/quiz_data/*.json`, one test per file, loade
 }
 ```
 
-- **Sync rules**: tests are matched by `slug`, questions by `number`.
-    - Overwritten from the files: `title`, `description`, `source_url`, `sort_order` and every question field.
-    - Never touched on an existing test: `is_active`, `reveal_answers`, `allow_retakes`, `time_limit_minutes`. A new test gets the model defaults (active, answers shown, retakes on, no limit).
-    - A question whose number is gone from the file is deleted. Submitted attempts keep their graded snapshot (section 3).
-    - Attempts are never touched. Answers are keyed by question number, so renumbering or re-keying a question changes what attempts still open are graded against.
-    - Running it twice changes nothing.
-- **Validation**: all files are checked before anything is written. A problem raises `QuizDataError` naming the file, nothing is loaded, and `flask seed` prints `Error seeding student tests: ...`. Rules:
-    - `slug` and `title`: non-empty text; `description`, `source_url`: text or null; `sort_order`: whole number; slugs unique across files.
-    - `questions`: non-empty list; `number` a whole number 1-10000, unique in the file; `domain`, `prompt` non-empty; `options` a non-empty object with one-character keys and non-empty text; `answer` one of the option keys; `explanation`, `diagram_html` text or null.
+- Tests match by `slug`, questions by `number`. Every question field plus `title`, `description`, `source_url` and `sort_order` are overwritten from the file.
+- `is_active`, `reveal_answers`, `allow_retakes`, `time_limit_minutes` and assignments are never touched on an existing test. A new test gets the model defaults: active, answers shown, retakes on, no limit.
+- A question whose number left the file is deleted; submitted attempts keep their snapshot. Attempts are never touched, and answers are keyed by number, so renumbering changes what open attempts are graded against.
+- Tests made in the admin UI have no file and are never touched.
+- Validation runs on all files before anything is written. A problem raises `QuizDataError` naming the file, nothing loads, and `flask seed` prints `Error seeding student tests: ...`.
+    - `slug`, `title`: non-empty text; slugs unique across files. `description`, `source_url`: text or null. `sort_order`: whole number.
+    - `questions`: non-empty; `number` a whole number 1-10000, unique in the file; `domain`, `prompt` non-empty; `options` a non-empty object with one-character keys and non-empty text; `answer` one of the keys; `explanation`, `diagram_html` text or null.
 
 ## 10. Diagrams
 
-- `diagram_html` is an HTML/SVG fragment per question. It is sent with the question and rendered by `frontend/src/components/quiz/DiagramFrame.jsx` in an `<iframe sandbox="allow-same-origin" srcDoc=...>`. There is no `allow-scripts`, so no script or event handler runs; `allow-same-origin` is there only so the page can measure the content and size the frame (a `ResizeObserver` keeps it in step). The iframe document holds `quizDiagramStyles.js` plus a transparent, margin-free body, so diagram styles never reach the app and app styles never reach the diagram.
-- Diagrams must not rely on scripts. Inline SVG, inline `style` attributes and Tailwind classes work.
-- **Styles**: `frontend/src/components/quiz/quizDiagramStyles.js` is a Tailwind 3.4.17 build (preflight plus the utilities) over the class names in the JSON files, exported as one string. A class that is not in it has no effect, so regenerate after a diagram uses a new class. The app itself does not use Tailwind and has no build step for this; run the CLI by hand.
+- `diagram_html` is an HTML/SVG fragment per question, rendered by `frontend/src/components/quiz/DiagramFrame.jsx` in `<iframe sandbox="allow-same-origin" srcDoc=...>`. Without `allow-scripts` no script or handler runs; `allow-same-origin` only lets the page measure the content (a `ResizeObserver` sizes the frame). The iframe holds `quizDiagramStyles.js`, so diagram styles never reach the app and app styles never reach the diagram.
+- Diagrams cannot use scripts. Inline SVG, inline `style` and Tailwind classes work.
+- `quizDiagramStyles.js` is a Tailwind 3.4.17 build (preflight plus utilities) over the class names in the JSON files. A class not in it has no effect, so regenerate after a diagram uses a new one. The app does not use Tailwind and has no build step for this.
 
-  Put these in a scratch folder (not in the repo):
+Regenerate from the repository root, with these two files in a scratch folder outside the repo:
 
-  `in.css`
-  ```css
-  @tailwind base;
-  @tailwind components;
-  @tailwind utilities;
-  ```
-
-  `tailwind.config.cjs`
-  ```js
-  module.exports = {
-    content: ['backend/application/commands/quiz_data/*.json'],
-    theme: {
-      extend: {
-        fontFamily: {
-          sans: ['Inter', 'system-ui', 'sans-serif'],
-          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
-        },
-      },
-    },
-  };
-  ```
-
-  From the repository root:
-
-  ```bash
-  npx tailwindcss@3.4.17 -c <scratch>/tailwind.config.cjs -i <scratch>/in.css --minify -o <scratch>/out.css
-  node -e "const fs=require('fs');const f='frontend/src/components/quiz/quizDiagramStyles.js';const head=fs.readFileSync(f,'utf8').split('\n').filter(l=>l.startsWith('//')).join('\n');fs.writeFileSync(f,head+'\nexport default '+JSON.stringify(fs.readFileSync('<scratch>/out.css','utf8').trim())+';\n')"
-  ```
-
-  The content globs resolve from the working directory. The `fontFamily` lines match the font stacks already in the file. Because the JSON also holds prose, a few stray utilities for plain words (`block`, `contents`) can appear; they are harmless. Check the result with the diagram tests (`DiagramFrame.test.jsx`) and by opening a test with diagrams.
-
-## 11. Adding a new test
-
-1. Create `backend/application/commands/quiz_data/<slug>.json` in the format above. Set `sort_order` for its place in the list.
-2. For a diagram, put the fragment in `diagram_html` (no scripts). If it uses Tailwind classes not yet in the build, regenerate `quizDiagramStyles.js` (section 10).
-3. Run `flask seed` from `backend/`. It validates every file first, then adds the test; check the printed counts.
-4. Open `/admin/tests` and set Active, Answers shown, Retakes and Time limit. A new test starts active, with answers shown, retakes on and no limit.
-5. Update `test_the_shipped_files_are_three_tests_of_thirty_questions` in `backend/tests/app/test_quiz_seed.py`, which pins the shipped files.
-
-To change an existing test, edit its file and run `flask seed`; deploys do this by themselves. No migration is needed for content.
-
-## 12. Tests
-
-| Layer | File | Covers |
-|-|-|-|
-| Backend | `backend/tests/app/routes/test_quiz_routes.py` | List, start/resume, deadline and time limit, save/submit, grading and snapshot, review visibility, duck reward, admin settings/results/delete, races, no leakage to profile or report data |
-| Backend | `backend/tests/app/test_quiz_seed.py` | Shipped files, upsert, admin settings kept, deleted questions, validation, the `seed` command |
-| Backend | `backend/tests/test_migration_student_tests.py` | Revision order, tables and keys, one open attempt, rerun, downgrade |
-| Backend | `backend/tests/app/models/test_user_deletion.py` | Quiz rows are deleted with the user |
-| Frontend | `frontend/src/pages/Tests/TestList.test.jsx`, `TakeTest.test.jsx`, `TestResult.test.jsx` | List, taking (autosave, clock, expiry, submit), result routes |
-| Frontend | `frontend/src/components/quiz/QuizResultView.test.jsx`, `DiagramFrame.test.jsx` | Result view, sandboxed diagram |
-| Frontend | `frontend/src/pages/Admin/AdminTests.test.jsx`, `AdminUserDashboard.test.jsx`, `frontend/src/pages/Parent/ParentReportCard.test.jsx` | Admin page, Tests sections |
-| E2E | `frontend/tests-e2e/student_tests.spec.js` | Take, resume, submit, read result; no key while open; admin view and delete; no leak to profile or unlinked parent |
-
-Commands:
-
-```bash
-# backend/
-python -m pytest tests/app/routes/test_quiz_routes.py tests/app/test_quiz_seed.py tests/test_migration_student_tests.py -q
-
-# frontend/
-npx vitest run src/pages/Tests src/components/quiz src/pages/Admin/AdminTests.test.jsx
-
-# frontend/ (backend on :8000; Playwright starts the Vite dev server)
-npx playwright test tests-e2e/student_tests.spec.js
+`in.css`
+```css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 ```
 
-The e2e spec signs in through `/api/dev-login`, so it needs a development backend with the tests seeded (`flask seed`).
+`tailwind.config.cjs`
+```js
+module.exports = {
+  content: ['backend/application/commands/quiz_data/*.json'],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+      },
+    },
+  },
+};
+```
+
+```bash
+npx tailwindcss@3.4.17 -c <scratch>/tailwind.config.cjs -i <scratch>/in.css --minify -o <scratch>/out.css
+node -e "const fs=require('fs');const f='frontend/src/components/quiz/quizDiagramStyles.js';const head=fs.readFileSync(f,'utf8').split('\n').filter(l=>l.startsWith('//')).join('\n');fs.writeFileSync(f,head+'\nexport default '+JSON.stringify(fs.readFileSync('<scratch>/out.css','utf8').trim())+';\n')"
+```
+
+The JSON also holds prose, so a few stray utilities (`block`, `contents`) can appear; they are harmless. Check with `DiagramFrame.test.jsx` and by opening a test with diagrams.
+
+## 11. Adding a test
+
+1. Add `backend/application/commands/quiz_data/<slug>.json` in the format above, with a `sort_order`.
+2. For a diagram, put the fragment in `diagram_html`; regenerate the styles if it uses new Tailwind classes (section 10).
+3. Run `flask seed` from `backend/` and check the printed counts.
+4. Set Active, Answers shown, Retakes, Time limit and Assigned in `/admin/tests`.
+5. Update `test_the_shipped_files_are_three_tests_of_thirty_questions` in `backend/tests/app/test_quiz_seed.py`, which pins the shipped files.
+
+To change an existing test, edit its file and run `flask seed`; deploys do this themselves. Content changes need no migration.
+
+Tests: `backend/tests/app/routes/test_quiz_routes.py`, `backend/tests/app/test_quiz_seed.py`, `backend/tests/test_migration_student_tests.py`, `backend/tests/test_migration_quiz_assignments.py`, `frontend/src/pages/Tests/`, `frontend/src/components/quiz/`, `frontend/src/pages/Admin/AdminTests.test.jsx` and `frontend/tests-e2e/student_tests.spec.js`. The e2e spec signs in through `/api/dev-login`, so it needs a development backend with the tests seeded.

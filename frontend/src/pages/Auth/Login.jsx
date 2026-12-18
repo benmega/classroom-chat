@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { User, Lock, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { User, Lock, ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
 import toast from 'react-hot-toast';
 import './Auth.css';
@@ -8,13 +8,48 @@ import useDocumentTitle from '../../hooks/useDocumentTitle';
 
 const Login = () => {
     useDocumentTitle('Log in');
-    const { login, loginParentCognito } = useAuthStore();
+    const { login, loginParentCognito, verifyTwoFactor } = useAuthStore();
     const [usernameOrEmail, setUsernameOrEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const [twoFactor, setTwoFactor] = useState(null);
+    const [code, setCode] = useState('');
     const navigate = useNavigate();
     const location = useLocation();
+
+    const finishLogin = (result) => {
+        toast.success('Login successful!');
+        if (result.awarded_duck) {
+            const reward = result.daily_ducks > 1 ? `${result.daily_ducks} daily ducks` : 'Daily duck';
+            toast.success(`Welcome! ${reward} awarded.`, { icon: '🦆' });
+        }
+
+        const pendingCode = localStorage.getItem('pendingConnectionCode');
+        const fromPath = location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : null);
+
+        // replace: the sign-in page must not stay in history, and the route guard may already
+        // have replaced it with the destination, which a plain push would then duplicate.
+        if (fromPath) {
+            navigate(fromPath, { replace: true });
+        } else if (result.role === 'parent') {
+            navigate('/parent/dashboard', { replace: true });
+        } else if (result.role === 'observer') {
+            navigate('/observer/dashboard', { replace: true });
+        } else {
+            const currentUser = useAuthStore.getState().user;
+            if (currentUser?.role === 'student' && currentUser?.slug) {
+                navigate(`/course-progress/${currentUser.slug}`, { replace: true });
+            } else {
+                navigate('/chat', { replace: true });
+            }
+        }
+    };
+
+    const backToPassword = () => {
+        setTwoFactor(null);
+        setCode('');
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -27,29 +62,10 @@ const Login = () => {
                 result = await login(usernameOrEmail, password);
             }
 
-            if (result.success) {
-                toast.success('Login successful!');
-                if (result.awarded_duck) {
-                    toast.success('Welcome! Daily duck awarded.', { icon: '🦆' });
-                }
-
-                const pendingCode = localStorage.getItem('pendingConnectionCode');
-                const fromPath = location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : null);
-
-                // replace: the sign-in page must not stay in history, and the route guard may already
-                // have replaced it with the destination, which a plain push would then duplicate.
-                if (fromPath) {
-                    navigate(fromPath, { replace: true });
-                } else if (result.role === 'parent') {
-                    navigate('/parent/dashboard', { replace: true });
-                } else {
-                    const currentUser = useAuthStore.getState().user;
-                    if (currentUser?.role === 'student' && currentUser?.slug) {
-                        navigate(`/course-progress/${currentUser.slug}`, { replace: true });
-                    } else {
-                        navigate('/chat', { replace: true });
-                    }
-                }
+            if (result.twoFactor) {
+                setTwoFactor(result.twoFactor);
+            } else if (result.success) {
+                finishLogin(result);
             } else {
                 toast.error(result.error || 'Invalid credentials.');
             }
@@ -59,6 +75,31 @@ const Login = () => {
             setIsLoading(false);
         }
     };
+
+    const handleVerify = async (e) => {
+        e.preventDefault();
+        setIsLoading(true);
+        try {
+            const result = await verifyTwoFactor(code);
+            if (result.success) {
+                finishLogin(result);
+            } else {
+                toast.error(result.error || 'Verification failed.');
+                if (result.expired) {
+                    setPassword('');
+                    backToPassword();
+                } else {
+                    setCode('');
+                }
+            }
+        } catch {
+            toast.error('An unexpected error occurred. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const groupedSecret = twoFactor?.secret?.replace(/\s/g, '').match(/.{1,4}/g)?.join(' ');
 
     return (
         <div className="auth-page">
@@ -72,9 +113,60 @@ const Login = () => {
                     <div className="brand-logo">
                         <img src="/images/logo.png" alt="Classroom Chat Logo" />
                     </div>
-                    <h1 className="auth-title">Welcome Back</h1>
+                    <h1 className="auth-title">
+                        {/* A non-breaking hyphen: the narrow heading column would otherwise wrap at it */}
+                        {!twoFactor ? 'Welcome Back' : twoFactor.mode === 'setup' ? 'Set up two‑factor' : 'Two‑factor code'}
+                    </h1>
                 </div>
 
+                {twoFactor ? (
+                <form onSubmit={handleVerify} className="auth-form" id="two-factor-form">
+                    {twoFactor.mode === 'setup' && (
+                        <div className="two-factor-setup">
+                            <img className="two-factor-qr" src={twoFactor.qr} alt="QR code for your authenticator app" />
+                            <p>Scan with your authenticator app, then enter the code.</p>
+                            <code className="two-factor-secret">{groupedSecret}</code>
+                        </div>
+                    )}
+
+                    <div className="form-group">
+                        <div className="input-wrapper">
+                            <input
+                                type="text"
+                                id="two-factor-code"
+                                value={code}
+                                onChange={(e) => setCode(e.target.value)}
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                placeholder="Authenticator code"
+                                aria-label="Authenticator code"
+                                required
+                                // eslint-disable-next-line jsx-a11y/no-autofocus
+                                autoFocus
+                                maxLength={7}
+                                className="auth-input"
+                            />
+                            <ShieldCheck className="input-icon" size={18} />
+                        </div>
+                    </div>
+
+                    <button type="submit" className="auth-button" disabled={isLoading}>
+                        {isLoading ? (
+                            <>
+                                <div className="loading-spinner"></div>
+                                Verifying...
+                            </>
+                        ) : (
+                            <>
+                                Verify <ArrowRight size={20} />
+                            </>
+                        )}
+                    </button>
+                    <button type="button" className="auth-link auth-link-no-margin" onClick={backToPassword}>
+                        Back
+                    </button>
+                </form>
+                ) : (
                 <form onSubmit={handleSubmit} className="auth-form" id="login-form">
                     <div className="form-group">
                         <div className="input-wrapper">
@@ -137,6 +229,7 @@ const Login = () => {
                         )}
                     </button>
                 </form>
+                )}
 
                 <div className="auth-footer auth-footer-container">
                     <div className="auth-footer-links">

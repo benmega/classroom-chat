@@ -11,8 +11,8 @@ there. What each table is for:
 
 | Tables | Purpose |
 | :--- | :--- |
-| `users`, `parent_students` | Accounts of every role (student, parent, admin); the parent-to-student links |
-| `classrooms`, `user_classrooms`, `classroom_join_attempts` | Classes (`global` and `archive` are reserved), who is in them, and the log of join-code attempts |
+| `users`, `parent_students` | Accounts of every role (student, parent, observer, admin); the parent-to-student links |
+| `classrooms`, `user_classrooms`, `classroom_join_attempts` | Classes (`global` and `archive` are reserved ids), who is in them, and the log of join-code attempts |
 | `courses`, `course_instances`, `course_instance_requests` | A course, its run in a classroom, and students' requests to add one |
 | `challenges`, `challenge_logs`, `level_games` | The challenge catalogue, each student's completions, and the sandbox games unlocked by progress |
 | `achievement`, `user_achievement`, `user_certificate` | Badges, who earned them, and the certificates submitted for them |
@@ -23,6 +23,7 @@ there. What each table is for:
 | `duck_transactions`, `duck_trade_log`, `store_items`, `user_item_purchases` | The duck economy: balance changes, Bit Shift trades, the shop and purchases |
 | `session_logs`, `connection_attempts` | Sessions for presence and analytics; parent connect-code attempts |
 | `quizzes`, `quiz_questions`, `quiz_assignments`, `quiz_attempts`, `quiz_rewards` | Student tests: see [student_tests.md](student_tests.md) |
+| `alembic_version` | Migration head; exists only where Alembic has run |
 
 ## Rules the models and migrations cannot show at a glance
 

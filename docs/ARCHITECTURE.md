@@ -1,10 +1,7 @@
-# System Architecture - Classroom Chat
+# System Architecture
 
-This document provides a comprehensive overview of the system architecture for **Classroom Chat**, detailing its components, their interactions, data flows, and the underlying infrastructure.
-
-## Architectural Diagram
-
-The following Mermaid diagram illustrates the high-level architecture of the system:
+What runs where. Hosting details (origins, cookies, nginx, deploy, migrations) are in
+[infrastructure_and_devops.md](infrastructure_and_devops.md).
 
 ```mermaid
 flowchart TB
@@ -19,6 +16,7 @@ flowchart TB
     subgraph ExternalServices ["External Services"]
         Cognito[("AWS Cognito\n(SSO Auth)")]
         ExternalPlatforms[("External Coding Platforms\n(CodeCombat, Ozaria)")]
+        AWSServices[("S3 uploads bucket, SES,\nCloudWatch")]
     end
 
     %% Infrastructure - AWS S3 & CloudFront
@@ -64,8 +62,7 @@ flowchart TB
     subgraph CICD ["GitHub Actions (CI/CD)"]
         DeployFrontend["deploy-frontend.yml"]
         DeployAction["deploy.yml"]
-        LintAction["lint.yml"]
-        TestAction["tests.yml"]
+        Gates["lint.yml, tests.yml\n(gate both deploys)"]
     end
 
     %% Connections
@@ -86,9 +83,13 @@ flowchart TB
     FlaskAPI -->|Stores Uploads| FileSystem
 
     Auth <-->|OAuth/SSO Tokens| Cognito
+    ExternalPlatforms -->|Bookmarklet submit| Nginx
+    FlaskAPI -->|Videos, email, metrics| AWSServices
     
     Scheduler -.->|Maintenance Tasks| SQLite
     
+    Gates -.-> DeployFrontend
+    Gates -.-> DeployAction
     DeployFrontend -.->|Uploads Build| S3Bucket
     DeployAction -.->|Automated Deployments via SSH| EC2
 
@@ -100,7 +101,7 @@ flowchart TB
     classDef db fill:#fff3cd,stroke:#ffc107,stroke-width:2px;
     classDef edge fill:#ffeeba,stroke:#ffc107,stroke-width:2px;
     
-    class Cognito,ExternalPlatforms external;
+    class Cognito,ExternalPlatforms,AWSServices external;
     class Student,Teacher,Parent user;
     class React,State,SocketClient,Axios frontend;
     class FlaskAPI,SocketServer,Scheduler,Auth backend;
@@ -110,48 +111,19 @@ flowchart TB
 
 ---
 
-## 1. High-Level Architecture Overview
+## Components
 
-Classroom Chat is built as a **Decoupled Single-Page Application (SPA)** architecture, consisting of a React-based frontend and a Flask-based backend API. They are hosted separately and operate independently:
-- **Frontend** is hosted as static assets in an **AWS S3** bucket and served globally via **AWS CloudFront** (`blossom.benmega.com`). It handles the user interface, state management, and real-time updates.
-- **Backend** is hosted on an **AWS EC2** instance, acting as the authoritative API and WebSocket server (`api-blossom.benmega.com`). It enforces business logic, database transactions, and integrations with third-party services.
-
-## 2. Frontend Architecture (React SPA)
-The frontend is designed for fluid, real-time interactivity, built with **React 19** and bundled via **Vite**.
-
-- **Routing**: Handled by **React Router 7**, enabling seamless navigation without page reloads.
-- **State Management**:
-  - **Zustand**: Manages lightweight global state (e.g., authentication status, UI toggles).
-  - **React Query (TanStack Query)**: Handles server-state caching, fetching, and data synchronization for API requests.
-- **Data Communication**:
-  - **Axios**: Used for standard REST API requests, sending credentials (cookies) securely to the backend.
-  - **Socket.io Client**: Maintains a persistent connection to the backend for real-time chat, notifications, and dynamic updates.
-
-## 3. Backend Architecture (Flask API)
-The backend is a monolithic API built with **Flask 3.1.1**, leveraging an **Application Factory** pattern to keep configuration modular.
-
-- **Routing (Blueprints)**: Endpoints are divided into logical modules (`user`, `admin`, `message`, `shop`, etc.) allowing for clear separation of concerns.
-- **Real-Time Communication**: Uses **Flask-SocketIO** with `gevent` for asynchronous event handling. Conversations use socket rooms to isolate message broadcasts.
-- **Background Tasks**: Managed by **Flask-APScheduler** to execute periodic maintenance and updates independently of user requests.
-- **Security & Auth**:
-  - Integrates with **AWS Cognito** for SSO flows.
-  - Secures routes with cookie-based Flask sessions, CSRF protection via Flask-WTF, and rate limiting via Flask-Limiter.
-
-## 4. Persistence Layer
-- **Relational Data (SQLite)**: The application utilizes **SQLite** (managed via SQLAlchemy ORM). The database file (`prod_users.db`) resides in the backend's `instance/` folder. This choice prioritizes simplicity and portability over distributed scaling.
-- **File System**: User uploads (profile pictures, project images, project files) are saved directly to the EC2 file system in the `userData/` directory.
-
-## 5. Infrastructure & Deployment
-The stack is deployed across AWS managed services and an EC2 instance.
-
-- **Frontend Edge (S3 + CloudFront)**:
-  - Static frontend files are stored in an S3 bucket.
-  - CloudFront serves as a CDN, providing SSL termination and fast global delivery for `blossom.benmega.com`.
-- **Backend Web Server (Nginx on EC2)**: 
-  - Handles SSL termination and routes requests for `api-blossom.benmega.com`.
-  - Proxies API and WebSocket traffic to the internal Gunicorn server.
-- **Application Server (Gunicorn on EC2)**: Runs the Flask application, using `gevent` worker classes to support the concurrent long-polling/WebSocket connections required by Socket.IO.
-- **CI/CD (GitHub Actions)**:
-  - `lint.yml` and `tests.yml` enforce code quality and correctness on Pull Requests.
-  - `deploy-frontend.yml` uploads the built React SPA to S3 on merging to the `deploy` branch.
-  - `deploy.yml` triggers automated SSH deployments upon merging to the `deploy` branch, running the backend deployment script (`deploy.sh`) to restart services on the EC2.
+- Frontend: React 19 SPA built with Vite, served from S3 through CloudFront at `blossom.benmega.com`.
+  React Router 7 for routes, Zustand for global state (auth), TanStack Query for server state, Axios
+  for REST with cookies, and a Socket.IO client for chat and live updates.
+- Backend: one Flask 3 app (application factory) at `api-blossom.benmega.com`: blueprints per area,
+  Flask-SocketIO on gevent with rooms per conversation, Flask-APScheduler running the session cleanup
+  job, cookie sessions, Flask-WTF CSRF, Flask-Limiter and Cognito sign-in for parent accounts.
+- Persistence: SQLite (`backend/instance/prod_users.db`) through SQLAlchemy; uploads on the EC2 disk in
+  `userData/`. SQLite and the in-memory state keep the backend to a single gunicorn worker; see
+  [Single-process assumptions](infrastructure_and_devops.md#single-process-assumptions).
+- Request path: nginx terminates TLS and proxies API and `/socket.io` traffic to gunicorn
+  (`GeventWebSocketWorker`) on `127.0.0.1:8000`.
+- CI/CD: `lint.yml` and `tests.yml` run on pull requests and gate both deploy workflows on the `deploy`
+  branch. `deploy-frontend.yml` publishes the SPA to S3, `deploy.yml` runs `deploy.sh` over SSH. See
+  [infrastructure_and_devops.md](infrastructure_and_devops.md#6-cicd-github-actions).

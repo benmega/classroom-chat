@@ -1042,6 +1042,91 @@ def test_mark_reviewed(client, init_db, test_admin, test_user, test_achievement)
     assert cert.status == "approved"
 
 
+def test_mark_reviewed_twice_sends_one_email_and_keeps_reviewed_at(
+    client, init_db, test_admin, test_user, test_achievement
+):
+    cert = UserCertificate(
+        user_id=test_user.id,
+        achievement_id=test_achievement.id,
+        url="http://test",
+        file_path="test.pdf",
+    )
+    db.session.add(cert)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = test_admin.id
+
+    with patch("application.routes.achievement_routes._send_certificate_approval_email") as send_email:
+        first = client.post(f"/api/achievements/admin/certificates/reviewed/{cert.id}")
+        first_reviewed_at = db.session.get(UserCertificate, cert.id).reviewed_at
+        second = client.post(f"/api/achievements/admin/certificates/reviewed/{cert.id}")
+
+    assert first.status_code == 200 and second.status_code == 200
+    assert second.json["status"] == "success"
+    send_email.assert_called_once()
+    db.session.expire_all()
+    assert db.session.get(UserCertificate, cert.id).reviewed_at == first_reviewed_at
+
+
+def test_mark_reviewed_approves_a_rejected_certificate(
+    client, init_db, test_admin, test_user, test_achievement
+):
+    cert = UserCertificate(
+        user_id=test_user.id,
+        achievement_id=test_achievement.id,
+        url="http://test",
+        file_path="test.pdf",
+        status="rejected",
+    )
+    db.session.add(cert)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = test_admin.id
+
+    with patch("application.routes.achievement_routes._send_certificate_approval_email") as send_email:
+        response = client.post(f"/api/achievements/admin/certificates/reviewed/{cert.id}")
+
+    assert response.status_code == 200
+    send_email.assert_called_once()
+    db.session.expire_all()
+    assert db.session.get(UserCertificate, cert.id).status == "approved"
+
+
+def test_submit_certificate_does_not_downgrade_an_approved_one(
+    client, init_db, test_user, test_achievement
+):
+    with client.session_transaction() as sess:
+        sess["user"] = test_user.id
+    reviewed_at = utcnow_naive()
+    cert = UserCertificate(
+        user_id=test_user.id,
+        achievement_id=test_achievement.id,
+        url="https://codecombat.com/certificates/old?course=test",
+        file_path="old.pdf",
+        status="approved",
+        reviewed_at=reviewed_at,
+    )
+    db.session.add(cert)
+    db.session.commit()
+    cert_id = cert.id
+
+    new_url = f"https://codecombat.com/certificates/new?course={test_achievement.slug}"
+    response = client.post(
+        "/api/achievements/submit_certificate",
+        data={"certificate_url": new_url},
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 200
+    assert response.json.get("success") is True
+    db.session.expire_all()
+    kept = db.session.get(UserCertificate, cert_id)
+    assert kept.status == "approved"
+    assert kept.reviewed_at == reviewed_at
+    assert kept.file_path == "old.pdf"
+    assert kept.url.endswith("old?course=test")
+
+
 def test_approval_email_links_the_profile_on_the_frontend_and_the_download_on_the_api(
     client, init_db, test_admin, test_user, test_achievement, monkeypatch
 ):
@@ -1969,7 +2054,7 @@ def test_resubmission_replaces_a_legacy_absolute_path(
         test_user,
         test_achievement,
         "/home/ubuntu/classroom-chat/userData/old.pdf",
-        status="approved",
+        status="rejected",
     )
     url = f"https://codecombat.com/certificates/abc123?course={test_achievement.slug}"
 

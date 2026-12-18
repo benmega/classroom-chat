@@ -6,6 +6,7 @@ from application.models.classroom import Classroom
 from application.models.classroom_join_attempt import ClassroomJoinAttempt
 from application.models.user import User
 from flask import Blueprint, request, session
+from sqlalchemy.exc import IntegrityError
 
 classroom_bp = Blueprint("classroom_bp", __name__)
 
@@ -24,7 +25,7 @@ def join_classroom():
       1. Validate the user session and role (parents cannot join classrooms).
       2. Rate-limit check.
       3. Look up the classroom by join code.
-      4. Ensure the student is not already enrolled.
+      4. Already enrolled counts as success (idempotent).
       5. Guard against reserved classrooms.
       6. Enroll and return success.
     """
@@ -54,21 +55,32 @@ def join_classroom():
     if classroom.id in _RESERVED_IDS:
         return "Cannot join reserved classrooms.", 400
 
-    if user in classroom.users:
-        ClassroomJoinAttempt.log_attempt(user_id, code, success=False)
-        return "Already enrolled in this classroom.", 400
+    already_enrolled = user in classroom.users
+    if not already_enrolled:
+        classroom.users.append(user)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # A concurrent request enrolled the student first
+            db.session.rollback()
+            already_enrolled = True
 
-    classroom.users.append(user)
-    db.session.commit()
-    ClassroomJoinAttempt.log_attempt(user_id, code, success=True)
+    if not already_enrolled:
+        ClassroomJoinAttempt.log_attempt(user_id, code, success=True)
 
     # Put the student's open sockets in the classroom's room right away
+    # (re-syncing on a repeat is harmless)
     from application.socket_events import emit_classroom_enrolled
 
     emit_classroom_enrolled(user.id, classroom.to_dict())
 
     return {
-        "message": "Successfully joined classroom.",
+        "message": (
+            "Already enrolled in this classroom."
+            if already_enrolled
+            else "Successfully joined classroom."
+        ),
+        "already_enrolled": already_enrolled,
         "classroom": {
             "id": classroom.id,
             "name": classroom.name,
