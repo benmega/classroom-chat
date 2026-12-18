@@ -1,6 +1,6 @@
 ---
 name: Login Automation
-description: Authenticate agents in the application. Uses /dev-login by default; standard credentials are kept for explicit login/signup feature testing only.
+description: Authenticate agents in the application. Holds the /dev-login role map and the login form selectors.
 ---
 # Login Automation Skill
 
@@ -27,12 +27,7 @@ Use **only** when the task goal is to verify that the login or signup UI works c
 | **Password Field** | `#password` |
 | **Submit Button** | `#login-submit-btn` |
 
-**Credentials:**
-
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| **Admin** | `admin` | `admin` |
-| **Student** | `blossomstudent01` | `Bls01` |
+Ask the user for the username and password. Never write credentials in this file.
 
 > [!NOTE]
 > If the login field selectors change, update this skill accordingly.

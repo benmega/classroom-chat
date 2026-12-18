@@ -27,6 +27,7 @@ from .models.classroom import Classroom, user_classrooms
 from .models.message import Message
 from .models.session_log import SessionLog
 from .models.user import User
+from .services import two_factor
 from .services.reply_service import (
     find_message_to_reply_to,
     quotes_for,
@@ -182,7 +183,7 @@ def handle_connect(auth=None):
         return False  # Reject unauthenticated connections
 
     user = db.session.get(User, user_id)
-    if not user:
+    if not user or two_factor.blocks(user):
         return False
 
     # Personal room (push events like classroom_enrolled), the global room,

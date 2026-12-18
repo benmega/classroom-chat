@@ -5,6 +5,7 @@ import os
 
 import requests
 from application.config import Config
+from application.models.configuration import Configuration
 from application.models.project_file import PROJECT_FILES_DIR
 from application.models.user import DEFAULT_PRONOUNS, PRONOUN_FORMS
 from application.utilities.stored_files import stored_file_path
@@ -21,7 +22,10 @@ MAX_CODE_CHARS = 12000
 MAX_TRANSCRIPT_CHARS = 8000
 MAX_SOURCE_FILE_CHARS = 4000
 
-PROMPT_TEMPLATE = """Student Name: {student_name}
+MAX_INSTRUCTIONS_CHARS = 8000
+
+# The part of the prompt the server always writes: no edit of the instructions can lose it.
+STUDENT_WORK_TEMPLATE = """Student Name: {student_name}
 Student Pronouns: {subject}/{object}/{possessive}
 
 Student Code:
@@ -30,7 +34,15 @@ Student Code:
 Student video transcript:
 {transcript}
 
-Tone and Style
+Pronouns
+- When you use a pronoun for the student, use only "{subject}", "{object}" and "{possessive}"
+- Do not guess other pronouns from the student's name, code or transcript
+
+"""
+
+# Admins can replace these on the Advanced Panel (Configuration.comment_prompt).
+# {subject}, {object} and {possessive} become the student's pronouns; other braces stay.
+DEFAULT_INSTRUCTIONS = """Tone and Style
 - Keep the tone calm, professional, and supportive
 - Avoid exaggerated enthusiasm or informal slang
 - Write in complete sentences with proper punctuation
@@ -42,10 +54,6 @@ Language Level
 - Use short sentences with one idea each, and common words (e.g., "use" not "utilize", "show" not "demonstrate")
 - Avoid idioms, figurative phrases and phrasal verbs
 - Keep the correct computer science terms (e.g., function, variable, loop, conditional). Do not replace them with simpler words
-
-Pronouns
-- When you use a pronoun for the student, use only "{subject}", "{object}" and "{possessive}"
-- Do not guess other pronouns from the student's name, code or transcript
 
 Structure (Poop Sandwich Method)
 1. Start with a positive observation
@@ -116,20 +124,30 @@ def _project_code(project):
     return "(No code was submitted.)"
 
 
+def get_instructions():
+    """The instructions in use: the admin's, else the built-in ones."""
+    config = Configuration.get_current()
+    return (config and config.comment_prompt) or DEFAULT_INSTRUCTIONS
+
+
 def build_prompt(project):
     student = project.user
     subject, object_, possessive = (
         student.pronoun_forms if student else PRONOUN_FORMS[DEFAULT_PRONOUNS]
     )
-    return PROMPT_TEMPLATE.format(
-        subject=subject,
-        object=object_,
-        possessive=possessive,
+    pronouns = {"subject": subject, "object": object_, "possessive": possessive}
+    student_work = STUDENT_WORK_TEMPLATE.format(
+        **pronouns,
         student_name=(student.nickname or student.username) if student else "The student",
         student_code=_project_code(project),
         transcript=_clip(project.video_transcript, MAX_TRANSCRIPT_CHARS)
         or "(No transcript available.)",
     )
+    # Not str.format: an admin's braces are plain text apart from the three pronouns
+    instructions = get_instructions()
+    for name, form in pronouns.items():
+        instructions = instructions.replace("{" + name + "}", form)
+    return student_work + instructions
 
 
 def generate_project_comment(project):

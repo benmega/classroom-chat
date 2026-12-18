@@ -53,6 +53,11 @@ class User(db.Model):
     # A PRONOUN_FORMS key, or None when not on record. Only admins see and set it.
     pronouns = db.Column(db.String(20), nullable=True)
 
+    # Admin two-factor sign-in (services/two_factor.py): the authenticator's base32
+    # secret, None until one is set up, and the last time step a code was used for.
+    totp_secret = db.Column(db.String(32), nullable=True)
+    totp_last_step = db.Column(db.Integer, nullable=True)
+
     # OAuth / Cognito fields
     email = db.Column(db.String(120), unique=True, nullable=True)
     cognito_sub = db.Column(db.String(50), unique=True, nullable=True)

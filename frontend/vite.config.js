@@ -31,7 +31,7 @@ function lucideOptimize() {
             baseName = baseName.replace(/Icon$/, '');
           }
           const kebabName = baseName.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z])([A-Z][a-z])/g, '$1-$2').replace(/([a-zA-Z])([0-9])/g, '$1-$2').toLowerCase();
-          return `import ${localName} from 'lucide-react/dist/esm/icons/${kebabName}';`;
+          return `import ${localName} from 'lucide-react/icons/${kebabName}';`;
         }).join('\n');
       });
     }
@@ -91,35 +91,32 @@ const proxy = {
 export default defineConfig({
   plugins: [react(), lucideOptimize()],
   build: {
-    // Vite 7 raised the default target to chrome107/firefox104/safari16, which stops esbuild from lowering
+    // Vite 7 raised the default target to chrome107/firefox104/safari16, which stops the build from lowering
     // native private fields and `??=` and so raises the minimum browser version of every page. These are
     // the targets Vite 5 built for, which this app shipped with: raising the floor should be a decision.
     target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Split heavy vendor libs into separate cached chunks.
         // Each chunk is independently cached — an app code change no longer
         // busts the MUI / react-admin / chart.js cache in the browser.
         //
-        // Function form on purpose: the object form drags every transitive
-        // dependency of a listed package into its chunk, so react/jsx-runtime
-        // landed in vendor-charts and @tanstack/react-query (imported eagerly by
-        // main.jsx) in vendor-react-admin. Every page then statically imported
-        // the admin/chart/MUI stack (~300 kB gzip) and /login preloaded it all.
-        // Here each module is assigned by package path, so only the packages the
-        // app shell needs (react, react-dom, react-router, react-query) sit in
-        // the eagerly loaded vendor-react chunk; the others are lazy-only.
-        manualChunks(id) {
-          if (!id.includes('node_modules')) return
-          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler|@tanstack)\//.test(id)) return 'vendor-react'
-          if (/node_modules\/(@mui|@emotion)\//.test(id)) return 'vendor-mui'
-          if (/node_modules\/(chart\.js|react-chartjs-2|@kurkle)\//.test(id)) return 'vendor-charts'
-          if (/node_modules\/(react-admin|ra-[a-z0-9-]+)\//.test(id)) return 'vendor-react-admin'
-          if (/node_modules\/emoji-picker-react\//.test(id)) return 'vendor-emoji'
-          // Both are loaded with dynamic imports by the project viewers (3D models, source
-          // files) and must never land in the eagerly loaded chunks.
-          if (/node_modules\/three\//.test(id)) return 'vendor-three'
-          if (/node_modules\/highlight\.js\//.test(id)) return 'vendor-hljs'
+        // A group also takes the dependencies of its modules that no earlier group
+        // has claimed, so the order matters: vendor-react, the one chunk the app
+        // shell loads eagerly, comes first. Vite 8's manualChunks does not rank
+        // groups like this and left every page importing the MUI and chart stacks.
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|@tanstack)[\\/]/ },
+            { name: 'vendor-mui', test: /node_modules[\\/](@mui|@emotion)[\\/]/ },
+            { name: 'vendor-charts', test: /node_modules[\\/](chart\.js|react-chartjs-2|@kurkle)[\\/]/ },
+            { name: 'vendor-react-admin', test: /node_modules[\\/](react-admin|ra-[a-z0-9-]+)[\\/]/ },
+            { name: 'vendor-emoji', test: /node_modules[\\/]emoji-picker-react[\\/]/ },
+            // Both are loaded with dynamic imports by the project viewers (3D models, source
+            // files) and must never land in the eagerly loaded chunks.
+            { name: 'vendor-three', test: /node_modules[\\/]three[\\/]/ },
+            { name: 'vendor-hljs', test: /node_modules[\\/]highlight\.js[\\/]/ },
+          ],
         },
       },
     },

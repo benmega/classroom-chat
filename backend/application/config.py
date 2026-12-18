@@ -204,6 +204,11 @@ class Config:
     )
     SESSION_STALE_TIMEOUT_MINUTES = int(os.getenv("SESSION_STALE_TIMEOUT_MINUTES", 10))
 
+    # Admins sign in with a password and a code from an authenticator app
+    # (services/two_factor.py). Off only under test, where most tests sign in by
+    # writing the session; tests/app/test_two_factor.py turns it back on.
+    ADMIN_TWO_FACTOR_REQUIRED = True
+
     # Number of reverse proxies in front of the app whose X-Forwarded-* headers
     # are trusted (werkzeug ProxyFix). 0 ignores them.
     TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", 0))
@@ -227,6 +232,7 @@ class TestingConfig(Config):
     SERVER_NAME = "localhost:8000"
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
+    ADMIN_TWO_FACTOR_REQUIRED = False
 
 
 class ProductionConfig(Config):

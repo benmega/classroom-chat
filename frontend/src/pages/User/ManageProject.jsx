@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Save, Trash2, Upload, Link as LinkIcon, Video, Code, Camera, Image as ImageIcon, ExternalLink, Play, Youtube, ArrowRight, ArrowLeft, AlertCircle, Box, FileCode, FolderUp, Images, Files, HelpCircle } from 'lucide-react';
+import { Save, Trash2, Upload, Link as LinkIcon, Video, Code, Camera, Image as ImageIcon, ExternalLink, Play, ArrowRight, ArrowLeft, AlertCircle, Box, FileCode, FolderUp, Images, Files, HelpCircle } from 'lucide-react';
 import AccessDenied from '../Error/AccessDenied';
 import NotFound from '../Error/NotFound';
 import useAuthStore from '../../store/useAuthStore';
@@ -330,7 +330,7 @@ const ManageProject = () => {
                                         </div>
                                         
                                         <div className="video-input-wrapper">
-                                            <Youtube size={16} className="input-icon-inside" />
+                                            <Video size={16} className="input-icon-inside" />
                                             <input 
                                                 type="text" 
                                                 name="video_url" 
