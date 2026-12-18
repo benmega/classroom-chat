@@ -19,6 +19,7 @@ from application.models.project_file import PROJECT_FILES_DIR, ProjectFile
 from application.models.project_template import ProjectTemplate
 from application.models.skill import Skill
 from application.models.user import MIN_PASSWORD_LENGTH, User, save_new_user
+from application.services import two_factor
 from application.utilities.db_helpers import is_reserved_username
 from application.utilities.helper_functions import allowed_file, get_s3_client, utcnow_naive
 from application.utilities.image_upload import (
@@ -108,24 +109,15 @@ def login():
                 flash("Your account is awaiting admin approval.", "warning")
                 return redirect(url_for("user.login"))
 
-            session["user"] = user_obj.id
-            session.permanent = True
-            User.set_online(user_obj.id)
-
             base_ducks = user_obj.daily_duck_base(password)
-            awarded = user_obj.award_daily_duck(amount=base_ducks)
-            if awarded:
-                db.session.commit()
+            if two_factor.required(user_obj):
+                # Not signed in yet: the code step (login_two_factor) does that
+                return two_factor.begin(user_obj, base_ducks), 200
 
-            from application.services.achievement_engine import evaluate_user
-            evaluate_user(user_obj)
+            awarded = _sign_in(user_obj, base_ducks)
 
             if request.is_json:
-                return {
-                    "user": user_obj.to_dict(),
-                    "awarded_duck": awarded,
-                    "daily_ducks": user_obj.daily_duck_total(base_ducks) if awarded else 0,
-                }, 200
+                return _signed_in_answer(user_obj, base_ducks, awarded), 200
 
             flash("Login successful!", "success")
             if awarded:
@@ -140,6 +132,54 @@ def login():
     if request.is_json or request.accept_mimetypes.accept_json:
         return {"error": "Method not allowed for JSON. Use POST to login."}, 405
     return "Login Page", 200
+
+
+def _sign_in(user_obj, base_ducks):
+    """Start ``user_obj``'s session; return whether today's daily duck was awarded."""
+    session["user"] = user_obj.id
+    session.permanent = True
+    two_factor.forget()
+    User.set_online(user_obj.id)
+
+    awarded = user_obj.award_daily_duck(amount=base_ducks)
+    if awarded:
+        db.session.commit()
+
+    from application.services.achievement_engine import evaluate_user
+    evaluate_user(user_obj)
+    return awarded
+
+
+def _signed_in_answer(user_obj, base_ducks, awarded):
+    return {
+        "user": user_obj.to_dict(),
+        "awarded_duck": awarded,
+        "daily_ducks": user_obj.daily_duck_total(base_ducks) if awarded else 0,
+    }
+
+
+def _two_factor_limit_key():
+    """Code attempts are limited per account as well as per address."""
+    return f"two-factor:{two_factor.pending_user_id() or get_remote_address()}"
+
+
+@user.route("/login/two-factor", methods=["POST"])
+@limiter.limit("10 per minute; 100 per hour", key_func=get_remote_address)
+@limiter.limit("10 per 10 minutes; 30 per hour", key_func=_two_factor_limit_key)
+def login_two_factor():
+    """The code step of an admin's login: a code from their authenticator app."""
+    data = request.get_json(silent=True) or {}
+    try:
+        user_obj, base_ducks = two_factor.finish(data.get("code"))
+    except two_factor.TwoFactorError as error:
+        answer = {"error": str(error)}
+        if error.expired:
+            answer["expired"] = True
+        return answer, 401
+
+    awarded = _sign_in(user_obj, base_ducks)
+    two_factor.mark_verified(user_obj)
+    return _signed_in_answer(user_obj, base_ducks, awarded), 200
 
 
 @user.route("/api/auth/status", methods=["GET"])
@@ -194,6 +234,7 @@ def logout():
     # The session ends first: a failure in the clean-up below (a locked
     # database, say) must not leave the user signed in.
     session.pop("user", None)
+    two_factor.forget()
     if user_id:
         # An open socket keeps the rooms and session it had at handshake time,
         # so it must not outlive this login (a different user may sign in next)

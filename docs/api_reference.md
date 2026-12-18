@@ -18,7 +18,8 @@ Routes decorated with `@api_response` return `{"status": "success" | "error", "d
 
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
-| `GET`, `POST /user/login` | public | Starts a session; returns the user and any daily currency awarded. POST limited to 10/minute and 100/hour per address |
+| `GET`, `POST /user/login` | public | Starts a session; returns the user and any daily currency awarded. For an admin it starts no session and answers `two_factor: verify`, or `setup` with `secret` and a `qr` data URI. POST limited to 10/minute and 100/hour per address |
+| `POST /user/login/two-factor` | public | An admin's code step: `{code}` from the authenticator; answers like a login. 401 `Wrong code.`, or `expired: true` when the password step must be redone (after 5 minutes). Limited per address and to 10 per 10 minutes and 30/hour per account |
 | `POST /user/signup` | public | Creates an unapproved student (an admin approves first); 5/minute, 30/hour |
 | `POST /user/logout` | public | Ends the session and disconnects the user's sockets. CSRF-checked unless the session already expired |
 | `GET /user/api/auth/status` | public | Current user, or the signed-out answer |
@@ -164,9 +165,11 @@ All `admin`. Modules are in `backend/application/routes/admin/`; routes are plai
 | `submission_routes.py` | `GET /submissions`, `GET /submissions/<id>/download`, `POST /submissions/<id>/mark-reviewed`, `DELETE /submissions/<id>` |
 | `parent_message_routes.py` | `GET /parent-messages`, `POST /parent-messages/<id>/resolve` (enveloped) |
 | `trade_routes.py` | `GET /pending_trades`, `POST /trade_action` |
-| `config_routes.py` | `POST /toggle-message-sending`, `/update_duck_multiplier`, `/add-banned-word` |
+| `config_routes.py` | `POST /toggle-message-sending`, `/update_duck_multiplier`, `/add-banned-word`; `GET`, `PUT /comment-prompt` (the "Generate comment" instructions; saving the built-in text goes back to the default; enveloped) |
 | `advanced_ops.py` | `POST /advanced/purge-history` (enveloped) |
 | `crud_routes.py` | Generic resource CRUD under `/api/admin/crud`: `GET /schema/<resource>`, `GET`, `POST /<resource>`, `GET`, `PUT`, `DELETE /<resource>/<id>`. Backs the react-admin panel at `/admin/advanced-crud` |
+
+The "Generate comment" prompt (`application/services/comment_generator.py`) is a part the server writes (the student's name, pronouns and the rule for using them, code and transcript) followed by the instructions an admin can edit, so that an edit cannot lose the student's data. In the instructions only `{subject}`, `{object}` and `{possessive}` are filled in, so that a wording change cannot break on other braces. The built-in instructions are not stored, so that later changes to them still apply.
 
 ## Webhooks and server
 

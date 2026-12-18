@@ -22,7 +22,7 @@ from sqlalchemy.orm import lazyload
 crud_bp = Blueprint("admin_crud", __name__)
 
 # Fields that should never be exposed or edited via the admin UI
-_PROTECTED_FIELDS = {"password_hash", "password"}
+_PROTECTED_FIELDS = {"password_hash", "password", "totp_secret", "totp_last_step"}
 
 # Query args that are list controls (or handled specially), never column filters
 _RESERVED_ARGS = {"_sort", "_order", "_start", "_end", "q", "id"}
@@ -336,7 +336,7 @@ def create(resource):
 
     params = _json_body()
     # Prevent mass assignment of sensitive fields
-    protected = {"password_hash", "password", "created_at"}
+    protected = _PROTECTED_FIELDS | {"created_at"}
     if resource.lower() not in {
         "course",
         "courses",
@@ -383,7 +383,7 @@ def update(resource, id):
 
     params = _json_body()
     # Prevent mass assignment of sensitive fields
-    protected = {"id", "password_hash", "password", "created_at"}
+    protected = _PROTECTED_FIELDS | {"id", "created_at"}
 
     # react-admin PUTs the whole record: ignore anything that is not a plain column
     columns = _columns(model)

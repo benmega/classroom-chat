@@ -18,12 +18,13 @@ CC_FILES = {
     "Estelle_WD1.pdf": "wd-1"
 }
 
+# Check the "FOR CHAPTER N" heading before adding a sample: some files are
+# misnamed (Anda_Ch1.pdf is a Chapter 2 certificate). No Chapter 4 sample yet,
+# so oz-4 falls back to the generic certificate.
 OZARIA_FILES = {
-    "Anda_Ch1.pdf": "oz-1",
+    "Nont_Ch1.pdf": "oz-1",
     "Anda_Ch2.pdf": "oz-2",
     "Nont_Ch3.pdf": "oz-3",
-    # Default oz-4 to use Ch3 sample as base
-    "Nont_Ch3_oz4": "oz-4"
 }
 
 ALIAS_MAP = {
@@ -44,17 +45,32 @@ ALIAS_MAP = {
     "oz-4": ["oz4", "ozaria4", "ozaria-4", "5f0cb0b7a2492bba0b3520df"],
 }
 
-def process_template(input_path, output_path, is_ozaria=False):
+def _name_lines(page):
+    """Lines in the name band (between the title and the "F O R" heading)."""
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            text = "".join(span["text"] for span in line["spans"]).strip()
+            x0, y0, x1, y1 = line["bbox"]
+            if not text or text.startswith(("CERTIFICATE", "F O R")):
+                continue
+            if 195 < (y0 + y1) / 2 < 245:
+                yield pymupdf.Rect(x0, y0, x1, y1)
+
+
+def process_template(input_path, output_path):
     if not os.path.exists(input_path):
         return False
 
     doc = pymupdf.open(input_path)
     page = doc[0]
-    # Ozaria name area: y=205-250; CodeCombat name area: y=190-255
-    rect = pymupdf.Rect(0, 205, page.rect.width, 250) if is_ozaria else pymupdf.Rect(0, 190, page.rect.width, 255)
-
-    page.draw_rect(rect, color=(1, 1, 1), fill=(1, 1, 1))
-    doc.save(output_path)
+    # Redact only a thin band through the middle of the sample student's name:
+    # every glyph it touches is removed from the PDF, while the title and
+    # course heading lines just above and below stay intact.
+    for r in _name_lines(page):
+        mid = (r.y0 + r.y1) / 2
+        page.add_redact_annot(pymupdf.Rect(r.x0 - 2, mid - 4, r.x1 + 2, mid + 4), fill=False)
+    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
+    doc.save(output_path, garbage=4, deflate=True)
     doc.close()
     print(f"Saved template to {output_path}")
     return True
@@ -72,16 +88,15 @@ def main():
         input_path = next((p for p in candidates if os.path.exists(p)), None)
         if input_path:
             output_path = os.path.join(OUTPUT_DIR, f"{slug}.pdf")
-            process_template(input_path, output_path, is_ozaria=False)
+            process_template(input_path, output_path)
 
     # Process Ozaria samples
     ozaria_dir = os.path.join(LOCAL_MOCKUPS_DIR, "Ozaria")
-    for key, slug in OZARIA_FILES.items():
-        filename = "Nont_Ch3.pdf" if key == "Nont_Ch3_oz4" else key
+    for filename, slug in OZARIA_FILES.items():
         input_path = os.path.join(ozaria_dir, filename)
         if os.path.exists(input_path):
             output_path = os.path.join(OUTPUT_DIR, f"{slug}.pdf")
-            process_template(input_path, output_path, is_ozaria=True)
+            process_template(input_path, output_path)
 
     # Clean up non-canonical alias files
     canonical_files = {f"{slug}.pdf" for slug in list(CC_FILES.values()) + list(OZARIA_FILES.values())}

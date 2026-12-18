@@ -60,7 +60,7 @@ frontend/src/
 
 ## Bundles and lazy loading
 
-Page chunks come from the `React.lazy` routes. `vite.config.js` `manualChunks` splits vendors by package path, so only the app-shell packages are loaded eagerly:
+Page chunks come from the `React.lazy` routes. `vite.config.js` `codeSplitting` groups split vendors by package path. `vendor-react` is listed first so it takes the dependencies it shares with later groups, which keeps those out of the eager load:
 
 | Chunk | Contents | Loaded |
 |-|-|-|

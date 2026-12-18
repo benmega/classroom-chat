@@ -369,4 +369,97 @@ describe('Login Component', () => {
       expect(screen.getByLabelText('Password', { selector: 'input' })).toHaveValue('secret');
     });
   });
+  describe('two-factor sign-in', () => {
+    const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+    const setupResponse = () =>
+      http.post('*/user/login', () =>
+        HttpResponse.json({ two_factor: 'setup', secret: SECRET, qr: 'data:image/svg+xml,qr' })
+      );
+    const verifyResponse = () => http.post('*/user/login', () => HttpResponse.json({ two_factor: 'verify' }));
+    const adminReply = () =>
+      http.post('*/user/login/two-factor', () =>
+        HttpResponse.json({ user: { id: 2, username: 'teacher', role: 'admin' }, awarded_duck: false })
+      );
+    const submitCode = (value) => {
+      fireEvent.change(screen.getByLabelText('Authenticator code'), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: /Verify/i }));
+    };
+
+    it('shows the QR code and grouped secret on first sign-in, then signs in with the code', async () => {
+      server.use(setupResponse(), adminReply());
+      renderWithProviders(<Login />);
+
+      signInAs('teacher', 'password123');
+
+      expect(await screen.findByRole('heading', { name: 'Set up two\u2011factor' })).toBeInTheDocument();
+      expect(screen.getByAltText('QR code for your authenticator app')).toHaveAttribute('src', 'data:image/svg+xml,qr');
+      expect(screen.getByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText(/Password/i)).not.toBeInTheDocument();
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+      submitCode('123 456');
+
+      await waitFor(() => expect(window.location.pathname).toBe('/chat'));
+      expect(toast.success).toHaveBeenCalledWith('Login successful!');
+      expect(useAuthStore.getState().user.username).toBe('teacher');
+    });
+
+    it('asks for the code without a QR code once an authenticator is set up', async () => {
+      server.use(verifyResponse());
+      renderWithProviders(<Login />);
+
+      signInAs('teacher', 'password123');
+
+      expect(await screen.findByRole('heading', { name: 'Two\u2011factor code' })).toBeInTheDocument();
+      const input = screen.getByLabelText('Authenticator code');
+      expect(input).toHaveAttribute('id', 'two-factor-code');
+      expect(input).toHaveAttribute('autocomplete', 'one-time-code');
+      expect(screen.queryByAltText('QR code for your authenticator app')).not.toBeInTheDocument();
+    });
+
+    it('toasts a wrong code, clears it and stays on the code step', async () => {
+      server.use(
+        verifyResponse(),
+        http.post('*/user/login/two-factor', () => HttpResponse.json({ error: 'Wrong code.' }, { status: 401 }))
+      );
+      renderWithProviders(<Login />);
+      signInAs('teacher', 'password123');
+      await screen.findByLabelText('Authenticator code');
+
+      submitCode('000000');
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Wrong code.'));
+      expect(screen.getByLabelText('Authenticator code')).toHaveValue('');
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    });
+
+    it('goes back to the password form when the pending login expired', async () => {
+      server.use(
+        verifyResponse(),
+        http.post('*/user/login/two-factor', () =>
+          HttpResponse.json({ error: 'Log in again.', expired: true }, { status: 401 })
+        )
+      );
+      renderWithProviders(<Login />);
+      signInAs('teacher', 'password123');
+      await screen.findByLabelText('Authenticator code');
+
+      submitCode('123456');
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Log in again.'));
+      expect(await screen.findByPlaceholderText(/Password/i)).toHaveValue('');
+    });
+
+    it('goes back to the password form with Back', async () => {
+      server.use(verifyResponse());
+      renderWithProviders(<Login />);
+      signInAs('teacher', 'password123');
+      await screen.findByLabelText('Authenticator code');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+      expect(screen.getByPlaceholderText(/Password/i)).toBeInTheDocument();
+      expect(screen.queryByLabelText('Authenticator code')).not.toBeInTheDocument();
+    });
+  });
 });

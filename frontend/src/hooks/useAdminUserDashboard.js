@@ -71,8 +71,8 @@ export const useAdminUserDashboard = (userId) => {
         setPassChapterLoading(true);
         try {
             const res = await client.post(`/api/admin/user/${userId}/pass_chapter_preview`, { course_id: selectedChapterId });
-            if (res.data.success) {
-                setPassPreview(res.data.preview);
+            if (res.data.status === 'success') {
+                setPassPreview(res.data.data.preview);
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to preview chapter pass'));
@@ -89,7 +89,7 @@ export const useAdminUserDashboard = (userId) => {
         setPassChapterLoading(true);
         try {
             const res = await client.post(`/api/admin/user/${userId}/pass_chapter`, { course_id: selectedChapterId, award_ducks: choice === true });
-            if (res.data.success) {
+            if (res.data.status === 'success') {
                 
                 setPassPreview(null);
                 setSelectedChapterId('');
