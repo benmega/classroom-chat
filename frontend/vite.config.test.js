@@ -99,9 +99,9 @@ describe('lucide per-icon import rewrite', () => {
   it('rewrites named imports to per-icon paths, keeping aliases and dropping the Icon suffix', () => {
     const out = plugin.transform("import { Send, ArrowRightIcon, Gamepad2 as Pad } from 'lucide-react'", 'C:/repo/frontend/src/A.jsx')
     expect(out).toBe([
-      "import Send from 'lucide-react/dist/esm/icons/send';",
-      "import ArrowRightIcon from 'lucide-react/dist/esm/icons/arrow-right';",
-      "import Pad from 'lucide-react/dist/esm/icons/gamepad-2';",
+      "import Send from 'lucide-react/icons/send';",
+      "import ArrowRightIcon from 'lucide-react/icons/arrow-right';",
+      "import Pad from 'lucide-react/icons/gamepad-2';",
     ].join('\n'))
   })
 

@@ -31,7 +31,7 @@ function lucideOptimize() {
             baseName = baseName.replace(/Icon$/, '');
           }
           const kebabName = baseName.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z])([A-Z][a-z])/g, '$1-$2').replace(/([a-zA-Z])([0-9])/g, '$1-$2').toLowerCase();
-          return `import ${localName} from 'lucide-react/dist/esm/icons/${kebabName}';`;
+          return `import ${localName} from 'lucide-react/icons/${kebabName}';`;
         }).join('\n');
       });
     }
