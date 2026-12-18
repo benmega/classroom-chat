@@ -55,6 +55,20 @@ def test_production_start_leaves_an_empty_database_empty(start_app, caplog):
     assert "Database schema drift" not in caplog.text
 
 
+def test_production_start_survives_a_schema_behind_the_models(start_app, caplog):
+    """deploy.sh loads the app before 'flask db upgrade' adds a new column to a table."""
+    start_app(TestingConfig)
+    with start_app(TestingConfig).app_context():
+        db.session.execute(sa.text("ALTER TABLE configuration DROP COLUMN comment_prompt"))
+        db.session.commit()
+
+    with caplog.at_level("WARNING", logger="application"):
+        app = start_app(ProductionConfig)
+
+    assert "The database schema is behind the models" in caplog.text
+    assert app.test_client().get("/server/live").status_code == 200
+
+
 def test_production_start_does_not_add_a_missing_table(start_app):
     start_app(TestingConfig)  # builds every table
     with start_app(TestingConfig).app_context():

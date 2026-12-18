@@ -28,6 +28,7 @@ from flask_limiter import RateLimitExceeded
 from flask_talisman import Talisman
 from flask_wtf.csrf import generate_csrf
 from sqlalchemy import inspect
+from sqlalchemy.exc import OperationalError
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -224,7 +225,16 @@ def create_app(config_class=None):
         if not running_flask_db:
             if inspect(db.engine).has_table(Configuration.__tablename__):
                 # Ensure the default configuration exists, including on a fresh DB
-                ensure_default_configuration()
+                try:
+                    ensure_default_configuration()
+                except OperationalError as exc:
+                    # The tables exist but the schema is behind the models (deploy.sh loads
+                    # the app before 'flask db upgrade' has added a new column)
+                    db.session.rollback()
+                    logger.warning(
+                        "The database schema is behind the models: skipping the default "
+                        f"configuration until the migrations have run ({exc.orig})."
+                    )
             else:
                 # Production before deploy.sh has created the schema
                 logger.warning(
