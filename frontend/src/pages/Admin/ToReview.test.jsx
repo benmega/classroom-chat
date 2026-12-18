@@ -514,6 +514,19 @@ describe('ToReview Component', () => {
         expect(client.post).toHaveBeenCalledTimes(1);
       });
 
+      it('leaves a trade handled on its own card out of a later bulk run', async () => {
+        await loadItems({ trades }, 'Duck Trades');
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+
+        fireEvent.click(screen.getByText(/Select All/).previousSibling);
+        fireEvent.click(screen.getAllByRole('button', { name: /Approve Trade/ })[0]);
+        await waitFor(() => expect(screen.getByText('Select All (1)')).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: /Reject Selected/ }));
+
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(2));
+        expect(showConfirm).toHaveBeenLastCalledWith('Reject 1 trade? This cannot be undone.', expect.anything());
+      });
+
       it('keeps everything selected when a bulk confirmation is cancelled', async () => {
         await loadItems({ trades }, 'Duck Trades');
         showConfirm.mockResolvedValue(false);
@@ -564,6 +577,39 @@ describe('ToReview Component', () => {
         await waitFor(() => expect(showConfirm).toHaveBeenCalledTimes(1));
         expect(client.post).not.toHaveBeenCalled();
         expect(screen.getByRole('heading', { name: 'New Kid' })).toBeInTheDocument();
+      });
+
+      it('leaves an account approved on its own card out of a later bulk reject', async () => {
+        await loadItems({ users: pendingUsers }, 'Account Signups');
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+
+        fireEvent.click(screen.getByText(/Select All/).previousSibling);
+        fireEvent.click(screen.getAllByRole('button', { name: /Approve Account/ })[0]);
+        await waitFor(() => expect(screen.queryByText('@newkid')).not.toBeInTheDocument());
+        expect(screen.getByText('Select All (1)')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Reject Selected/ }));
+
+        await waitFor(() => expect(screen.queryByText('@newkid2')).not.toBeInTheDocument());
+        expect(showConfirm).toHaveBeenCalledWith(
+          'Are you sure you want to reject and delete 1 user?',
+          { title: 'Reject Users', destructive: true }
+        );
+        expect(client.post.mock.calls.map(([url]) => url)).toEqual([
+          '/api/admin/approve_user/31',
+          '/api/admin/reject_user/32',
+        ]);
+      });
+
+      it('disables the bulk buttons once every selected account was handled on its own card', async () => {
+        await loadItems({ users: pendingUsers }, 'Account Signups');
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Select account signup for @newkid' }));
+        fireEvent.click(screen.getAllByRole('button', { name: /Approve Account/ })[0]);
+
+        await waitFor(() => expect(screen.getByText('Select All (0)')).toBeInTheDocument());
+        expect(screen.getByRole('button', { name: /Reject Selected/ })).toBeDisabled();
       });
 
       it('summarises bulk failures instead of swallowing them and keeps the failed users selected', async () => {

@@ -91,6 +91,13 @@ def get_feed():
         before_id = request.args.get("before_id", type=int)
         classroom_id = request.args.get("classroom_id", type=str)
 
+        if (
+            classroom_id
+            and user.role != "admin"
+            and classroom_id not in {c.id for c in user.classrooms}
+        ):
+            return jsonify({"success": False, "error": "Forbidden: You are not in this classroom"}), 403
+
         message_ids = _visible_message_ids(user, classroom_id, before_id, limit)
 
         if message_ids:

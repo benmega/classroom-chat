@@ -178,6 +178,10 @@ const ToReview = () => {
 
     const [selectedUsers, setSelectedUsers] = useState(new Set());
     const [selectedTrades, setSelectedTrades] = useState(new Set());
+    // Bulk actions use only what is still listed: an item handled on its own card leaves
+    // the list but its id stays in the Set above.
+    const selectedUserIds = pendingUsers.filter(u => selectedUsers.has(u.id)).map(u => u.id);
+    const selectedTradeIds = trades.filter(t => selectedTrades.has(t.id)).map(t => t.id);
 
     // Certificate waiting for a rejection reason; the reason modal is open while this is set.
     const [rejectingCertId, setRejectingCertId] = useState(null);
@@ -424,11 +428,12 @@ const ToReview = () => {
     };
 
     const handleBulkUserApproval = async (action) => {
-        if (selectedUsers.size === 0) return;
-        if (action === 'reject' && !await showConfirm(`Are you sure you want to reject and delete ${selectedUsers.size} users?`, { title: 'Reject Users', destructive: true })) return;
+        if (selectedUserIds.length === 0) return;
+        const count = selectedUserIds.length;
+        if (action === 'reject' && !await showConfirm(`Are you sure you want to reject and delete ${count} ${count === 1 ? 'user' : 'users'}?`, { title: 'Reject Users', destructive: true })) return;
         
         setIsProcessing('bulk-user');
-        const ids = Array.from(selectedUsers);
+        const ids = selectedUserIds;
         const failures = [];
         for (const id of ids) {
             const reason = await handleUserApproval(id, action, true);
@@ -477,9 +482,9 @@ const ToReview = () => {
     };
 
     const handleBulkTradeApproval = async (action) => {
-        if (selectedTrades.size === 0) return;
+        if (selectedTradeIds.length === 0) return;
 
-        const count = selectedTrades.size;
+        const count = selectedTradeIds.length;
         const noun = count === 1 ? 'trade' : 'trades';
         if (!await showConfirm(
             action === 'approve'
@@ -493,7 +498,7 @@ const ToReview = () => {
         )) return;
 
         setIsProcessing('bulk-trade');
-        const ids = Array.from(selectedTrades);
+        const ids = selectedTradeIds;
         const failures = [];
         for (const id of ids) {
             const reason = await handleTradeApproval(id, action, true);
@@ -1383,20 +1388,20 @@ const ToReview = () => {
                             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, cursor: 'pointer' }}>
                                 <input 
                                     type="checkbox" 
-                                    checked={selectedUsers.size === pendingUsers.length && pendingUsers.length > 0} 
+                                    checked={selectedUserIds.length === pendingUsers.length && pendingUsers.length > 0}
                                     onChange={(e) => {
                                         if (e.target.checked) setSelectedUsers(new Set(pendingUsers.map(u => u.id)));
                                         else setSelectedUsers(new Set());
                                     }}
                                     style={{ width: '16px', height: '16px', cursor: 'pointer' }}
                                 />
-                                <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>Select All ({selectedUsers.size})</span>
+                                <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>Select All ({selectedUserIds.length})</span>
                             </label>
                             <div style={{ display: 'flex', gap: '8px' }}>
-                                <button className="btn-reject" onClick={() => handleBulkUserApproval('reject')} disabled={selectedUsers.size === 0 || isProcessing === 'bulk-user'}>
+                                <button className="btn-reject" onClick={() => handleBulkUserApproval('reject')} disabled={selectedUserIds.length === 0 || isProcessing === 'bulk-user'}>
                                     <XCircle size={16} /> Reject Selected
                                 </button>
-                                <button className="btn-approve" onClick={() => handleBulkUserApproval('approve')} disabled={selectedUsers.size === 0 || isProcessing === 'bulk-user'}>
+                                <button className="btn-approve" onClick={() => handleBulkUserApproval('approve')} disabled={selectedUserIds.length === 0 || isProcessing === 'bulk-user'}>
                                     <CheckCircle size={16} /> Approve Selected
                                 </button>
                             </div>
@@ -1408,20 +1413,20 @@ const ToReview = () => {
                             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, cursor: 'pointer' }}>
                                 <input 
                                     type="checkbox" 
-                                    checked={selectedTrades.size === trades.length && trades.length > 0} 
+                                    checked={selectedTradeIds.length === trades.length && trades.length > 0}
                                     onChange={(e) => {
                                         if (e.target.checked) setSelectedTrades(new Set(trades.map(t => t.id)));
                                         else setSelectedTrades(new Set());
                                     }}
                                     style={{ width: '16px', height: '16px', cursor: 'pointer' }}
                                 />
-                                <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>Select All ({selectedTrades.size})</span>
+                                <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>Select All ({selectedTradeIds.length})</span>
                             </label>
                             <div style={{ display: 'flex', gap: '8px' }}>
-                                <button className="btn-reject" onClick={() => handleBulkTradeApproval('reject')} disabled={selectedTrades.size === 0 || isProcessing === 'bulk-trade'}>
+                                <button className="btn-reject" onClick={() => handleBulkTradeApproval('reject')} disabled={selectedTradeIds.length === 0 || isProcessing === 'bulk-trade'}>
                                     <XCircle size={16} /> Reject Selected
                                 </button>
-                                <button className="btn-approve" onClick={() => handleBulkTradeApproval('approve')} disabled={selectedTrades.size === 0 || isProcessing === 'bulk-trade'}>
+                                <button className="btn-approve" onClick={() => handleBulkTradeApproval('approve')} disabled={selectedTradeIds.length === 0 || isProcessing === 'bulk-trade'}>
                                     <CheckCircle size={16} /> Approve Selected
                                 </button>
                             </div>
