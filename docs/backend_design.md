@@ -13,8 +13,8 @@ Flask 3, Flask-SQLAlchemy, Flask-Migrate (Alembic), Flask-SocketIO on gevent, Fl
 - applies Talisman (HTTPS forced in production) and CORS with the config's origins and credentials on; Socket.IO gets the same origin list, because `*` is blocked by browsers on credentialed requests;
 - wraps the WSGI app in `ProxyFix` when `TRUSTED_PROXY_COUNT` is above 0 (1 in production behind nginx, 0 elsewhere), so a forwarded header can never spoof `127.0.0.1` past dev-login's localhost guard;
 - initialises the extensions (`application/extensions.py`); a failed Socket.IO or scheduler init stops start-up, except under `TESTING`;
-- registers the blueprints (`routes/__init__.py`, plus `sandbox_bp` under `/api`) and the `flask seed` command;
-- loads the logged-in user into `g.user` in `before_request`, sets the readable `csrf_token_v2` cookie in `after_request`, and maps `RequestEntityTooLarge` to 413 and `RateLimitExceeded` to a JSON 429.
+- registers the blueprints (`routes/__init__.py`, plus `sandbox_bp` under `/api`) and the `flask seed` and `flask two-factor-reset` commands;
+- loads the logged-in user into `g.user` in `before_request` (signing out an admin session that has not passed two-factor), sets the readable `csrf_token_v2` cookie in `after_request`, and maps `RequestEntityTooLarge` to 413 and `RateLimitExceeded` to a JSON 429.
 
 `MAX_CONTENT_LENGTH` is 25 MB. The endpoints in `LARGE_UPLOAD_ENDPOINTS` (project create and edit, work submissions) get 2 GB. The hook that raises the limit is registered before `csrf.init_app`, because CSRF parses multipart bodies under whatever limit is in force.
 
@@ -60,6 +60,7 @@ Logic that more than one route needs lives in `application/services/` (achieveme
 - Sessions are cookie-based Flask sessions (`session["user"]` is the user id), permanent, with a 10-hour lifetime.
 - `@require_login` (`decorators/login_required.py`) answers an anonymous request with a JSON 401, whatever the client accepts. `@admin_only` (`decorators/admin_required.py`) answers 401 when anonymous and 403 when `role` is not `admin`.
 - Roles on `users.role`: `student`, `parent`, `observer` (read-only access to every student) and `admin`. Checks beyond `admin_only` are inline in the route, so read the handler; the quiz admin routes, for one, use `@require_login` plus an in-route admin check.
+- Admins sign in with a password and then a six-digit code from an authenticator app (TOTP, `services/two_factor.py`): the password step answers `two_factor: setup` (with a QR code, the first time) or `verify` instead of a session, and `POST /user/login/two-factor` signs in. Every request and socket connect turns away an admin session that has not passed the code step, so sessions from before the rule, dev-login aside, end. A lost phone: `flask two-factor-reset <username>` on the server, and the next login sets up a new one. Off in `TestingConfig` only, because most tests write the session directly; `tests/app/test_two_factor.py` turns it on.
 - Signup creates an unapproved student and an admin approves before login works. Parents sign in through Cognito, not the password form.
 - CSRF (Flask-WTF) is on in production only. The frontend echoes the `csrf_token_v2` cookie as a header on mutating requests. `csrf.exempt` routes: login, signup, the webhooks, `/challenge/submit` and two sandbox admin routes. Logout checks the token itself, so a session that already expired is answered as signed out rather than with a 400.
 - Rate limits (`extensions.py`): 50/second, 500/minute, 2000/hour and 20000/day by default, counted per user id when logged in and per client address otherwise; routes add their own with `@limiter.limit`. The decorator must sit below `@bp.route`, or it is not applied.

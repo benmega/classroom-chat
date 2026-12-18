@@ -582,4 +582,56 @@ describe('useAuthStore', () => {
     expect(state.user).toBeNull();
     expect(state.isServerOffline).toBe(true);
   });
+  describe('two-factor login', () => {
+    it('login hands back the two-factor step without signing in', async () => {
+      server.use(
+        http.post('*/user/login', () =>
+          HttpResponse.json({ two_factor: 'setup', secret: 'ABCD', qr: 'data:image/svg+xml,x' })
+        )
+      );
+
+      const result = await useAuthStore.getState().login('teacher', 'pw');
+
+      expect(result).toEqual({ success: false, twoFactor: { mode: 'setup', secret: 'ABCD', qr: 'data:image/svg+xml,x' } });
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(useAuthStore.getState().user).toBeNull();
+    });
+
+    it('verifyTwoFactor signs in on a right code', async () => {
+      server.use(
+        http.post('*/user/login/two-factor', () =>
+          HttpResponse.json({ user: { id: 2, username: 'teacher', role: 'admin' }, awarded_duck: true, daily_ducks: 1 })
+        )
+      );
+
+      const result = await useAuthStore.getState().verifyTwoFactor('123456');
+
+      expect(result).toEqual({ success: true, awarded_duck: true, daily_ducks: 1, role: 'admin' });
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+      expect(useAuthStore.getState().user.username).toBe('teacher');
+    });
+
+    it('verifyTwoFactor reports a wrong code as not expired', async () => {
+      server.use(
+        http.post('*/user/login/two-factor', () => HttpResponse.json({ error: 'Wrong code.' }, { status: 401 }))
+      );
+
+      const result = await useAuthStore.getState().verifyTwoFactor('000000');
+
+      expect(result).toEqual({ success: false, error: 'Wrong code.', expired: false });
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    });
+
+    it('verifyTwoFactor reports an expired pending login', async () => {
+      server.use(
+        http.post('*/user/login/two-factor', () =>
+          HttpResponse.json({ error: 'Log in again.', expired: true }, { status: 401 })
+        )
+      );
+
+      const result = await useAuthStore.getState().verifyTwoFactor('123456');
+
+      expect(result).toMatchObject({ success: false, error: 'Log in again.', expired: true });
+    });
+  });
 });

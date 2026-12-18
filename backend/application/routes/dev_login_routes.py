@@ -17,6 +17,7 @@ WARNING: This route must NEVER be enabled in production.
 import os
 
 from application.models.user import User
+from application.services import two_factor
 from application.utilities.spa import VITE_DEV_URL
 from flask import (
     Blueprint,
@@ -99,6 +100,8 @@ def _perform_login(user_obj: User):
     """Internal helper to establish the session for a user."""
     session["user"] = user_obj.id
     session.permanent = True
+    # Development and localhost only (see _guard_response), so it skips the admin code step
+    two_factor.mark_verified(user_obj)
     User.set_online(user_obj.id)
 
     from application.services.achievement_engine import evaluate_user

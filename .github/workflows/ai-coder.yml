@@ -158,7 +158,7 @@ jobs:
 
       - name: Upload Agent Patch
         if: steps.export.outputs.has_patch == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: agent-patch
           path: ${{ runner.temp }}/agent.patch
@@ -185,7 +185,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref || github.event.repository.default_branch }}
 
       - name: Download Agent Patch
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: agent-patch
           path: ${{ runner.temp }}/agent-patch
@@ -213,7 +213,7 @@ jobs:
 
       - name: Create Pull Request (New Issue)
         if: github.event.pull_request == null
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.MY_WORKFLOW_TOKEN }}
           commit-message: "AI Agent: Initial fix for #${{ github.event.issue.number }}"

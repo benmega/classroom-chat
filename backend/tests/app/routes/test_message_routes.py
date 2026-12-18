@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+import pytest
 from application import db
 from application.constants import GLOBAL_CLASSROOM_ID
 from application.extensions import socketio
@@ -100,6 +101,56 @@ def test_get_feed_student(client, init_db, sample_user, sample_classroom):
     assert "classroom msg" in contents
     assert "invisible" in contents
     assert "other invisible" not in contents
+
+
+def _classroom_message(classroom, author):
+    msg = Message(user_id=author.id, content="classroom msg", is_global=False)
+    db.session.add(msg)
+    msg.target_classrooms.append(classroom)
+    db.session.commit()
+    return msg
+
+
+@pytest.mark.parametrize("role", ["student", "observer"])
+def test_get_feed_of_a_classroom_the_user_is_not_in_is_forbidden(
+    client, init_db, sample_user, sample_admin, role
+):
+    sample_user.role = role
+    mine = ClassroomFactory(name="Mine")
+    mine.users.append(sample_user)
+    other = ClassroomFactory(name="Other")
+    _classroom_message(other, sample_admin)
+    _login(client, sample_user)
+
+    response = client.get(f"/message/api/feed?classroom_id={other.id}")
+
+    assert response.status_code == 403
+    data = response.get_json()
+    assert data["success"] is False
+    assert "messages" not in data
+
+
+def test_get_feed_filtered_by_the_users_own_classroom(client, init_db, sample_user, sample_admin):
+    mine = ClassroomFactory(name="Mine")
+    mine.users.append(sample_user)
+    msg = _classroom_message(mine, sample_admin)
+    _login(client, sample_user)
+
+    response = client.get(f"/message/api/feed?classroom_id={mine.id}")
+
+    assert response.status_code == 200
+    assert [m["id"] for m in response.get_json()["messages"]] == [msg.id]
+
+
+def test_get_feed_filtered_by_any_classroom_for_an_admin(client, init_db, sample_user, sample_admin):
+    classroom = ClassroomFactory()
+    msg = _classroom_message(classroom, sample_user)
+    _login(client, sample_admin)
+
+    response = client.get(f"/message/api/feed?classroom_id={classroom.id}")
+
+    assert response.status_code == 200
+    assert [m["id"] for m in response.get_json()["messages"]] == [msg.id]
 
 
 def test_get_feed_before_id(client, init_db, sample_user):

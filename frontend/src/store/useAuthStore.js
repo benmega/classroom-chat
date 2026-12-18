@@ -30,6 +30,21 @@ const fetchAuthStatus = async () => {
   return response.data.data;
 };
 
+// What a successful password or two-factor login does: sign the user in and report what to welcome them with
+const signIn = (set, data) => {
+  const { user } = data;
+  const completedChallenges = user.completed_challenges_count ?? 0;
+  const savedOverride = getHamburgerOverride(user.username);
+  const progress = savedOverride !== null ? savedOverride : Math.min(completedChallenges / 10, 1.0);
+  set({ user, isAuthenticated: true, hamburgerProgress: progress });
+  return {
+    success: true,
+    awarded_duck: data.awarded_duck,
+    daily_ducks: data.daily_ducks,
+    role: user.role
+  };
+};
+
 const useAuthStore = create((set, get) => ({
   user: null,
   isAuthenticated: false,
@@ -86,26 +101,27 @@ const useAuthStore = create((set, get) => ({
   login: async (username, password) => {
     try {
       const response = await client.post('/user/login', { username, password });
-      const user = response.data.user;
-      const completedChallenges = user.completed_challenges_count ?? 0;
-      const savedOverride = getHamburgerOverride(user.username);
-      const progress = savedOverride !== null ? savedOverride : Math.min(completedChallenges / 10, 1.0);
-
-      set({ 
-        user, 
-        isAuthenticated: true,
-        hamburgerProgress: progress
-      });
-      return { 
-        success: true, 
-        awarded_duck: response.data.awarded_duck,
-        daily_ducks: response.data.daily_ducks,
-        role: user.role
-      };
+      const { two_factor: mode, secret, qr } = response.data;
+      // An admin's password was right but the session starts only after the code: no user yet
+      if (mode) return { success: false, twoFactor: { mode, secret, qr } };
+      return signIn(set, response.data);
     } catch (error) {
       return { 
         success: false, 
         error: getErrorMessage(error, 'Login failed') 
+      };
+    }
+  },
+
+  verifyTwoFactor: async (code) => {
+    try {
+      const response = await client.post('/user/login/two-factor', { code });
+      return signIn(set, response.data);
+    } catch (error) {
+      return {
+        success: false,
+        error: getErrorMessage(error, 'Verification failed'),
+        expired: Boolean(error.response?.data?.expired),
       };
     }
   },
