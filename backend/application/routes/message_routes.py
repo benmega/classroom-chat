@@ -84,7 +84,7 @@ def get_feed():
         if not user:
             return jsonify({"success": False, "error": "User not logged in"}), 401
 
-        if getattr(user, "role", None) == "parent":
+        if getattr(user, "role", None) in ("parent", "observer"):
             return jsonify({"success": False, "error": "Forbidden: Parents cannot access chat feed"}), 403
 
         limit = max(1, min(request.args.get("limit", 50, type=int), MAX_FEED_LIMIT))
@@ -167,7 +167,7 @@ def get_unread_count():
         if not user:
             return jsonify({"success": False, "error": "User not logged in"}), 401
 
-        if getattr(user, "role", None) == "parent":
+        if getattr(user, "role", None) in ("parent", "observer"):
             return jsonify({"success": False, "error": "Forbidden: Parents cannot access chat feed"}), 403
 
         last_read_id = request.args.get("last_read_id", type=int)

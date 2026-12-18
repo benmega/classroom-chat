@@ -23,6 +23,18 @@ def test_join_classroom_parent_forbidden(client, app):
     assert "Parents cannot join classrooms" in data.get("error", "")
 
 
+def test_join_classroom_observer_forbidden(client, app):
+    with app.app_context():
+        observer = UserFactory(role="observer")
+        o_id = observer.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = o_id
+
+    res = client.post("/api/classroom/join", json={"code": "AB3C9"})
+    assert res.status_code == 403
+
+
 def test_join_classroom_missing_code(client, app):
     with app.app_context():
         student = UserFactory(role="student")
