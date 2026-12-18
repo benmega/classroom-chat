@@ -1,3 +1,8 @@
+/* Containing block for .aap-dropdown */
+.admin-projects-page .user-search-group {
+    position: relative;
+}
+
 .aap-dropdown {
     position: absolute;
     top: 100%;
@@ -11,6 +16,19 @@
     max-height: 200px;
     overflow-y: auto;
     z-index: var(--z-dropdown);
+}
+
+.aap-dropdown .search-result-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    cursor: pointer;
+}
+
+.aap-dropdown .search-result-item:hover,
+.aap-dropdown .search-result-item:focus-visible {
+    background: var(--primary-light);
 }
 
 .aap-pill {
@@ -61,6 +79,27 @@
 
 .search-input-wrapper-styled { border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-secondary); padding: 0 16px; }
 .search-input-field-styled { border: none; background: transparent; padding: 12px; flex-grow: 1; }
+
+.search-input-wrapper-styled {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+}
+
+.search-input-wrapper-styled:focus-within {
+    box-shadow: var(--focus-ring);
+}
+
+.search-input-wrapper-styled .search-input-field-styled,
+.search-input-wrapper-styled:focus-within .search-input-field-styled {
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    outline: 2px solid transparent;
+}
 
 /* ManageProject.css (reused above) gives .form-control a 10% green focus glow; admin inputs use the shared ring */
 :where(.admin-projects-page) .form-control:focus {
@@ -115,6 +154,31 @@
 }
 
 
+/* ManageProject.css clips its page to one screen, so the form and the preview each scroll */
+@media (min-width: 801px) {
+    .admin-projects-page .page-header {
+        padding: 1.25rem 1.25rem 0;
+    }
+
+    .admin-projects-page .split-layout {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    .admin-projects-page .editor-pane,
+    .admin-projects-page .preview-pane {
+        min-height: 0;
+        overflow-y: auto;
+        padding: 1.25rem;
+    }
+
+    .admin-projects-page .editor-pane {
+        background: var(--bg-primary);
+        border-right: 1px solid var(--border-subtle);
+    }
+}
+
 @media (max-width: 800px) {
     /* ManageProject.css clips its page to one screen; here the page scrolls with the admin body */
     .admin-projects-page .manage-project-page {
@@ -131,41 +195,13 @@
         margin-bottom: 1rem;
     }
 
-    .admin-projects-page .user-search-group {
-        position: relative;
-    }
-
     .aap-dropdown {
         max-height: 40dvh;
     }
 
     .aap-dropdown .search-result-item {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
         min-height: 44px;
         padding: 0 0.75rem;
-    }
-
-    .search-input-wrapper-styled {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        min-height: 44px;
-    }
-
-    .search-input-wrapper-styled:focus-within {
-        box-shadow: var(--focus-ring);
-    }
-
-    .search-input-wrapper-styled .search-input-field-styled,
-    .search-input-wrapper-styled:focus-within .search-input-field-styled {
-        min-width: 0;
-        padding: 0;
-        background: transparent;
-        border: 0;
-        box-shadow: none;
-        outline: 2px solid transparent;
     }
 
     /* Icons, with the label only on the active tab; the text node stays in the DOM as the name */
