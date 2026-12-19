@@ -64,7 +64,9 @@ def purchase_item(item_id):
 
     # Deduct with one conditional UPDATE so concurrent purchases cannot read
     # the same balance; it shares a transaction with the purchase row below.
-    if not current_user.add_packets(-item_price, min_balance=0.0):
+    if not current_user.add_packets(
+        -item_price, min_balance=0.0, reason=f"Purchased {item.name}"
+    ):
         return jsonify({"message": "Not enough packets!"}), 400
 
     # Apply the perk immediately, claiming it so that a concurrent purchase of

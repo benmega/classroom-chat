@@ -20,7 +20,7 @@ there. What each table is for:
 | `skills`, `submissions`, `notes` | Profile skills, uploaded work, and note images |
 | `messages`, `message_classrooms`, `message_users`, `parent_messages` | Chat messages and their classroom and user targets; parent-to-teacher messages |
 | `banned_words`, `configuration` | Chat moderation words; the single row of global settings |
-| `duck_transactions`, `duck_trade_log`, `store_items`, `user_item_purchases` | The duck economy: balance changes, Bit Shift trades, the shop and purchases |
+| `duck_transactions`, `packet_transactions`, `duck_trade_log`, `store_items`, `user_item_purchases` | The duck and packet economy: balance changes (`User.add_ducks`, `User.add_packets` log each), Bit Shift trades, the shop and purchases |
 | `session_logs`, `connection_attempts` | Sessions for presence and analytics; parent connect-code attempts |
 | `quizzes`, `quiz_questions`, `quiz_assignments`, `quiz_attempts`, `quiz_rewards` | Student tests: see [student_tests.md](student_tests.md) |
 | `alembic_version` | Migration head; exists only where Alembic has run |

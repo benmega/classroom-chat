@@ -147,7 +147,11 @@ def handle_project_review(project_id):
         if project.packets_awarded and project.packets_awarded > 0:
             student = project.user
             if student:
-                student.packets = max(0.0, (student.packets or 0.0) - project.packets_awarded)
+                # Never retract below zero
+                retract = min(project.packets_awarded, student.packets or 0.0)
+                student.add_packets(
+                    -retract, reason=f"Project sent back: {project.name}"
+                )
 
         project.packets_awarded = 0.0
         project.status = "rejected"
@@ -167,8 +171,14 @@ def handle_project_review(project_id):
         newly_approved = project.status != "approved"
         if student:
             previous_award = project.packets_awarded or 0.0
-            diff = packet_reward - previous_award
-            student.packets = (student.packets or 0.0) + diff
+            student.add_packets(
+                packet_reward - previous_award,
+                reason=(
+                    f"Project award changed: {project.name}"
+                    if previous_award
+                    else f"Project approved: {project.name}"
+                ),
+            )
 
         project.packets_awarded = packet_reward
         project.teacher_comment = comment
