@@ -437,7 +437,7 @@ def adjust_packets():
     user = User.query.filter_by(username=username).first()
     if user:
         try:
-            user.add_packets(amount)
+            user.add_packets(amount, reason="Admin Adjustment")
             db.session.commit()
         except Exception:
             db.session.rollback()
@@ -603,7 +603,7 @@ def _remove_perk_purchase(user_obj, item_name, refund):
     ).delete()
     # Only the request that removed the row refunds it, so it is paid back once.
     if removed and refund:
-        user_obj.add_packets(item.base_price)
+        user_obj.add_packets(item.base_price, reason=f"Refund: {item.name}")
 
 
 @admin_bp.route("/user/<int:user_id>", methods=["GET"])

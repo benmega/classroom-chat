@@ -40,7 +40,7 @@ Student pages are open to admins too. A parent who opens one is redirected to `/
 | `/admin/library` | Admin | Content library: standard projects, achievements, courses, game catalog | |
 | `/admin/assign-project` | Admin | Assign a project to a student | [desktop](screenshots/admin_assign_project.png) |
 | `/admin/tests`, `/admin/tests/new`, `/admin/tests/results/:attemptId` | Admin | Test settings, assignment and results; build a test; one result | |
-| `/admin/transactions` | Admin | Audit log of Duck transactions | [desktop](screenshots/admin_duck_transactions.png) |
+| `/admin/transactions` | Admin | Audit log of Duck and Packet transactions (`?currency=ducks|packets|all`) | [desktop](screenshots/admin_duck_transactions.png) |
 | `/admin/student-activity` | Admin | Student activity and who is online | [desktop](screenshots/admin_student_activity.png) |
 | `/admin/advanced` | Admin | Database tools: system logs, the "Generate comment" prompt, purge history, link to the CRUD view | [desktop](screenshots/admin_advanced.png) |
 | `/admin/advanced-crud` | Admin | Headless database CRUD (React-Admin) | [desktop](screenshots/admin_crud.png) |

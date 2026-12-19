@@ -293,6 +293,94 @@ describe('DuckTransactions', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to load transactions.'));
   });
 
+  describe('currency toggle', () => {
+    const mixedResponse = {
+      data: {
+        status: 'success',
+        data: {
+          transactions: [
+            { id: 1, currency: 'packets', username: 'alice', nickname: 'Alice', amount: 0.006, reason: 'Project approved: Pong', timestamp: '2024-01-15T12:00:00' },
+            { id: 1, currency: 'ducks', username: 'alice', nickname: 'Alice', amount: 10, reason: 'Quiz reward', timestamp: '2024-01-15T10:30:00' },
+          ],
+          total: 2,
+          pages: 1,
+        },
+      },
+    };
+    const lastParams = () => client.get.mock.calls.at(-1)[1].params;
+
+    it('shows ducks by default and asks the server for ducks', async () => {
+      client.get.mockResolvedValue(successResponse);
+      renderComponent();
+
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Ducks' })).toHaveAttribute('aria-selected', 'true'));
+      expect(screen.getByRole('tab', { name: 'Packets' })).toHaveAttribute('aria-selected', 'false');
+      expect(screen.getByRole('tab', { name: 'Both' })).toHaveAttribute('aria-selected', 'false');
+      expect(lastParams().currency).toBe('ducks');
+    });
+
+    it('switches to packets: asks for them, retitles the page and relabels the tabs', async () => {
+      client.get.mockResolvedValue(successResponse);
+      renderComponent();
+      await screen.findByText('Duck Transactions');
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Packets' }));
+
+      await waitFor(() => expect(lastParams().currency).toBe('packets'));
+      expect(await screen.findByText('Packet Transactions')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Packets Earned (+)' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Packets Spent (-)' })).toBeInTheDocument();
+    });
+
+    it('lists ducks and packets together with each unit and the fractions of a packet', async () => {
+      client.get.mockResolvedValue(mixedResponse);
+      renderComponent('/admin/transactions?currency=all');
+
+      expect(await screen.findByText('+0.006 📦')).toBeInTheDocument();
+      expect(screen.getByText('+10 🦆')).toBeInTheDocument();
+      expect(screen.getByText('Transactions')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Earned (+)' })).toBeInTheDocument();
+      expect(lastParams().currency).toBe('all');
+    });
+
+    it('keeps the currency when the type filter changes', async () => {
+      client.get.mockResolvedValue(mixedResponse);
+      renderComponent('/admin/transactions?currency=packets');
+      await screen.findByText('Packet Transactions');
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Packets Spent (-)' }));
+
+      await waitFor(() => expect(lastParams()).toMatchObject({ currency: 'packets', type: 'spent' }));
+    });
+
+    it('exports the chosen currency', async () => {
+      client.get.mockResolvedValue(mixedResponse);
+      renderComponent('/admin/transactions?currency=packets');
+      await screen.findByText('Packet Transactions');
+      window.URL.createObjectURL = vi.fn(() => 'blob:x');
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+      fireEvent.click(screen.getByText(/Export CSV/i));
+
+      await waitFor(() =>
+        expect(client.get).toHaveBeenCalledWith(
+          '/api/admin/export/transactions',
+          expect.objectContaining({ params: { currency: 'packets' } })
+        )
+      );
+      await waitFor(() => expect(click).toHaveBeenCalled());
+      click.mockRestore();
+    });
+
+    it('treats an unknown currency as ducks', async () => {
+      client.get.mockResolvedValue(successResponse);
+      renderComponent('/admin/transactions?currency=gold');
+
+      await screen.findByText('Duck Transactions');
+      expect(lastParams().currency).toBe('ducks');
+    });
+  });
+
   describe('keyboard and screen reader access', () => {
     it('makes Back to Dashboard a real link to the dashboard', async () => {
       client.get.mockResolvedValue(successResponse);

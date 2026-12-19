@@ -14,6 +14,7 @@ from application.models.duck_trade import DuckTradeLog
 from application.models.duck_transaction import DuckTransaction
 from application.models.message import Message
 from application.models.note import Note
+from application.models.packet_transaction import PacketTransaction
 from application.models.parent_message import ParentMessage
 from application.models.project import Project
 from application.models.quiz import Quiz, QuizAssignment, QuizAttempt, QuizReward
@@ -80,6 +81,7 @@ def _give_everything_a_student_has(student, classroom, achievement, item):
             ),
             DuckTransaction(user_id=student.id, amount=1.0, reason="test"),
             Note(user_id=student.id, filename="note.png"),
+            PacketTransaction(user_id=student.id, amount=0.5, reason="test"),
             Project(user_id=student.id, name="project"),
             SessionLog(user_id=student.id),
             Skill(user_id=student.id, name="python"),

@@ -18,15 +18,34 @@ import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
 
+const CURRENCIES = ['ducks', 'packets', 'all'];
+const CURRENCY_LABELS = { ducks: 'Ducks', packets: 'Packets', all: 'Both' };
+const TITLES = { ducks: 'Duck Transactions', packets: 'Packet Transactions', all: 'Transactions' };
+const BREAKDOWN_TITLES = { ducks: 'Duck Breakdown', packets: 'Packet Breakdown', all: 'Breakdown' };
+const EARNED_SPENT_LABELS = {
+    ducks: ['Ducks Earned', 'Ducks Spent'],
+    packets: ['Packets Earned', 'Packets Spent'],
+    all: ['Earned', 'Spent'],
+};
+const UNIT_NAMES = { ducks: 'ducks', packets: 'packets', all: 'ducks and packets' };
+
+// Packets come in fractions of a packet; ducks are shown as stored
+const formatAmount = (amount, currency) => {
+    const shown = currency === 'packets' ? Number(amount.toFixed(4)) : amount;
+    return `${shown > 0 ? '+' : ''}${shown} ${currency === 'packets' ? '📦' : '🦆'}`;
+};
+
 const DuckTransactions = () => {
-    useDocumentTitle('Duck transactions · Admin');
     const [searchParams, setSearchParams] = useSearchParams();
     const isPhone = useMediaQuery('(max-width: 800px)');
-    
+
     const typeParam = searchParams.get('type') || 'all';
     const pageParam = parseInt(searchParams.get('page') || '1', 10);
     const searchParam = searchParams.get('search') || '';
     const dateParam = searchParams.get('date') || '';
+    const currencyParam = CURRENCIES.includes(searchParams.get('currency')) ? searchParams.get('currency') : 'ducks';
+    const [earnedLabel, spentLabel] = EARNED_SPENT_LABELS[currencyParam];
+    useDocumentTitle(`${TITLES[currencyParam]} · Admin`);
 
     const [transactions, setTransactions] = useState([]);
     const [total, setTotal] = useState(0);
@@ -35,7 +54,7 @@ const DuckTransactions = () => {
     const [isRefreshing] = useState(false);
     const [searchTerm, setSearchTerm] = useState(searchParam);
 
-    const fetchTransactions = async (pageVal = pageParam, typeVal = typeParam, searchVal = searchParam, dateVal = dateParam) => {
+    const fetchTransactions = async (pageVal = pageParam, typeVal = typeParam, searchVal = searchParam, dateVal = dateParam, currencyVal = currencyParam) => {
 
         try {
             const response = await client.get('/api/admin/transactions', {
@@ -43,6 +62,7 @@ const DuckTransactions = () => {
                     page: pageVal,
                     per_page: 20,
                     type: typeVal,
+                    currency: currencyVal,
                     search: searchVal,
                     date: dateVal,
                     tz_offset: new Date().getTimezoneOffset()
@@ -65,48 +85,42 @@ const DuckTransactions = () => {
     };
 
     useEffect(() => {
-        fetchTransactions(pageParam, typeParam, searchParam, dateParam);
+        fetchTransactions(pageParam, typeParam, searchParam, dateParam, currencyParam);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pageParam, typeParam, searchParam, dateParam]);
+    }, [pageParam, typeParam, searchParam, dateParam, currencyParam]);
+
+    // A filter change keeps the others and returns to page 1; ducks, the default, stays out of the URL
+    const updateParams = (changes) => {
+        const next = {
+            type: typeParam,
+            page: '1',
+            search: searchParam,
+            currency: currencyParam,
+            date: dateParam,
+            ...changes
+        };
+        setSearchParams(Object.fromEntries(
+            Object.entries(next).filter(([key, value]) => value && !(key === 'currency' && value === 'ducks'))
+        ));
+    };
 
     const handleSearchSubmit = (e) => {
         e.preventDefault();
-        setSearchParams({
-            type: typeParam,
-            page: '1',
-            search: searchTerm,
-            ...(dateParam ? { date: dateParam } : {})
-        });
+        updateParams({ search: searchTerm });
     };
 
-    const handleTypeChange = (newType) => {
-        setSearchParams({
-            type: newType,
-            page: '1',
-            search: searchParam,
-            ...(dateParam ? { date: dateParam } : {})
-        });
-    };
+    const handleTypeChange = (newType) => updateParams({ type: newType });
+
+    const handleCurrencyChange = (newCurrency) => updateParams({ currency: newCurrency });
 
     const handlePageChange = (newPage) => {
         if (newPage >= 1 && newPage <= pages) {
-            setSearchParams({
-                type: typeParam,
-                page: String(newPage),
-                search: searchParam,
-                ...(dateParam ? { date: dateParam } : {})
-            });
+            updateParams({ page: String(newPage) });
         }
     };
 
     // Clear the date breakdown filter, keeping other filters intact
-    const handleClearDate = () => {
-        setSearchParams({
-            type: typeParam,
-            page: '1',
-            search: searchParam
-        });
-    };
+    const handleClearDate = () => updateParams({ date: '' });
 
     const formatDateLabel = (isoDate) => {
         if (!isoDate) return '';
@@ -121,12 +135,13 @@ const DuckTransactions = () => {
     const handleExport = async () => {
         try {
             const response = await client.get('/api/admin/export/transactions', {
+                params: { currency: currencyParam },
                 responseType: 'blob'
             });
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement('a');
             link.href = url;
-            const filename = `duck_transactions_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '_')}.csv`;
+            const filename = `${currencyParam === 'all' ? 'all' : currencyParam.slice(0, -1)}_transactions_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '_')}.csv`;
             link.setAttribute('download', filename);
             document.body.appendChild(link);
             link.click();
@@ -160,7 +175,7 @@ const DuckTransactions = () => {
                 <ArrowLeft size={16} aria-hidden="true" /> Back to Dashboard
             </Link>
 
-            <AdminPageHeader title={dateParam ? `Duck Breakdown — ${formatDateLabel(dateParam)}` : 'Duck Transactions'}>
+            <AdminPageHeader title={dateParam ? `${BREAKDOWN_TITLES[currencyParam]} — ${formatDateLabel(dateParam)}` : TITLES[currencyParam]}>
                 <form className="search-bar" onSubmit={handleSearchSubmit}>
                     <Search size={18} />
                     <input 
@@ -180,7 +195,7 @@ const DuckTransactions = () => {
             {dateParam && (
                 <div className="date-filter-chip">
                     <span>
-                        Showing {typeParam === 'spent' ? 'ducks spent' : 'ducks earned'} on <strong>{formatDateLabel(dateParam)}</strong>
+                        Showing {UNIT_NAMES[currencyParam]} {typeParam === 'spent' ? 'spent' : 'earned'} on <strong>{formatDateLabel(dateParam)}</strong>
                     </span>
                     <button type="button" className="date-filter-clear" onClick={handleClearDate}>
                         Clear date
@@ -189,6 +204,19 @@ const DuckTransactions = () => {
             )}
 
             <div className="filter-tabs-container">
+                <div className="filter-tabs" role="tablist" aria-label="Currency filter">
+                    {CURRENCIES.map(currency => (
+                        <button
+                            key={currency}
+                            role="tab"
+                            aria-selected={currencyParam === currency}
+                            className={`tab-btn ${currencyParam === currency ? 'active' : ''}`}
+                            onClick={() => handleCurrencyChange(currency)}
+                        >
+                            {CURRENCY_LABELS[currency]}
+                        </button>
+                    ))}
+                </div>
                 <div className="filter-tabs" role="tablist" aria-label="Transaction type filter">
                     <button 
                         role="tab"
@@ -204,7 +232,7 @@ const DuckTransactions = () => {
                         className={`tab-btn ${typeParam === 'earned' ? 'active' : ''}`}
                         onClick={() => handleTypeChange('earned')}
                     >
-                        {isPhone ? 'Ducks Earned' : 'Ducks Earned (+)'}
+                        {isPhone ? earnedLabel : `${earnedLabel} (+)`}
                     </button>
                     <button 
                         role="tab"
@@ -212,7 +240,7 @@ const DuckTransactions = () => {
                         className={`tab-btn ${typeParam === 'spent' ? 'active' : ''}`}
                         onClick={() => handleTypeChange('spent')}
                     >
-                        {isPhone ? 'Ducks Spent' : 'Ducks Spent (-)'}
+                        {isPhone ? spentLabel : `${spentLabel} (-)`}
                     </button>
                 </div>
             </div>
@@ -246,7 +274,7 @@ const DuckTransactions = () => {
                             <tbody>
                                 {transactions.length > 0 ? (
                                     transactions.map(tx => (
-                                        <tr key={tx.id}>
+                                        <tr key={`${tx.currency || 'ducks'}-${tx.id}`}>
                                             <td>
                                                 <div className="user-cell">
                                                     <span className="user-name">{tx.nickname || tx.username}</span>
@@ -256,7 +284,7 @@ const DuckTransactions = () => {
                                             <td>
                                                 <div className={`amount-badge ${tx.amount > 0 ? 'positive' : 'negative'}`}>
                                                     {tx.amount > 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                                                    <span>{tx.amount > 0 ? `+${tx.amount}` : tx.amount} 🦆</span>
+                                                    <span>{formatAmount(tx.amount, tx.currency)}</span>
                                                 </div>
                                             </td>
                                             <td>

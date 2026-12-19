@@ -7,10 +7,11 @@ from application.extensions import db
 from application.models.configuration import Configuration
 from application.models.duck_trade import DuckTradeLog
 from application.models.duck_transaction import DuckTransaction
+from application.models.packet_transaction import PacketTransaction
 from application.models.user import User
-from application.utilities.helper_functions import utcnow_naive
+from application.utilities.helper_functions import to_utc_iso, utcnow_naive
 from flask import Response, current_app, request
-from sqlalchemy import and_, case, func
+from sqlalchemy import and_, case, func, literal, select, union_all
 
 from .blueprint import admin_bp
 
@@ -20,6 +21,8 @@ MAX_CHART_DAYS = 365
 TOP_EARNERS_COUNT = 5
 # Transactions the CSV export loads per query
 CSV_EXPORT_PAGE_SIZE = 1000
+# The ledgers the transactions page and export can show, by the "currency" a caller asks for
+LEDGERS = {"ducks": DuckTransaction, "packets": PacketTransaction}
 
 
 @admin_bp.route("/dashboard", methods=["GET"])
@@ -193,125 +196,175 @@ def get_logs():
         return {"error": f"Failed to read logs: {e!s}"}, 500
 
 
+def _requested_ledgers():
+    """(currency, model) pairs for the "currency" arg: ducks (default), packets or all."""
+    currency = request.args.get("currency", "ducks", type=str)
+    if currency == "all":
+        return list(LEDGERS.items())
+    return [(currency, LEDGERS[currency])] if currency in LEDGERS else [("ducks", DuckTransaction)]
+
+
 @admin_bp.route("/export/transactions", methods=["GET"])
 @admin_only
 def export_transactions():
-    """Generates and serves a CSV file of all duck transactions."""
+    """Generates and serves a CSV file of duck and/or packet transactions."""
     import csv
     import io
 
     from flask import stream_with_context
     from sqlalchemy.orm import joinedload
 
+    ledgers = _requested_ledgers()
+    with_currency = [name for name, _ in ledgers] != ["ducks"]
+
     def generate():
         data = io.StringIO()
         writer = csv.writer(data)
 
         # Header
-        writer.writerow(["ID", "User", "Amount", "Reason", "Timestamp"])
+        writer.writerow(
+            ["ID", "User", "Amount", "Reason", "Timestamp"]
+            + (["Currency"] if with_currency else [])
+        )
         yield data.getvalue()
         data.seek(0)
         data.truncate(0)
 
-        # Newest first, a page of rows per query (keyed on the id, which grows with time),
-        # so no database cursor stays open while the response is being sent: an open
-        # reader would hold up the writers, and the page lands in memory in one go.
+        # Each ledger newest first, a page of rows per query (keyed on the id, which grows
+        # with time), so no database cursor stays open while the response is being sent: an
+        # open reader would hold up the writers, and the page lands in memory in one go.
         # joinedload fetches each user with the page, not one query per row.
-        last_id = None
-        while True:
-            query = DuckTransaction.query.options(joinedload(DuckTransaction.user)).order_by(
-                DuckTransaction.id.desc()
-            )
-            if last_id is not None:
-                query = query.filter(DuckTransaction.id < last_id)
-            page = query.limit(CSV_EXPORT_PAGE_SIZE).all()
+        for currency, model in ledgers:
+            last_id = None
+            while True:
+                query = model.query.options(joinedload(model.user)).order_by(model.id.desc())
+                if last_id is not None:
+                    query = query.filter(model.id < last_id)
+                page = query.limit(CSV_EXPORT_PAGE_SIZE).all()
 
-            for tx in page:
-                writer.writerow(
-                    [
-                        tx.id,
-                        tx.user.username if tx.user else "System",
-                        tx.amount,
-                        tx.reason,
-                        tx.timestamp.isoformat() if tx.timestamp else "",
-                    ]
-                )
-                yield data.getvalue()
-                data.seek(0)
-                data.truncate(0)
+                for tx in page:
+                    writer.writerow(
+                        [
+                            tx.id,
+                            tx.user.username if tx.user else "System",
+                            tx.amount,
+                            tx.reason,
+                            tx.timestamp.isoformat() if tx.timestamp else "",
+                        ]
+                        + ([currency] if with_currency else [])
+                    )
+                    yield data.getvalue()
+                    data.seek(0)
+                    data.truncate(0)
 
-            if len(page) < CSV_EXPORT_PAGE_SIZE:
-                return
-            last_id = page[-1].id
+                if len(page) < CSV_EXPORT_PAGE_SIZE:
+                    break
+                last_id = page[-1].id
 
+    label = "all" if len(ledgers) > 1 else ledgers[0][0].rstrip("s")
     response = Response(stream_with_context(generate()), mimetype="text/csv")
     response.headers.set(
         "Content-Disposition",
         "attachment",
-        filename=f"duck_transactions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+        filename=f"{label}_transactions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
     )
     return response
+
+
+def _ledger_rows(currency, model, tx_type, search_query, day_bounds):
+    """A SELECT of one ledger's rows as (id, user_id, amount, reason, timestamp, currency)."""
+    query = select(
+        model.id,
+        model.user_id,
+        model.amount,
+        model.reason,
+        model.timestamp,
+        literal(currency).label("currency"),
+    )
+
+    if tx_type == "earned":
+        query = query.where(model.amount > 0)
+    elif tx_type == "spent":
+        query = query.where(model.amount < 0)
+
+    if day_bounds:
+        query = query.where(model.timestamp >= day_bounds[0], model.timestamp < day_bounds[1])
+
+    if search_query:
+        query = query.join(User, User.id == model.user_id).where(
+            db.or_(
+                User._username.ilike(f"%{search_query}%"),
+                User.nickname.ilike(f"%{search_query}%"),
+                model.reason.ilike(f"%{search_query}%"),
+            )
+        )
+    return query
 
 
 @admin_bp.route("/transactions", methods=["GET"])
 @admin_only
 @api_response
 def admin_transactions():
-    from sqlalchemy.orm import joinedload
-
-    page = request.args.get("page", 1, type=int)
-    per_page = request.args.get("per_page", 20, type=int)
+    page = max(request.args.get("page", 1, type=int), 1)
+    per_page = max(request.args.get("per_page", 20, type=int), 1)
     tx_type = request.args.get("type", "all", type=str)
     search_query = request.args.get("search", "", type=str)
     date_param = request.args.get("date", "", type=str)
     tz_offset = request.args.get("tz_offset", 0, type=int)
 
-    query = DuckTransaction.query.options(joinedload(DuckTransaction.user))
-
-    if tx_type == "earned":
-        query = query.filter(DuckTransaction.amount > 0)
-    elif tx_type == "spent":
-        query = query.filter(DuckTransaction.amount < 0)
-
+    day_bounds = None
     if date_param:
         try:
             day = datetime.strptime(date_param, "%Y-%m-%d").date()
             local_start = datetime(day.year, day.month, day.day)
             local_end = local_start + timedelta(days=1)
-            utc_start = local_start + timedelta(minutes=tz_offset)
-            utc_end = local_end + timedelta(minutes=tz_offset)
-            query = query.filter(
-                DuckTransaction.timestamp >= utc_start,
-                DuckTransaction.timestamp < utc_end,
+            day_bounds = (
+                local_start + timedelta(minutes=tz_offset),
+                local_end + timedelta(minutes=tz_offset),
             )
         except ValueError:
             pass
 
-    if search_query:
-        query = query.join(User).filter(
-            db.or_(
-                User._username.ilike(f"%{search_query}%"),
-                User.nickname.ilike(f"%{search_query}%"),
-                DuckTransaction.reason.ilike(f"%{search_query}%"),
-            )
-        )
+    ledgers = _requested_ledgers()
+    selects = [
+        _ledger_rows(currency, model, tx_type, search_query, day_bounds)
+        for currency, model in ledgers
+    ]
+    rows = (selects[0] if len(selects) == 1 else union_all(*selects)).subquery()
 
-    query = query.order_by(DuckTransaction.timestamp.desc())
+    total = db.session.scalar(select(func.count()).select_from(rows))
+    page_rows = db.session.execute(
+        select(rows)
+        .order_by(rows.c.timestamp.desc(), rows.c.id.desc(), rows.c.currency)
+        .limit(per_page)
+        .offset((page - 1) * per_page)
+    ).all()
 
-    pagination = query.paginate(page=page, per_page=per_page, error_out=False)
-
+    users = {
+        user.id: user
+        for user in User.query.filter(User.id.in_({row.user_id for row in page_rows})).all()
+    }
     transactions = []
-    for tx in pagination.items:
-        tx_dict = tx.to_dict()
-        tx_dict["username"] = tx.user.username if tx.user else "System"
-        tx_dict["nickname"] = tx.user.nickname if tx.user else ""
-        transactions.append(tx_dict)
+    for row in page_rows:
+        user = users.get(row.user_id)
+        transactions.append(
+            {
+                "id": row.id,
+                "user_id": row.user_id,
+                "amount": row.amount,
+                "reason": row.reason,
+                "timestamp": to_utc_iso(row.timestamp),
+                "currency": row.currency,
+                "username": user.username if user else "System",
+                "nickname": user.nickname if user else "",
+            }
+        )
 
     return {
         "transactions": transactions,
-        "total": pagination.total,
+        "total": total,
         "page": page,
-        "pages": pagination.pages,
+        "pages": -(-total // per_page),
         "per_page": per_page,
         "date": date_param,
     }

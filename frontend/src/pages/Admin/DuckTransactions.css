@@ -115,6 +115,9 @@
 
 /* Filter Tabs */
 :where(.admin-transactions-page) .filter-tabs-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
     margin-bottom: 1.5rem;
 }
 
