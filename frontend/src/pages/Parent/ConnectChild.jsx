@@ -14,6 +14,7 @@ const ConnectChild = () => {
     const location = useLocation();
     const { user, isAuthenticated, completeTutorial } = useAuthStore();
     const postedCode = useRef(null);
+    const redirectTimer = useRef(null);
     const [status, setStatus] = useState('loading');
     const [message, setMessage] = useState('Connecting to student...');
     
@@ -35,6 +36,7 @@ const ConnectChild = () => {
         }
 
         if (user?.role !== 'parent') {
+            localStorage.removeItem('pendingConnectionCode');
             setTimeout(() => {
                 setStatus('error');
                 setMessage('You must be logged in as a parent to use this connection code.');
@@ -58,7 +60,7 @@ const ConnectChild = () => {
                     completeTutorial();
                 }
                 localStorage.removeItem('pendingConnectionCode');
-                setTimeout(() => {
+                redirectTimer.current = setTimeout(() => {
                     navigate('/parent/dashboard');
                 }, 3000);
             } catch (err) {
@@ -70,6 +72,9 @@ const ConnectChild = () => {
 
         connectChild();
     }, [code, isAuthenticated, user, navigate, location, completeTutorial]);
+
+    // Leaving the page cancels the pending redirect to the dashboard
+    useEffect(() => () => clearTimeout(redirectTimer.current), []);
 
     return (
         <div className="connect-child-page">

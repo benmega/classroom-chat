@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ForgotPassword from './ForgotPassword';
 import { server } from '../../test/mocks/server';
@@ -15,7 +15,10 @@ vi.mock('react-hot-toast', () => ({
     }
 }));
 
-const ResetPasswordPage = () => <div data-testid="reset-page">Reset Password</div>;
+const ResetPasswordPage = () => {
+    const location = useLocation();
+    return <div data-testid="reset-page" data-search={location.search} data-email={location.state?.email}>Reset Password</div>;
+};
 
 describe('ForgotPassword', () => {
     beforeEach(() => {
@@ -95,6 +98,8 @@ describe('ForgotPassword', () => {
         });
         
         expect(await screen.findByTestId('reset-page')).toBeInTheDocument();
+        expect(screen.getByTestId('reset-page')).toHaveAttribute('data-search', '');
+        expect(screen.getByTestId('reset-page')).toHaveAttribute('data-email', 'test@example.com');
     });
 
     it('shows error toast if submission fails', async () => {

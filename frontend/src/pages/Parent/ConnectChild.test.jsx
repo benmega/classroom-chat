@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ConnectChild from './ConnectChild';
 import client from '../../api/client';
@@ -39,6 +39,41 @@ describe('ConnectChild', () => {
 
         await waitFor(() => expect(screen.getByText('Successfully linked student account!')).toBeInTheDocument());
         expect(client.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not redirect to the dashboard once the page is left', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            client.post.mockResolvedValue({ data: { data: { student: { id: 2 } } } });
+            const { unmount } = render(
+                <MemoryRouter initialEntries={['/connect?code=KID123']}>
+                    <Routes>
+                        <Route path="/connect" element={<ConnectChild />} />
+                        <Route path="/parent/dashboard" element={<div>Dashboard page</div>} />
+                    </Routes>
+                </MemoryRouter>
+            );
+            await waitFor(() => expect(screen.getByText('Connected!')).toBeInTheDocument());
+            expect(vi.getTimerCount()).toBeGreaterThan(0);
+            unmount();
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('drops the stored connection code for a user who is not a parent', async () => {
+        localStorage.setItem('pendingConnectionCode', 'KID123');
+        useAuthStore.mockReturnValue({
+            user: { id: 3, role: 'student' },
+            isAuthenticated: true,
+            completeTutorial,
+        });
+        render(renderPage());
+
+        await waitFor(() => expect(screen.getByText('Connection Failed')).toBeInTheDocument());
+        expect(localStorage.getItem('pendingConnectionCode')).toBeNull();
+        expect(client.post).not.toHaveBeenCalled();
     });
 
     it('shows success for an already-linked answer', async () => {

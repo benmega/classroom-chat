@@ -25,7 +25,6 @@ const JoinClassroomLink = () => {
         }
 
         if (!isAuthenticated) {
-            localStorage.setItem('pendingClassroomCode', code);
             navigate('/login', { state: { from: location.pathname + location.search } });
             return;
         }
@@ -51,12 +50,10 @@ const JoinClassroomLink = () => {
                 const verb = payload?.already_enrolled ? 'You are already in' : 'Successfully joined';
                 setStatus('success');
                 setMessage(name ? `${verb} "${name}"!` : `${verb} classroom!`);
-                localStorage.removeItem('pendingClassroomCode');
                 setTimeout(() => navigate('/submit-work'), 2500);
             } catch (err) {
                 setStatus('error');
                 setMessage(getErrorMessage(err, 'Failed to join. The code might be invalid.'));
-                localStorage.removeItem('pendingClassroomCode');
             }
         };
 

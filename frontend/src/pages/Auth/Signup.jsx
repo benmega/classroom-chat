@@ -13,7 +13,8 @@ const Signup = () => {
     const [searchParams] = useSearchParams();
     const location = useLocation();
     const isNarrow = useMediaQuery('(max-width: 400px)');
-    const defaultRole = searchParams.get('role') || 'student';
+    const roleParam = searchParams.get('role');
+    const defaultRole = roleParam === 'parent' ? 'parent' : 'student';
     
     const [selectedRole, setSelectedRole] = useState(defaultRole);
     const [mode, setMode] = useState('signup');
@@ -30,10 +31,19 @@ const Signup = () => {
     const [isSuccess, setIsSuccess] = useState(false);
 
     useEffect(() => {
-        if (searchParams.get('role')) {
-            setSelectedRole(searchParams.get('role'));
+        if (roleParam === 'student' || roleParam === 'parent') {
+            setSelectedRole(roleParam);
         }
-    }, [searchParams]);
+    }, [roleParam]);
+
+    const resendCode = async () => {
+        try {
+            await client.post('/api/auth/cognito/resend', { email });
+            toast.success('Verification code sent to your email!');
+        } catch (error) {
+            toast.error(getErrorMessage(error, 'Could not send the code.'));
+        }
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -55,8 +65,7 @@ const Signup = () => {
                 }
             } else {
                 const payload = { username, password };
-                if (selectedRole === 'educator') payload.role = 'educator';
-                
+
                 // eslint-disable-next-line
                 const response = await client.post('/user/signup', payload);
                 
@@ -74,15 +83,21 @@ const Signup = () => {
                         window.location.href = fromPath || '/parent/dashboard';
                         return;
                     }
-                } catch {
-                    toast.error('Account exists, but password was incorrect. Please log in.');
-                    setTimeout(() => window.location.href = '/login', 1500);
+                } catch (loginError) {
+                    if (loginError?.response?.data?.code === 'UserNotConfirmed') {
+                        await resendCode();
+                        setCode('');
+                        setMode('verify');
+                    } else {
+                        toast.error(getErrorMessage(loginError, 'Account exists. Please log in.'));
+                        setTimeout(() => window.location.href = '/login', 1500);
+                    }
                 }
             } else if (selectedRole !== 'parent' && error.response?.status === 409 && errorMsg === 'Username already exists.') {
                 try {
                     await client.post('/user/login', { username, password });
                     toast.success('Account found! Logging you in...');
-                    window.location.href = '/';
+                    window.location.href = location.state?.from || '/';
                     return;
                 } catch {
                     toast.error('Account exists, but password was incorrect. Please log in.');
@@ -133,7 +148,7 @@ const Signup = () => {
                         {selectedRole === 'student' ? 'Welcome new student' : 'Welcome new parent'}
                     </h1>
                     {mode === 'verify' && (
-                        <p className="auth-subtitle auth-subtitle-generic">
+                        <p className="auth-subtitle">
                             Check your email for the verification code
                         </p>
                     )}
@@ -144,7 +159,7 @@ const Signup = () => {
                         <CheckCircle size={48} className="success-icon" />
                         <h2>Request Submitted!</h2>
                         <p>Your account is now awaiting administrator approval. You'll be able to log in once an admin has reviewed your registration.</p>
-                        <Link to="/login" className="auth-button success">
+                        <Link to="/login" state={location.state} className="auth-button success">
                             Back to Login
                         </Link>
                     </div>
@@ -175,6 +190,12 @@ const Signup = () => {
                             ) : (
                                 <>Verify Code <ArrowRight size={20} /></>
                             )}
+                        </button>
+                        <button type="button" className="auth-link auth-link-no-margin" onClick={resendCode} disabled={isLoading}>
+                            Resend code
+                        </button>
+                        <button type="button" className="auth-link auth-link-no-margin" onClick={() => { setCode(''); setMode('signup'); }}>
+                            Change email
                         </button>
                     </form>
                 ) : (
@@ -310,7 +331,7 @@ const Signup = () => {
                 
                 <div className="auth-footer mt-1-5rem">
                     <span className="auth-footer-text">Already have an account?</span>
-                    <Link to="/login" className="auth-link ml-sm">Log In</Link>
+                    <Link to="/login" state={location.state} className="auth-link ml-sm">Log In</Link>
                 </div>
             </div>
         </div>

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import client from '../api/client';
+import useParentChildrenStore, { setParentChildren } from '../store/useParentChildrenStore';
 
-// Fetches the parent's linked children; does nothing unless isParent.
+// The parent's linked children, kept in a shared store; fetches them on mount unless isParent is false.
 const useParentChildren = (isParent) => {
-    const [children, setChildren] = useState([]);
+    const children = useParentChildrenStore((state) => state.children);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -19,7 +20,7 @@ const useParentChildren = (isParent) => {
                 const response = await client.get('/api/parents/children', {
                     signal: controller.signal,
                 });
-                setChildren(response.data.data?.children || response.data.children || []);
+                setParentChildren(response.data.data?.children || response.data.children || []);
             } catch (err) {
                 if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return;
                 console.error('Failed to load children:', err);

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { User, Lock, ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
+import client from '../../api/client';
+import { getErrorMessage } from '../../utils/apiError';
 import toast from 'react-hot-toast';
 import './Auth.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
@@ -15,6 +17,7 @@ const Login = () => {
     const [isLoading, setIsLoading] = useState(false);
     const [twoFactor, setTwoFactor] = useState(null);
     const [code, setCode] = useState('');
+    const [unconfirmed, setUnconfirmed] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -25,8 +28,11 @@ const Login = () => {
             toast.success(`Welcome! ${reward} awarded.`, { icon: '🦆' });
         }
 
+        // A stored connection code is a parent's: any other role drops it instead of being sent to it
         const pendingCode = localStorage.getItem('pendingConnectionCode');
-        const fromPath = location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : null);
+        if (result.role !== 'parent') localStorage.removeItem('pendingConnectionCode');
+        const fromPath = location.state?.from
+            || (pendingCode && result.role === 'parent' ? `/parent/connect?code=${pendingCode}` : null);
 
         // replace: the sign-in page must not stay in history, and the route guard may already
         // have replaced it with the destination, which a plain push would then duplicate.
@@ -51,6 +57,42 @@ const Login = () => {
         setCode('');
     };
 
+    const resendCode = async () => {
+        try {
+            await client.post('/api/auth/cognito/resend', { email: usernameOrEmail });
+            toast.success('Verification code sent to your email!');
+            return true;
+        } catch (error) {
+            toast.error(getErrorMessage(error, 'Could not send the code.'));
+            return false;
+        }
+    };
+
+    const backFromConfirm = () => {
+        setUnconfirmed(false);
+        setCode('');
+    };
+
+    const handleConfirm = async (e) => {
+        e.preventDefault();
+        setIsLoading(true);
+        try {
+            await client.post('/api/auth/cognito/verify', { email: usernameOrEmail, code });
+            const result = await loginParentCognito(usernameOrEmail, password);
+            if (result.success) {
+                finishLogin(result);
+            } else {
+                toast.error(result.error || 'Invalid credentials.');
+                backFromConfirm();
+            }
+        } catch (error) {
+            toast.error(getErrorMessage(error, 'Verification failed.'));
+            setCode('');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setIsLoading(true);
@@ -66,6 +108,10 @@ const Login = () => {
                 setTwoFactor(result.twoFactor);
             } else if (result.success) {
                 finishLogin(result);
+            } else if (result.unconfirmed) {
+                setCode('');
+                setUnconfirmed(true);
+                await resendCode();
             } else {
                 toast.error(result.error || 'Invalid credentials.');
             }
@@ -115,11 +161,52 @@ const Login = () => {
                     </div>
                     <h1 className="auth-title">
                         {/* A non-breaking hyphen: the narrow heading column would otherwise wrap at it */}
-                        {!twoFactor ? 'Welcome Back' : twoFactor.mode === 'setup' ? 'Set up two‑factor' : 'Two‑factor code'}
+                        {unconfirmed ? 'Verify email' : !twoFactor ? 'Welcome Back' : twoFactor.mode === 'setup' ? 'Set up two‑factor' : 'Two‑factor code'}
                     </h1>
                 </div>
 
-                {twoFactor ? (
+                {unconfirmed ? (
+                <form onSubmit={handleConfirm} className="auth-form" id="confirm-form">
+                    <div className="form-group">
+                        <div className="input-wrapper">
+                            <input
+                                type="text"
+                                id="confirmation-code"
+                                value={code}
+                                onChange={(e) => setCode(e.target.value)}
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                placeholder="6-Digit Code"
+                                aria-label="Verification code"
+                                required
+                                // eslint-disable-next-line jsx-a11y/no-autofocus
+                                autoFocus
+                                className="auth-input"
+                            />
+                            <ShieldCheck className="input-icon" size={18} />
+                        </div>
+                    </div>
+
+                    <button type="submit" className="auth-button" disabled={isLoading}>
+                        {isLoading ? (
+                            <>
+                                <div className="loading-spinner"></div>
+                                Verifying...
+                            </>
+                        ) : (
+                            <>
+                                Verify <ArrowRight size={20} />
+                            </>
+                        )}
+                    </button>
+                    <button type="button" className="auth-link auth-link-no-margin" onClick={resendCode} disabled={isLoading}>
+                        Resend code
+                    </button>
+                    <button type="button" className="auth-link auth-link-no-margin" onClick={backFromConfirm}>
+                        Back
+                    </button>
+                </form>
+                ) : twoFactor ? (
                 <form onSubmit={handleVerify} className="auth-form" id="two-factor-form">
                     {twoFactor.mode === 'setup' && (
                         <div className="two-factor-setup">
@@ -233,7 +320,7 @@ const Login = () => {
 
                 <div className="auth-footer auth-footer-container">
                     <div className="auth-footer-links">
-                        <Link to="/signup" className="auth-link auth-link-no-margin">New Student</Link>
+                        <Link to="/signup" state={location.state} className="auth-link auth-link-no-margin">New Student</Link>
                         <span className="auth-divider">|</span>
                         <Link to="/signup?role=parent" className="auth-link auth-link-no-margin">New Parent</Link>
                     </div>

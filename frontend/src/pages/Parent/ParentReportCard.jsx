@@ -78,55 +78,75 @@ const ParentReportCard = () => {
     const [slideshowIndex, setSlideshowIndex] = useState(null);
     const [historyData, setHistoryData] = useState(null);
     const [testAttempts, setTestAttempts] = useState([]);
+    const [historyFailed, setHistoryFailed] = useState(false);
+    const [testsFailed, setTestsFailed] = useState(false);
+    const [retryKey, setRetryKey] = useState(0);
 
 
+    // Each child starts clean: an error or report from the previous one must not carry over
     useEffect(() => {
+        let cancelled = false;
+        setError(null);
+        setReportData(null);
+        setIsLoading(true);
         const fetchReport = async () => {
             try {
                 const response = await client.get(`/api/parents/student/${studentId}/report`);
+                if (cancelled) return;
                 setReportData(response.data.data);
                 // Persist so the nav rail can offer a quick-return link
                 if (!isObserver) {
                     localStorage.setItem('parent_last_report_child_id', studentId);
                 }
             } catch (err) {
-                setError(getErrorMessage(err, 'Failed to load report card'));
+                if (!cancelled) setError(getErrorMessage(err, 'Failed to load report card'));
             } finally {
-                setIsLoading(false);
+                if (!cancelled) setIsLoading(false);
             }
         };
         fetchReport();
-    }, [studentId, error, isObserver]);
-
-    useEffect(() => {
-        if (!studentId || error) return;
-        const fetchHistory = async () => {
-            try {
-                const response = await client.get(`/api/parents/student/${studentId}/history`);
-                setHistoryData(response.data.data);
-            } catch (err) {
-                // Non-critical: silently fail if history is unavailable
-                if (err.response && err.response.status === 403) return; console.warn('Could not load history data:', err);
-            }
+        return () => {
+            cancelled = true;
         };
-        fetchHistory();
-    }, [studentId, error]);
+    }, [studentId, isObserver]);
 
     useEffect(() => {
         if (!studentId) return;
         let cancelled = false;
+        setHistoryData(null);
+        setHistoryFailed(false);
+        const fetchHistory = async () => {
+            try {
+                const response = await client.get(`/api/parents/student/${studentId}/history`);
+                if (!cancelled) setHistoryData(response.data.data);
+            } catch (err) {
+                if (cancelled || err.response?.status === 403) return;
+                setHistoryFailed(true);
+            }
+        };
+        fetchHistory();
+        return () => {
+            cancelled = true;
+        };
+    }, [studentId, retryKey]);
+
+    useEffect(() => {
+        if (!studentId) return;
+        let cancelled = false;
+        setTestsFailed(false);
         listStudentAttempts(studentId)
             .then((data) => {
                 if (!cancelled) setTestAttempts(Array.isArray(data?.attempts) ? data.attempts : []);
             })
             .catch(() => {
-                // Non-critical: the section stays hidden
-                if (!cancelled) setTestAttempts([]);
+                if (cancelled) return;
+                setTestAttempts([]);
+                setTestsFailed(true);
             });
         return () => {
             cancelled = true;
         };
-    }, [studentId]);
+    }, [studentId, retryKey]);
 
     if (isLoading) {
         return (
@@ -198,15 +218,6 @@ const ParentReportCard = () => {
                             <ArrowLeft size={16} />
                             Back to Dashboard
                         </button>
-                        {!isObserver && (
-                            <button
-                                className="btn-primary"
-                                onClick={() => navigate('/parent/connect')}
-                                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                            >
-                                Link a New Student
-                            </button>
-                        )}
                     </div>
                 </div>
             </div>
@@ -219,6 +230,7 @@ const ParentReportCard = () => {
     const totalLevels = ccLevels + ozLevels + tdLevels;
 
     const isReportEmpty = 
+        !historyFailed && !testsFailed &&
         totalLevels === 0 &&
         (!reportData.unlocked_achievements || reportData.unlocked_achievements.length === 0) &&
         (!reportData.projects || reportData.projects.length === 0) &&
@@ -325,7 +337,14 @@ const ParentReportCard = () => {
             </header>
 
             <DesktopNotice />
-            
+
+            {(historyFailed || testsFailed) && (
+                <p className="text-secondary" style={{ textAlign: 'center' }}>
+                    Could not load {historyFailed && testsFailed ? 'activity and tests' : historyFailed ? 'activity' : 'tests'}.{' '}
+                    <button type="button" className="btn-secondary btn-secondary-sm" onClick={() => setRetryKey((k) => k + 1)}>Retry</button>
+                </p>
+            )}
+
             {isReportEmpty ? (
                 <div className="report-empty-state glass-panel animate-page-entry" style={{ padding: '3rem', textAlign: 'center', margin: '2rem auto', maxWidth: '600px', borderRadius: '12px' }}>
                     <p style={{ fontSize: '1.2rem', color: 'var(--text-secondary)', margin: 0, fontWeight: '500', lineHeight: '1.6' }}>

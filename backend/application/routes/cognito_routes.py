@@ -154,6 +154,34 @@ def verify():
         return jsonify({"error": e.response["Error"]["Message"]}), 400
 
 
+@cognito_bp.route("/resend", methods=["POST"])
+@limiter.limit("5 per minute", key_func=get_remote_address)
+def resend():
+    data = request.json
+    email = data.get("email")
+
+    if not email:
+        return jsonify({"error": "Missing email"}), 400
+
+    client_id = current_app.config.get("COGNITO_CLIENT_ID")
+    if not client_id:
+        current_app.logger.error("COGNITO_CLIENT_ID is not configured")
+        return jsonify({"error": "Cognito is not configured on this server"}), 503
+
+    client = get_boto_client()
+    kwargs = {"ClientId": client_id, "Username": email}
+
+    secret_hash = get_secret_hash(email)
+    if secret_hash:
+        kwargs["SecretHash"] = secret_hash
+
+    try:
+        client.resend_confirmation_code(**kwargs)
+        return jsonify({"success": True, "message": "Verification code sent to email"})
+    except ClientError as e:
+        return jsonify({"error": e.response["Error"]["Message"]}), 400
+
+
 @cognito_bp.route("/login", methods=["POST"])
 @limiter.limit("20 per minute", key_func=get_remote_address)
 def login():
@@ -200,7 +228,10 @@ def login():
         return jsonify({"success": True, "role": user.role, "username": user.username})
 
     except ClientError as e:
-        return jsonify({"error": e.response["Error"]["Message"]}), 401
+        body = {"error": e.response["Error"]["Message"]}
+        if e.response["Error"].get("Code") == "UserNotConfirmedException":
+            body["code"] = "UserNotConfirmed"  # the page offers the confirmation step
+        return jsonify(body), 401
 
 
 @cognito_bp.route("/forgot-password", methods=["POST"])

@@ -81,6 +81,31 @@ describe('ParentDashboard Component', () => {
         expect(optionsBtn).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it('offers a retry, not the first-run welcome, when the children fail to load', async () => {
+        let failing = true;
+        client.get.mockImplementation((url) => {
+            if (url.includes('/api/parents/children')) {
+                return failing ? Promise.reject(new Error('boom')) : Promise.resolve({ data: { children: mockChildren } });
+            }
+            if (url.includes('/report')) return Promise.resolve({ data: { data: mockReport } });
+            if (url.includes('/history')) return Promise.resolve({ data: { data: mockHistory } });
+            return Promise.reject(new Error('Not found'));
+        });
+        render(
+            <MemoryRouter>
+                <ParentDashboard />
+            </MemoryRouter>
+        );
+
+        expect(await screen.findByText('Failed to load children')).toBeInTheDocument();
+        expect(screen.queryByText('Welcome to the Parent Portal')).not.toBeInTheDocument();
+
+        failing = false;
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        expect((await screen.findAllByText('Alice')).length).toBeGreaterThan(0);
+    });
+
     it('opens dropdown and displays accessible Disconnect Student option', async () => {
         render(
             <MemoryRouter>
@@ -95,6 +120,21 @@ describe('ParentDashboard Component', () => {
 
         const disconnectBtns = screen.getAllByText(/Remove Child/i);
         expect(disconnectBtns[0]).toBeInTheDocument();
+    });
+
+    it('does not call a child inactive when their history failed to load', async () => {
+        client.get.mockImplementation((url) => {
+            if (url.includes('/api/parents/children')) return Promise.resolve({ data: { children: mockChildren } });
+            return Promise.reject(new Error('boom'));
+        });
+        render(
+            <MemoryRouter>
+                <ParentDashboard />
+            </MemoryRouter>
+        );
+
+        expect(await screen.findByText('Could not load activity.')).toBeInTheDocument();
+        expect(screen.queryByText(/inactive/)).not.toBeInTheDocument();
     });
 
     describe('activity feed times', () => {
