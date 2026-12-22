@@ -425,7 +425,6 @@ const AdminUserDashboard = () => {
                                     <option value="student">Student</option>
                                     <option value="parent">Parent</option>
                                     <option value="observer">Observer</option>
-                                    <option value="teacher">Teacher</option>
                                 </select>
                             </div>
                         </div>

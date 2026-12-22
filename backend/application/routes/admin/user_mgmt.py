@@ -403,7 +403,17 @@ def adjust_ducks():
     user = User.query.filter_by(username=username).first()
     if user:
         try:
-            user.add_ducks(amount, reason="Admin Adjustment")
+            if not user.add_ducks(amount, reason="Admin Adjustment"):
+                db.session.rollback()
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "message": "Parents and observers do not hold ducks.",
+                        }
+                    ),
+                    400,
+                )
             db.session.commit()
         except Exception:
             db.session.rollback()
@@ -692,7 +702,7 @@ def update_user_details(user_id):
     if "email" in data:
         user_obj.email = str(data["email"]).strip() if data["email"] else None
 
-    if "role" in data and data["role"] in ["student", "parent", "observer", "teacher"]:
+    if "role" in data and data["role"] in ["student", "parent", "observer"]:
         user_obj.role = data["role"]
 
     if "is_admin" in data:
@@ -1067,6 +1077,7 @@ def pass_chapter(user_id):
     from application.models.challenge import Challenge
     from application.models.challenge_log import ChallengeLog
     from application.models.user_certificate import UserCertificate
+    from application.routes.achievement_routes import ensure_certificate_file
     from application.services.achievement_engine import evaluate_user
     from application.services.challenge_completion import grant_challenge_completion
 
@@ -1132,6 +1143,15 @@ def pass_chapter(user_id):
                 reviewed_at=utcnow_naive(),
             )
             db.session.add(uc)
+            try:
+                db.session.flush()
+                ensure_certificate_file(uc, course_id)
+            except Exception:
+                db.session.rollback()
+                current_app.logger.exception(
+                    "Failed to generate certificate for user %s", user_obj.id
+                )
+                return {"error": "Failed to generate certificate"}, 500
 
     # Need to commit before evaluate_user so logs are readable
     db.session.commit()

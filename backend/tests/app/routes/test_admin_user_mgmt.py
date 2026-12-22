@@ -431,6 +431,30 @@ def test_adjust_ducks(client, sample_admin, sample_user):
     assert resp.status_code == 400
 
 
+@pytest.mark.parametrize("role", ["parent", "observer"])
+def test_adjust_ducks_refuses_accounts_that_hold_none(client, sample_admin, role):
+    login_as_admin(client, sample_admin)
+    holder = UserFactory(role=role)
+    db.session.commit()
+
+    resp = client.post(
+        "/api/admin/adjust_ducks", data={"username": holder.username, "amount": 5}
+    )
+
+    assert resp.status_code == 400
+    assert resp.get_json()["success"] is False
+    assert DuckTransaction.query.filter_by(user_id=holder.id).count() == 0
+
+
+def test_update_user_details_does_not_accept_a_teacher_role(client, sample_admin, sample_user):
+    login_as_admin(client, sample_admin)
+
+    client.put(f"/api/admin/user/{sample_user.id}", json={"role": "teacher"})
+
+    db.session.refresh(sample_user)
+    assert sample_user.role == "student"
+
+
 BAD_ADMIN_AMOUNTS = [
     "nan",
     "NaN",
@@ -731,6 +755,11 @@ def test_pass_chapter_preview_and_pass_chapter(
         user_id=sample_user.id, achievement_id=ach.id
     ).first()
     assert cert is not None
+    # The override writes the PDF, so the certificate can be viewed and downloaded
+    assert cert.stored_filename
+    view = client.get(f"/api/achievements/view_certificate/{cert.id}")
+    assert view.status_code == 200
+    assert view.data.startswith(b"%PDF")
 
     # The override credits ducks through add_ducks: balances and the log agree.
     db.session.refresh(sample_user)
