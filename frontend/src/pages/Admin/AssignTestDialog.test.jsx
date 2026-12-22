@@ -94,13 +94,26 @@ describe('AssignTestDialog', () => {
             expect(within(group).queryByRole('checkbox')).not.toBeInTheDocument();
         });
 
-        it('shows None and toasts when the classes fail to load', async () => {
+        it('shows a retry, not None, and blocks Save when the classes fail to load', async () => {
             server.use(http.get('*/api/admin/classrooms', () => failure('Nope', 500)));
-            renderDialog();
+            renderDialog(makeQuiz({ classrooms: [room('c2', 'Period 2')], students: [] }));
 
             await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Nope'));
             const group = within(dialog()).getByRole('group', { name: 'Classes' });
-            expect(await within(group).findByText('None')).toBeInTheDocument();
+            expect(await within(group).findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+            expect(within(group).queryByText('None')).not.toBeInTheDocument();
+            expect(within(dialog()).getByRole('button', { name: 'Save' })).toBeDisabled();
+        });
+
+        it('loads the classes again from Retry and then allows Save', async () => {
+            serve();
+            server.use(http.get('*/api/admin/classrooms', () => failure('Nope', 500), { once: true }));
+            renderDialog();
+
+            await userEvent.click(await within(dialog()).findByRole('button', { name: 'Retry' }));
+
+            expect(await classBox('Period 1')).toBeInTheDocument();
+            expect(within(dialog()).getByRole('button', { name: 'Save' })).toBeEnabled();
         });
 
         it('falls back to a generic message when the load failure has no text', async () => {
