@@ -127,6 +127,16 @@ describe('AddChildModal', () => {
             expect(onClose).toHaveBeenCalledTimes(1);
         });
 
+        it('sends the code upper-cased', async () => {
+            client.post.mockResolvedValueOnce({ data: {} });
+            renderModal();
+
+            fireEvent.change(screen.getByRole('textbox'), { target: { value: 'ab12cd' } });
+            fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+            await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/parents/connect/code', { code: 'AB12CD' }));
+        });
+
         it('shows the server message and stays open when the code is rejected', async () => {
             client.post.mockRejectedValueOnce({ response: { data: { message: 'Code has expired.' } } });
             const { onAdded, onClose } = renderModal();

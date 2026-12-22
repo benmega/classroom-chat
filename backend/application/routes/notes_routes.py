@@ -130,7 +130,11 @@ def serve_note(filename):
     """Serve a locally stored note to its owner, their parents, or an admin."""
     viewer = g.get("user")
     note = Note.query.filter_by(filename=os.path.basename(filename)).first()
-    if note is not None and viewer is not None:
+    if note is None:
+        # A file with no row has no owner to check: only an admin may fetch it
+        if viewer is None or viewer.role != 'admin':
+            return jsonify({"error": "Note not found"}), 404
+    elif viewer is not None:
         is_owner = note.user_id == viewer.id
         is_parent = viewer in (note.user.parents or [])
         if not (is_owner or is_parent or viewer.role in ('admin', 'observer')):

@@ -255,18 +255,24 @@ class User(db.Model):
         Pass the result to to_dict_summary as `precomputed_progress`: one grouped
         query for the whole batch instead of several COUNT queries per user.
         """
+        from .challenge import Challenge
         from .challenge_log import ChallengeLog
 
         id_to_username = {u.id: u._username for u in users}
         if not id_to_username:
             return {}
 
+        # Distinct existing challenges, so a level logged under two course
+        # instances counts once and a log whose challenge is gone not at all.
         counts = (
             db.session.query(
-                ChallengeLog.user_id, ChallengeLog.domain, func.count(ChallengeLog.id)
+                ChallengeLog.user_id,
+                Challenge.domain,
+                func.count(func.distinct(Challenge.id)),
             )
+            .join(Challenge, Challenge.slug == ChallengeLog.challenge_slug)
             .filter(ChallengeLog.user_id.in_(list(id_to_username)))
-            .group_by(ChallengeLog.user_id, ChallengeLog.domain)
+            .group_by(ChallengeLog.user_id, Challenge.domain)
             .all()
         )
         return {
@@ -449,7 +455,9 @@ class User(db.Model):
 
         slug = base_slug
         counter = 1
-        while User.query.filter_by(slug=slug).first() is not None:
+        # The user's own current slug is not a collision (no id yet on a new user)
+        taken = User.query.filter(User.id != self.id) if self.id else User.query
+        while taken.filter_by(slug=slug).first() is not None:
             slug = f"{base_slug}-{counter}"
             counter += 1
 
@@ -512,25 +520,34 @@ class User(db.Model):
                 raise
 
     def get_progress(self, domain):
-        """Calculate progress based on challenges completed for a specific domain."""
+        """Distinct challenges completed in `domain` (or in the course named `domain`)."""
+        from .challenge import Challenge
         from .challenge_log import ChallengeLog
 
-        total_challenges = ChallengeLog.query.filter(
-            (ChallengeLog.user_id == self.id) &
-            ((ChallengeLog.domain == domain) | (ChallengeLog.course_id == domain))
-        ).count()
-        return total_challenges  # Modify if you want percentages based on predefined thresholds.
+        return (
+            db.session.query(func.count(func.distinct(Challenge.id)))
+            .select_from(ChallengeLog)
+            .join(Challenge, Challenge.slug == ChallengeLog.challenge_slug)
+            .filter(
+                ChallengeLog.user_id == self.id,
+                (Challenge.domain == domain) | (ChallengeLog.course_id == domain),
+            )
+            .scalar()
+        )
 
     def get_progress_percent(self, domain):
-        """Calculate CodeCombat progress as a percentage of completed challenges (rounded for readability)."""
+        """Share of the challenges in `domain` the user has completed, 0 to 100."""
         from .challenge import Challenge
-
-        total_challenges = Challenge.query.filter_by(domain=domain).count()
         from .challenge_log import ChallengeLog
 
-        completed_challenges = ChallengeLog.query.filter_by(
-            user_id=self.id, domain=domain
-        ).count()
+        total_challenges = Challenge.query.filter_by(domain=domain).count()
+        completed_challenges = (
+            db.session.query(func.count(func.distinct(Challenge.id)))
+            .select_from(ChallengeLog)
+            .join(Challenge, Challenge.slug == ChallengeLog.challenge_slug)
+            .filter(Challenge.domain == domain, ChallengeLog.user_id == self.id)
+            .scalar()
+        )
 
         progress = (
             (completed_challenges / total_challenges) * 100
@@ -741,6 +758,7 @@ class User(db.Model):
     def add_packets(self, amount, min_balance=None, reason=None):
         """Credit (or debit) packets in one SQL UPDATE (``packets = packets + amount``).
 
+        Balances are rounded to ``DUCK_DECIMALS`` places, as in ``add_ducks``.
         Returns False when ``min_balance`` is set and the change would leave
         packets below it (nothing is written).  Like ``add_ducks`` this avoids
         read-modify-write on the loaded instance, so concurrent purchases and
@@ -754,7 +772,7 @@ class User(db.Model):
         from .packet_transaction import PacketTransaction
 
         if self.id is None or self not in db.session:
-            new_balance = (self.packets or 0.0) + amount
+            new_balance = round((self.packets or 0.0) + amount, DUCK_DECIMALS)
             if min_balance is not None and new_balance < min_balance:
                 return False
             self.packets = new_balance
@@ -764,7 +782,7 @@ class User(db.Model):
                 )
             return True
 
-        new_balance = func.coalesce(User.packets, 0.0) + amount
+        new_balance = func.round(func.coalesce(User.packets, 0.0) + amount, DUCK_DECIMALS)
         update_stmt = update(User).where(User.id == self.id)
         if min_balance is not None:
             update_stmt = update_stmt.where(new_balance >= min_balance)

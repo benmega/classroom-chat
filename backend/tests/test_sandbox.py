@@ -651,9 +651,14 @@ def test_student_sandbox_games_route(client, sample_user):
     resp_unauth = client.get(f"/api/student/classrooms/{classroom.id}/sandbox-games")
     assert resp_unauth.status_code == 401
 
-    # Log in as student
+    # Log in as a student who is not in the classroom
     with client.session_transaction() as sess:
         sess["user"] = sample_user.id
+    resp_outsider = client.get(f"/api/student/classrooms/{classroom.id}/sandbox-games")
+    assert resp_outsider.status_code == 403
+
+    sample_user.classrooms.append(classroom)
+    db.session.commit()
 
     resp = client.get(f"/api/student/classrooms/{classroom.id}/sandbox-games")
     assert resp.status_code == 200
@@ -918,7 +923,9 @@ def test_api_authorization_matrix(client, sample_admin, sample_user):
     resp_student_unauth = client.get(f"/api/student/classrooms/{classroom.id}/sandbox-games")
     assert resp_student_unauth.status_code == 401
 
-    # 4. Student endpoint authenticated -> 200
+    # 4. Student endpoint authenticated and enrolled -> 200
+    sample_user.classrooms.append(classroom)
+    db.session.commit()
     with client.session_transaction() as sess:
         sess["user"] = sample_user.id
 
@@ -967,13 +974,17 @@ def test_sandbox_expiry_when_day_ends(init_db):
     assert today_active.sandbox_active is True
 
 
-def test_sandbox_status_endpoint_resets_on_expiry(client):
+def test_sandbox_status_endpoint_resets_on_expiry(client, sample_user):
     """GET /api/classrooms/<id>/sandbox-status auto-expires sandbox mode from previous days."""
     yesterday = datetime.utcnow() - timedelta(days=2)
     classroom = Classroom(id="class_endpoint_expire", name="Endpoint Expire", language="python", sandbox_active=True, sandbox_activated_at=yesterday)
     db.session.add(classroom)
     db.session.commit()
 
+    assert client.get(f"/api/classrooms/{classroom.id}/sandbox-status").status_code == 401
+
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
     resp = client.get(f"/api/classrooms/{classroom.id}/sandbox-status")
     assert resp.status_code == 200
     data = resp.get_json()

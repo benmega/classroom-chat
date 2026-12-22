@@ -11,7 +11,7 @@ from application.models.project_template import ProjectTemplate
 from application.routes.user_routes import handle_project_image_upload
 from application.utilities.helper_functions import allowed_file
 from application.utilities.image_upload import ImageUploadError
-from flask import Blueprint, request, url_for
+from flask import Blueprint, current_app, request, url_for
 
 project_templates_bp = Blueprint("project_templates", __name__)
 
@@ -191,5 +191,6 @@ def upload_template_image():
         }
     except ImageUploadError as e:
         return {"error": e.message}, e.status
-    except Exception as e:
-        return {"error": f"Error saving image: {e!s}"}, 500
+    except Exception:
+        current_app.logger.exception("Template image upload failed")
+        return {"error": "Could not save the image."}, 500

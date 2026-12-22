@@ -160,3 +160,56 @@ def test_get_pending_requests_skips_missing_student(logged_in_admin, init_db):
     (entry,) = response.json["requests"]
     assert entry["course_instance_id"] == "test_instance_orphan"
     assert "student_username" not in entry
+
+
+def test_submit_request_after_rejection_creates_a_new_pending_request(
+    logged_in_client, init_db, sample_user
+):
+    init_db.session.add(
+        CourseInstanceRequest(
+            student_id=sample_user.id,
+            course_instance_id="test_instance_again",
+            url="http://test.url/wrong",
+            status="rejected",
+        )
+    )
+    init_db.session.commit()
+
+    response = logged_in_client.post(
+        "/api/course-requests/submit",
+        json={"course_instance_id": "test_instance_again", "url": "http://test.url/right"},
+    )
+
+    assert response.status_code == 201
+    statuses = [
+        r.status
+        for r in CourseInstanceRequest.query.filter_by(course_instance_id="test_instance_again")
+    ]
+    assert sorted(statuses) == ["pending", "rejected"]
+
+
+def test_approve_request_rejects_a_different_classroom_for_an_existing_instance(
+    logged_in_admin, init_db, sample_user
+):
+    init_db.session.add(CourseInstance(id="existing_instance", classroom_id="class_1", course_id="course_1"))
+    req = CourseInstanceRequest(
+        student_id=sample_user.id, course_instance_id="existing_instance", url="http://test.url", status="pending"
+    )
+    init_db.session.add(req)
+    init_db.session.commit()
+
+    response = logged_in_admin.post(
+        f"/api/course-requests/{req.id}/approve",
+        json={"classroom_id": "class_2", "course_id": "course_1"},
+    )
+    assert response.status_code == 409
+    init_db.session.refresh(req)
+    assert req.status == "pending"
+
+    response = logged_in_admin.post(
+        f"/api/course-requests/{req.id}/approve",
+        json={"classroom_id": "class_1", "course_id": "course_1"},
+    )
+    assert response.status_code == 200
+    init_db.session.refresh(req)
+    assert req.status == "approved"

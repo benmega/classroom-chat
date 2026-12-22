@@ -601,6 +601,7 @@ def _make_user(index):
     user = UserFactory(_username=f"batch{index}", nickname=f"Batch {index}")
     db.session.add(Project(name=f"Proj {index}", user_id=user.id))
     if index % 2 == 0:
+        ChallengeFactory(slug=f"slug-{index}", domain="codecombat.com")
         db.session.add(
             ChallengeLog(
                 user_id=user.id,
@@ -636,8 +637,57 @@ def test_progress_percent_follows_challenge_changes(add_sample_user, init_db):
     assert user.to_dict_summary(progress)["cc_percent"] == 25
 
 
+def test_progress_counts_each_existing_level_once(add_sample_user, init_db):
+    """Two course instances, orphan logs: headline, percent and batch agree."""
+    user = add_sample_user("testuser_dupe", "pwd")
+    for i in range(10):
+        ChallengeFactory(slug=f"dupe-{i}", domain="codecombat.com")
+    db.session.flush()
+    for i in range(10):
+        for instance in ("A", "B"):
+            db.session.add(
+                ChallengeLog(
+                    user_id=user.id,
+                    domain="codecombat.com",
+                    challenge_slug=f"dupe-{i}",
+                    course_instance=instance,
+                )
+            )
+    for i in range(2):
+        db.session.add(
+            ChallengeLog(
+                user_id=user.id, domain="codecombat.com", challenge_slug=f"gone-{i}"
+            )
+        )
+    db.session.commit()
+
+    assert user.get_progress("codecombat.com") == 10
+    assert user.get_progress_percent("codecombat.com") == 100
+    assert User.build_progress_map([user])[("testuser_dupe", "codecombat.com")] == 10
+    data = user.get_course_progress_data()
+    assert data["codecombat"]["levels_completed"] == 10
+    assert data["codecombat"]["percent"] == 100
+    breakdown = data["codecombat"]["breakdown"]
+    assert sum(c["levels_completed"] for c in breakdown) == 10
+
+
+def test_add_packets_rounds_fractional_grants(add_sample_user, init_db):
+    user = add_sample_user("testuser_pk", "pwd")
+    for _ in range(10):
+        assert user.add_packets(0.1)
+    db.session.commit()
+    assert user.packets == 1.0
+    assert user.add_packets(-1.0, min_balance=0)
+
+    fresh = User(_username="unsaved_pk", password_hash="x")
+    for _ in range(10):
+        fresh.add_packets(0.1)
+    assert fresh.packets == 1.0
+
+
 def test_build_progress_map(init_db):
     a, b, c = (_make_user(i) for i in range(3))
+    ChallengeFactory(slug="oz-1", domain="www.ozaria.com")
     db.session.add(
         ChallengeLog(user_id=a.id, domain="www.ozaria.com", challenge_slug="oz-1")
     )

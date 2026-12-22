@@ -242,8 +242,9 @@ def submit_challenge():
         requested_course_id = details.get("requested_course_id")
 
         if course_instance_id:
-            existing_request = CourseInstanceRequest.query.filter_by(
-                course_instance_id=course_instance_id
+            existing_request = CourseInstanceRequest.query.filter(
+                CourseInstanceRequest.course_instance_id == course_instance_id,
+                CourseInstanceRequest.status.in_(("pending", "approved")),
             ).first()
 
             if not existing_request:

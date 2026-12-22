@@ -23,7 +23,7 @@ from application.models.skill import Skill
 from application.models.user import User
 from application.utilities.db_helpers import RESERVED_USERNAMES
 from PIL import Image
-from tests.factories import AdminFactory, UserFactory
+from tests.factories import AdminFactory, ParentFactory, UserFactory
 from tests.image_helpers import animated_gif_bytes, jpeg_bytes, png_bytes, png_header_only
 
 # --- Authentication Tests ---
@@ -675,6 +675,46 @@ def test_search_users(client, init_db):
     assert resp.json["data"]["users"][0]["username"] == sample_user.username
 
 
+def _search(client, caller, query):
+    with client.session_transaction() as sess:
+        sess["user"] = caller.id
+    resp = client.get("/user/api/users/search", query_string={"q": query})
+    assert resp.status_code == 200
+    return [u["username"] for u in resp.json["data"]["users"]]
+
+
+def test_search_users_students_only_for_students(client, init_db):
+    caller = UserFactory()
+    student = UserFactory(_username="findme_student")
+    parent = ParentFactory(_username="findme_parent")
+    pending = UserFactory(_username="findme_pending", is_approved=False)
+    names = _search(client, caller, "findme")
+    assert names == [student.username]
+    assert parent.username not in names
+    assert pending.username not in names
+
+
+def test_search_users_admin_sees_other_roles(client, init_db):
+    admin = AdminFactory()
+    parent = ParentFactory(_username="findme_parent")
+    assert parent.username in _search(client, admin, "findme")
+
+
+def test_search_users_needs_two_characters(client, init_db):
+    caller = UserFactory()
+    UserFactory(_username="qzx")
+    assert _search(client, caller, "q") == []
+    assert _search(client, caller, "qz") == ["qzx"]
+
+
+def test_search_users_wildcards_are_literal(client, init_db):
+    caller = UserFactory()
+    UserFactory(_username="abc_def")
+    UserFactory(_username="abcxdef")
+    assert _search(client, caller, "c_d") == ["abc_def"]
+    assert _search(client, caller, "%%") == []
+
+
 def test_profile_wallpaper_upload(client, init_db):
     sample_user = UserFactory()
     # Generate a valid PNG image in memory
@@ -878,6 +918,11 @@ def test_signup_validations(client, init_db):
     # Invalid username format
     resp = client.post("/user/signup", json={"username": "Invalid User!", "password": "password123"})
     assert resp.status_code == 400
+
+    # A null or non-string value, and a body that is not an object, are 400s
+    for body in ({"username": None, "password": "password123"}, {"username": "valid_user", "password": 12345678}, {"username": 5}, ["a"]):
+        assert client.post("/user/signup", json=body).status_code == 400
+    assert client.post("/user/signup", data="null", content_type="application/json").status_code == 400
 
 
 @pytest.mark.parametrize(
@@ -1145,6 +1190,7 @@ def test_new_project_edge_cases(client, init_db):
 
     resp_no_name = client.post("/user/project/new", data={"name": ""})
     assert resp_no_name.status_code == 400
+    assert client.post("/user/project/new", data={"name": "   "}).status_code == 400
 
     # 2. Admin creating project for another student
     with client.session_transaction() as sess:
@@ -2147,3 +2193,35 @@ def test_edit_project_upload_video_action_preserves_metadata(client, init_db):
     assert project.video_url is not None
     assert project.video_url.endswith(".mp4")
 
+
+
+def test_edit_project_requires_a_name(client, init_db):
+    owner = UserFactory()
+    project = Project(name="Keep Me", user_id=owner.id)
+    db.session.add(project)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = owner.id
+
+    for data in ({"description": "no name"}, {"name": "   ", "description": "blank"}):
+        resp = client.post(f"/user/project/edit/{project.id}", data=data)
+        assert resp.status_code == 400
+
+    db.session.refresh(project)
+    assert project.name == "Keep Me"
+
+
+def test_profile_save_records_the_peer_address_not_the_forwarded_header(client, init_db):
+    user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    client.post(
+        "/user/edit_profile",
+        data={"bio": "hi"},
+        headers={"X-Forwarded-For": "1.2.3.4, 5.6.7.8"},
+        environ_overrides={"REMOTE_ADDR": "9.9.9.9"},
+    )
+
+    db.session.refresh(user)
+    assert user.ip_address == "9.9.9.9"

@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 from application.extensions import db
 from application.models.achievements import Achievement, UserAchievement
+from application.models.challenge import Challenge
 from application.models.challenge_log import ChallengeLog
 from application.models.duck_trade import DuckTradeLog
 from application.models.message import Message
@@ -945,6 +946,8 @@ def _seed_progress(user, other, ach):
     # One log counts through its domain, the other through its course id
     db.session.add_all(
         [
+            Challenge(slug="p1", name="p1", domain="codecombat.com"),
+            Challenge(slug="p2", name="p2", domain="elsewhere.com"),
             ChallengeLog(user_id=user.id, domain="codecombat.com", challenge_slug="p1"),
             ChallengeLog(
                 user_id=user.id, domain="elsewhere.com", challenge_slug="p2", course_id="codecombat.com"
@@ -1056,6 +1059,10 @@ def test_progress_value_is_read_from_the_real_user_model(init_db, test_user):
         [
             ach,
             sourceless,
+            Challenge(slug="a", name="a", domain="codecombat.com"),
+            Challenge(slug="b", name="b", domain="codecombat.com"),
+            Challenge(slug="c", name="c", domain="codecombat.com"),
+            Challenge(slug="d", name="d", domain="ozaria"),
             ChallengeLog(user_id=test_user.id, domain="codecombat.com", challenge_slug="a"),
             ChallengeLog(user_id=test_user.id, domain="codecombat.com", challenge_slug="b"),
             ChallengeLog(user_id=other.id, domain="codecombat.com", challenge_slug="c"),

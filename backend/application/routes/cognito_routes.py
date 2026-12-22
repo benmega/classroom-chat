@@ -8,10 +8,12 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
 
 import boto3
 from application.extensions import db, limiter
 from application.models.user import User
+from application.services import two_factor
 from application.utilities.db_helpers import is_reserved_username
 from botocore.exceptions import ClientError
 from flask import Blueprint, current_app, jsonify, request, session
@@ -57,12 +59,23 @@ def get_secret_hash(username):
     ).decode()
 
 
+# Roles a Cognito identity may sign in to: a mailbox owner must not be able to
+# claim a student or admin row just by sharing its email address.
+COGNITO_ROLES = ("parent", "observer")
+
+
 def sync_cognito_user(email, cognito_sub):
-    """Ensure the user exists in our local database."""
+    """Return the local user for a Cognito identity, creating a parent when none exists.
+
+    Returns None when the identity matches an account that may not sign in through Cognito
+    (a student or admin row, or one awaiting approval).
+    """
     user = User.query.filter_by(cognito_sub=cognito_sub).first()
     if not user:
         user = User.query.filter_by(email=email).first()
         if user:
+            if user.role not in COGNITO_ROLES or not user.is_approved:
+                return None
             user.cognito_sub = cognito_sub
         else:
             # Usernames are stored lower-cased, so look names up that way too
@@ -81,9 +94,12 @@ def sync_cognito_user(email, cognito_sub):
                 role="parent",
                 is_approved=True,
             )
-            user.set_password(f"cognito_{cognito_sub}")
+            # Cognito is the only way in, so the local password is random and never shown
+            user.set_password(secrets.token_urlsafe(32))
             db.session.add(user)
         db.session.commit()
+    if user.role not in COGNITO_ROLES or not user.is_approved:
+        return None
     return user
 
 
@@ -212,14 +228,25 @@ def login():
             AuthParameters=auth_parameters,
         )
 
-        id_token = response["AuthenticationResult"]["IdToken"]
-        claims = get_unverified_claims(id_token)
+        result = response.get("AuthenticationResult")
+        if not result or "IdToken" not in result:
+            # A challenge (new password, MFA code) is not a finished sign-in
+            return jsonify({"error": "This account needs another sign-in step that is not supported here."}), 401
+        try:
+            claims = get_unverified_claims(result["IdToken"])
+        except ValueError:
+            current_app.logger.exception("Cognito returned an unreadable id token")
+            return jsonify({"error": "Sign-in failed."}), 502
         cognito_sub = claims.get("sub")
         email_claim = claims.get("email", email)
 
         user = sync_cognito_user(email_claim, cognito_sub)
+        if user is None:
+            return jsonify({"error": "This account cannot sign in here."}), 403
 
         session["user"] = user.id
+        session.permanent = True
+        two_factor.forget()
         User.set_online(user.id, online=True)
 
         from application.services.achievement_engine import evaluate_user
@@ -243,6 +270,10 @@ def forgot_password():
         return jsonify({"error": "Missing email"}), 400
 
     client_id = current_app.config.get("COGNITO_CLIENT_ID")
+    if not client_id:
+        current_app.logger.error("COGNITO_CLIENT_ID is not configured")
+        return jsonify({"error": "Cognito is not configured on this server"}), 503
+
     client = get_boto_client()
 
     kwargs = {"ClientId": client_id, "Username": email}
@@ -269,6 +300,10 @@ def confirm_forgot_password():
         return jsonify({"error": "Missing email, code, or new password"}), 400
 
     client_id = current_app.config.get("COGNITO_CLIENT_ID")
+    if not client_id:
+        current_app.logger.error("COGNITO_CLIENT_ID is not configured")
+        return jsonify({"error": "Cognito is not configured on this server"}), 503
+
     client = get_boto_client()
 
     kwargs = {

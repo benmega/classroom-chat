@@ -5,7 +5,7 @@ from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.challenge import Challenge
 from application.services.challenge_slug import SlugRenameError, rename_challenge_slug
-from flask import request
+from flask import current_app, request
 from sqlalchemy.exc import IntegrityError
 
 from .blueprint import admin_bp
@@ -84,9 +84,10 @@ def bulk_add_challenges():
 
     try:
         db.session.commit()
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return f"Database error: {e!s}", 500
+        current_app.logger.exception("Challenge bulk save failed")
+        return "Database error.", 500
 
     return {
         "message": f"Successfully added {added_count} challenges. Skipped {skipped_count} existing or invalid entries.",
@@ -145,9 +146,10 @@ def reorder_challenges():
 
     try:
         db.session.commit()
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return f"Database error: {e!s}", 500
+        current_app.logger.exception("Challenge bulk save failed")
+        return "Database error.", 500
 
     return {"message": f"Successfully updated sequences for {updated_count} challenges."}
 

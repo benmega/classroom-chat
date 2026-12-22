@@ -53,7 +53,7 @@ const AddChildModal = ({ isOpen, onClose, onAdded }) => {
                                     type="text" 
                                     placeholder="Enter connection code..." 
                                     value={code}
-                                    onChange={(e) => setCode(e.target.value)}
+                                    onChange={(e) => setCode(e.target.value.toUpperCase())}
                                     maxLength={10}
                                 />
                                 <button type="submit" className="submit-btn" disabled={isSubmittingCode || !code.trim()}>

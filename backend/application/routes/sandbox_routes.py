@@ -9,7 +9,8 @@ import contextlib
 import logging
 
 from application.decorators.admin_required import admin_only
-from application.extensions import csrf, db, socketio
+from application.decorators.login_required import require_login
+from application.extensions import db, socketio
 from application.models.classroom import Classroom
 from application.models.level_game import LevelGame
 from application.models.user import User
@@ -27,7 +28,6 @@ sandbox_bp = Blueprint("sandbox_bp", __name__)
 
 @sandbox_bp.route("/admin/level-games/upload-csv", methods=["POST"])
 @admin_only
-@csrf.exempt
 def upload_level_games_csv():
     """Accepts a multipart CSV file and ingests level games."""
     if "file" not in request.files:
@@ -101,7 +101,6 @@ def download_sample_csv():
 
 @sandbox_bp.route("/admin/classrooms/<class_id>/sandbox/toggle", methods=["POST"])
 @admin_only
-@csrf.exempt
 def toggle_classroom_sandbox(class_id):
     """
     Toggles sandbox mode for a classroom.
@@ -140,6 +139,7 @@ def toggle_classroom_sandbox(class_id):
 
 
 @sandbox_bp.route("/classrooms/<class_id>/sandbox-status", methods=["GET"])
+@require_login
 def get_classroom_sandbox_status(class_id):
     """Returns sandbox status and activation timestamp for a classroom."""
     classroom = db.session.get(Classroom, class_id)
@@ -166,6 +166,9 @@ def get_student_sandbox_games_route(class_id):
     classroom = db.session.get(Classroom, class_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
+
+    if user.role not in ("admin", "observer") and classroom not in user.classrooms:
+        return jsonify({"error": "Not enrolled in this classroom"}), 403
 
     classroom.check_sandbox_expiry()
     db.session.commit()
