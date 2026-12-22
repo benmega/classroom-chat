@@ -154,6 +154,8 @@ not the host copy.
 
 - `User=ubuntu`, `WorkingDirectory=/home/ubuntu/classroom-chat/backend` (so gunicorn finds `main.py`
   and `application/`), `Restart=always`.
+- Hardened with `NoNewPrivileges=true`, `PrivateTmp=true` and `ProtectSystem=full` (`/usr` and `/etc` read-only
+  to gunicorn); it writes only under the app directory.
 - `ExecStart`: the root `venv`'s gunicorn with
   `-k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 -b 127.0.0.1:8000 main:app --timeout 300`.
   The gevent-websocket worker class is required for Socket.IO.
@@ -221,7 +223,8 @@ stop the service and delete both extra files first (`deploy.sh`'s rollback does 
 nginx only proxies the API: TLS termination for `api-blossom.benmega.com`, then gunicorn. The config is
 [`infrastructure/nginx/api-blossom.benmega.com.conf`](../infrastructure/nginx/api-blossom.benmega.com.conf).
 Every deploy copies it to `/etc/nginx/sites-available/benmega`, links it into `sites-enabled` if
-needed and reloads nginx, so edit the repo file, not the server copy. It covers:
+needed, runs `nginx -t` and reloads nginx, so edit the repo file, not the server copy. A config that fails
+`nginx -t` is replaced by the previous file and the deploy rolls back. It covers:
 
 - HTTP to HTTPS redirect and TLS (Let's Encrypt certificate)
 - Security headers (HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`)
@@ -335,7 +338,8 @@ on a schema that does not match the code.
    the schema from the models and the database is stamped to `head`. Otherwise Alembic owns the schema
    and `create_all` is not called.
 4. Dangling-stamp purge: if `flask db current` fails because `alembic_version` names a revision that no
-   longer exists, `flask db stamp base --purge` clears the stamp.
+   longer exists, `flask db stamp base --purge` clears the stamp. Any other failure of that command
+   ends the block and rolls the deploy back.
 5. `flask db upgrade`, then `flask db check`, which exits non-zero when Alembic still finds a
    difference between the models and the migrated database. That triggers the rollback before the
    service restarts, so a model change without its migration never reaches the running service.

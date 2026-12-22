@@ -117,6 +117,29 @@ def test_deploy_sh_installs_the_gunicorn_unit_before_the_restart():
     assert main.index("install_unit\n") < main.index('systemctl restart "$SERVICE_NAME"')
 
 
+def test_deploy_sh_tests_the_nginx_config_before_it_reloads_nginx():
+    """A config that fails nginx -t must be put back, not left for the next restart."""
+    script = _text(DEPLOY_SH)
+
+    copy = script.index('"$NGINX_LIVE"\n    # Ensure the symlink')
+    test = script.index("sudo nginx -t")
+    restore = script.index('cp "$NGINX_PREVIOUS" "$NGINX_LIVE"')
+    reload = script.index("systemctl reload nginx")
+
+    assert copy < test < restore < reload
+
+
+def test_deploy_sh_purges_the_alembic_stamp_only_for_a_missing_revision():
+    script = _text(DEPLOY_SH)
+
+    check = script.index("-m flask db current")
+    purge = script.index("stamp base --purge")
+    upgrade = script.index("-m flask db upgrade")
+
+    assert "Can't locate revision" in script[check:purge]
+    assert "exit 1" in script[purge:upgrade]
+
+
 @pytest.mark.skipif(not GUNICORN_UNIT.exists(), reason="gunicorn unit is not present")
 def test_gunicorn_binds_to_loopback_only():
     """nginx on the same host is the only client; the port must not be reachable from outside."""
@@ -124,6 +147,14 @@ def test_gunicorn_binds_to_loopback_only():
 
     assert "-b 127.0.0.1:8000" in unit
     assert "0.0.0.0" not in unit
+
+
+@pytest.mark.skipif(not GUNICORN_UNIT.exists(), reason="gunicorn unit is not present")
+def test_gunicorn_unit_is_hardened():
+    unit = _text(GUNICORN_UNIT)
+
+    for setting in ("NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=full"):
+        assert setting in unit
 
 
 @pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")

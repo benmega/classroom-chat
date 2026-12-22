@@ -141,11 +141,27 @@ echo "Updating Nginx configuration..."
 
 # API backend config (api-blossom.benmega.com)
 if [[ -f "$APP_DIR/infrastructure/nginx/api-blossom.benmega.com.conf" ]]; then
-    run sudo cp "$APP_DIR/infrastructure/nginx/api-blossom.benmega.com.conf" "/etc/nginx/sites-available/benmega"
+    NGINX_LIVE="/etc/nginx/sites-available/benmega"
+    NGINX_PREVIOUS=""
+    if [[ -f "$NGINX_LIVE" ]]; then
+        NGINX_PREVIOUS="$(mktemp)"
+        run sudo cp "$NGINX_LIVE" "$NGINX_PREVIOUS"
+    fi
+    run sudo cp "$APP_DIR/infrastructure/nginx/api-blossom.benmega.com.conf" "$NGINX_LIVE"
     # Ensure the symlink is enabled
     if [[ ! -L "/etc/nginx/sites-enabled/benmega" ]]; then
-        run sudo ln -s "/etc/nginx/sites-available/benmega" "/etc/nginx/sites-enabled/benmega"
+        run sudo ln -s "$NGINX_LIVE" "/etc/nginx/sites-enabled/benmega"
     fi
+    # A config that fails nginx -t must not stay in place: the next restart or reboot would not start nginx.
+    if ! run sudo nginx -t; then
+        if [[ -n "$NGINX_PREVIOUS" ]]; then
+            run sudo cp "$NGINX_PREVIOUS" "$NGINX_LIVE"
+        else
+            run sudo rm -f "/etc/nginx/sites-enabled/benmega" "$NGINX_LIVE"
+        fi
+        rollback "Nginx configuration failed nginx -t"
+    fi
+    if [[ -n "$NGINX_PREVIOUS" ]]; then rm -f "$NGINX_PREVIOUS"; fi
 else
     echo "WARNING: Nginx API configuration not found in repository at $APP_DIR/infrastructure/nginx/api-blossom.benmega.com.conf"
 fi
@@ -272,11 +288,18 @@ PYEOF
 
     # Heal a dangling alembic stamp. If alembic_version points to a revision that no
     # longer exists in the codebase (a "ghost" left by deleted migrations), purge the
-    # stamp so upgrade can run from base. This only fires when genuinely broken.
+    # stamp so upgrade can run from base. Any other failure of flask db current aborts the
+    # deploy (and so rolls it back) instead: replaying every migration on live data is wrong.
     echo "Checking alembic revision state..."
-    if ! run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db current > /dev/null 2>&1; then
-        echo "WARNING: alembic_version references a missing revision; purging dangling stamp..."
-        run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db stamp base --purge
+    if ! CURRENT_OUTPUT="$(run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db current 2>&1)"; then
+        if grep -q "Can't locate revision" <<< "$CURRENT_OUTPUT"; then
+            echo "WARNING: alembic_version references a missing revision; purging dangling stamp..."
+            run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db stamp base --purge
+        else
+            echo "$CURRENT_OUTPUT"
+            echo "ERROR: flask db current failed for a reason other than a missing revision."
+            exit 1
+        fi
     fi
 
     # Apply pending migrations.
