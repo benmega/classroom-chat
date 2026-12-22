@@ -3,6 +3,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pytest
+from application.extensions import db
 from application.models.session_log import SessionLog
 from application.models.user import User
 from application.utilities.db_helpers import RESERVED_USERNAMES, is_reserved_username
@@ -236,3 +237,54 @@ def test_login_keeps_counting_past_taken_names_for_a_reserved_local_part(
 
     assert resp.status_code == 200
     assert User.query.filter_by(email=email).one().username == f"{name}2"
+
+
+def _cognito_login(client, mock_boto_client, mock_get_claims, email, sub):
+    mock_boto_client.initiate_auth.return_value = {
+        "AuthenticationResult": {"IdToken": "dummy_token"}
+    }
+    mock_get_claims.return_value = {"sub": sub, "email": email}
+    return client.post(
+        "/api/auth/cognito/login", json={"email": email, "password": "Password123!"}
+    )
+
+
+@pytest.mark.parametrize("role", ["admin", "student"])
+@patch("application.routes.cognito_routes.get_unverified_claims")
+def test_login_never_links_a_same_email_admin_or_student(
+    mock_get_claims, role, client, mock_boto_client, init_db
+):
+    user = UserFactory(role=role, email="same@example.com")
+
+    resp = _cognito_login(client, mock_boto_client, mock_get_claims, "same@example.com", "sub-x")
+
+    assert resp.status_code == 403
+    assert db.session.get(User, user.id).cognito_sub is None
+    with client.session_transaction() as sess:
+        assert "user" not in sess
+
+
+@patch("application.routes.cognito_routes.get_unverified_claims")
+def test_login_refuses_an_unapproved_same_email_parent(
+    mock_get_claims, client, mock_boto_client, init_db
+):
+    UserFactory(role="parent", email="pending@example.com", is_approved=False)
+
+    resp = _cognito_login(client, mock_boto_client, mock_get_claims, "pending@example.com", "sub-p")
+
+    assert resp.status_code == 403
+
+
+@patch("application.routes.cognito_routes.get_unverified_claims")
+def test_login_links_a_same_email_parent_and_keeps_the_session(
+    mock_get_claims, client, mock_boto_client, init_db
+):
+    parent = UserFactory(role="parent", email="mum@example.com")
+
+    resp = _cognito_login(client, mock_boto_client, mock_get_claims, "mum@example.com", "sub-m")
+
+    assert resp.status_code == 200
+    assert db.session.get(User, parent.id).cognito_sub == "sub-m"
+    with client.session_transaction() as sess:
+        assert sess["user"] == parent.id
+        assert sess.permanent is True

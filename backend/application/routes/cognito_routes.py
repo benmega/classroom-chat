@@ -12,6 +12,7 @@ import json
 import boto3
 from application.extensions import db, limiter
 from application.models.user import User
+from application.services import two_factor
 from application.utilities.db_helpers import is_reserved_username
 from botocore.exceptions import ClientError
 from flask import Blueprint, current_app, jsonify, request, session
@@ -57,12 +58,23 @@ def get_secret_hash(username):
     ).decode()
 
 
+# Roles a Cognito identity may sign in to: a mailbox owner must not be able to
+# claim a student or admin row just by sharing its email address.
+COGNITO_ROLES = ("parent", "observer")
+
+
 def sync_cognito_user(email, cognito_sub):
-    """Ensure the user exists in our local database."""
+    """Return the local user for a Cognito identity, creating a parent when none exists.
+
+    Returns None when the identity matches an account that may not sign in through Cognito
+    (a student or admin row, or one awaiting approval).
+    """
     user = User.query.filter_by(cognito_sub=cognito_sub).first()
     if not user:
         user = User.query.filter_by(email=email).first()
         if user:
+            if user.role not in COGNITO_ROLES or not user.is_approved:
+                return None
             user.cognito_sub = cognito_sub
         else:
             # Usernames are stored lower-cased, so look names up that way too
@@ -84,6 +96,8 @@ def sync_cognito_user(email, cognito_sub):
             user.set_password(f"cognito_{cognito_sub}")
             db.session.add(user)
         db.session.commit()
+    if user.role not in COGNITO_ROLES or not user.is_approved:
+        return None
     return user
 
 
@@ -190,8 +204,12 @@ def login():
         email_claim = claims.get("email", email)
 
         user = sync_cognito_user(email_claim, cognito_sub)
+        if user is None:
+            return jsonify({"error": "This account cannot sign in here."}), 403
 
         session["user"] = user.id
+        session.permanent = True
+        two_factor.forget()
         User.set_online(user.id, online=True)
 
         from application.services.achievement_engine import evaluate_user
