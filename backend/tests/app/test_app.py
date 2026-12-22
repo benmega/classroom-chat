@@ -481,6 +481,20 @@ def test_seed_global_data_keeps_an_edited_template_chapter(test_app):
         assert ProjectTemplate.query.filter_by(name="Text-Based Adventure").first().chapter == "Computer Science 2"
 
 
+def test_seed_global_data_removes_the_stray_quote_from_the_roblox_description(test_app):
+    with test_app.app_context():
+        seed_global_data()
+        tpl = ProjectTemplate.query.filter_by(name="Group Roblox Game").one()
+        assert "\u201d" not in tpl.description
+
+        tpl.description = "Our first group project '\u201d their very own Roblox game!"
+        db.session.commit()
+        seed_global_data()
+
+        tpl = ProjectTemplate.query.filter_by(name="Group Roblox Game").one()
+        assert tpl.description == "Our first group project: their very own Roblox game!"
+
+
 def test_seed_global_data_repoints_converted_project_images(init_db, sample_user):
     """Rows saved before proj_16-23 became WebP must not keep pointing at the deleted PNGs."""
     old_url = "/images/standard_projects/proj_16.png"

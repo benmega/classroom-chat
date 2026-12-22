@@ -8,6 +8,6 @@
 reportlab
 qrcode[pil]
 
-# screenshot.py and ../scripts/capture_all_screens.py, ../scripts/capture_mobile_and_modals.py
+# ../scripts/capture_all_screens.py, ../scripts/capture_mobile_and_modals.py
 # (Python Playwright; run `playwright install chromium` once after installing)
 playwright

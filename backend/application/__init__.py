@@ -555,7 +555,7 @@ def seed_global_data():
             },
             {
                 "name": "Group Roblox Game",
-                "description": "Our class has completed our first group project '” their very own Roblox game! By working together, they were able to build something much bigger than they could have achieved individually. While the game itself still has a lot of work ahead, this project has been a fantastic experience in teamwork, collaboration, and real-world development.",
+                "description": "Our class has completed our first group project: their very own Roblox game! By working together, they were able to build something much bigger than they could have achieved individually. While the game itself still has a lot of work ahead, this project has been a fantastic experience in teamwork, collaboration, and real-world development.",
                 "chapter": "Ozaria 4",
                 "image_url": "/images/standard_projects/proj_21.webp",
             },
@@ -601,6 +601,9 @@ def seed_global_data():
                 if not template.image_url and template_data.get("image_url"):
                     template.image_url = template_data["image_url"]
                     logger.info(f"Backfilled image for project template '{template_data['name']}'.")
+                # Rows seeded before the stray closing quote was removed from the Group Roblox Game text.
+                if template.description and "\u201d" in template.description:
+                    template.description = template.description.replace(" '\u201d ", ": ").replace(" \u201d ", ": ")
 
         # 5. Rows saved before the large PNGs became WebP still point at the deleted files; a project
         # copies its template's image_url, so both tables need the rewrite.

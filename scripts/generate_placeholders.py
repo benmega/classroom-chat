@@ -1,3 +1,4 @@
+import argparse
 import math
 import os
 
@@ -14,7 +15,6 @@ TARGET_DIR = os.path.abspath(
         "project_templates",
     )
 )
-os.makedirs(TARGET_DIR, exist_ok=True)
 
 # Project templates data (name, description, chapter, gradient start/end, icon type)
 PROJECTS = [
@@ -510,71 +510,82 @@ def draw_icon(draw, cx, cy, icon_type):
         )
 
 
-# Load font (fall back if not found)
-try:
-    font = ImageFont.truetype("C:\\Windows\\Fonts\\segoeuib.ttf", 36)
-except Exception:
-    font = ImageFont.load_default()
-
-for proj in PROJECTS:
-    # Create RGBA image
-    img = Image.new("RGBA", (WIDTH, HEIGHT))
-    # We draw on a canvas where alpha will be merged
-    draw = ImageDraw.Draw(img)
-
-    # Draw background gradient
-    draw_vertical_gradient(draw, WIDTH, HEIGHT, proj["colors"][0], proj["colors"][1])
-
-    # Draw abstract background details
-    draw_abstract_background(draw, WIDTH, HEIGHT)
-
-    # Draw icon in the center of top half
-    cx, cy = WIDTH // 2, HEIGHT // 2 - 30
-    draw_icon(draw, cx, cy, proj["icon"])
-
-    # Render the project title beautifully at the bottom
-    text = proj["name"]
-    # Get text size
+def main(force=False):
+    os.makedirs(TARGET_DIR, exist_ok=True)
+    # Load font (fall back if not found)
     try:
-        left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
-        text_w = right - left
-        text_h = bottom - top
-    except AttributeError:
-        # Fallback for older PIL versions
-        text_w, text_h = (
-            draw.textsize(text, font=font) if hasattr(draw, "textsize") else (200, 20)
+        font = ImageFont.truetype("C:\\Windows\\Fonts\\segoeuib.ttf", 36)
+    except Exception:
+        font = ImageFont.load_default()
+
+    for proj in PROJECTS:
+        # Create RGBA image
+        img = Image.new("RGBA", (WIDTH, HEIGHT))
+        # We draw on a canvas where alpha will be merged
+        draw = ImageDraw.Draw(img)
+
+        # Draw background gradient
+        draw_vertical_gradient(draw, WIDTH, HEIGHT, proj["colors"][0], proj["colors"][1])
+
+        # Draw abstract background details
+        draw_abstract_background(draw, WIDTH, HEIGHT)
+
+        # Draw icon in the center of top half
+        cx, cy = WIDTH // 2, HEIGHT // 2 - 30
+        draw_icon(draw, cx, cy, proj["icon"])
+
+        # Render the project title beautifully at the bottom
+        text = proj["name"]
+        # Get text size
+        try:
+            left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+            text_w = right - left
+            text_h = bottom - top
+        except AttributeError:
+            # Fallback for older PIL versions
+            text_w, text_h = (
+                draw.textsize(text, font=font) if hasattr(draw, "textsize") else (200, 20)
+            )
+
+        text_x = (WIDTH - text_w) // 2
+        text_y = HEIGHT - 100
+
+        # Draw a soft dark translucent bar underneath the text to make it extremely readable
+        bar_h = 70
+        draw.rectangle([(0, HEIGHT - 120), (WIDTH, HEIGHT - 40)], fill=(0, 0, 0, 60))
+
+        # Draw text
+        draw.text((text_x, text_y), text, fill=(255, 255, 255, 255), font=font)
+
+        # Save the file
+        slug = (
+            proj["name"]
+            .lower()
+            .replace(" ", "_")
+            .replace(".", "_")
+            .replace("&", "_")
+            .replace("-", "_")
         )
+        # Clean double underscores
+        while "__" in slug:
+            slug = slug.replace("__", "_")
+        slug = slug.strip("_")
 
-    text_x = (WIDTH - text_w) // 2
-    text_y = HEIGHT - 100
+        filename = f"{slug}.png"
+        filepath = os.path.join(TARGET_DIR, filename)
+        if os.path.exists(filepath) and not force:
+            print(f"Skipped existing image: {filename}")
+            continue
 
-    # Draw a soft dark translucent bar underneath the text to make it extremely readable
-    bar_h = 70
-    draw.rectangle([(0, HEIGHT - 120), (WIDTH, HEIGHT - 40)], fill=(0, 0, 0, 60))
+        # Convert RGBA to RGB (with gradient background, alpha is opaque)
+        final_img = img.convert("RGB")
+        final_img.save(filepath, "PNG")
+        print(f"Generated placeholder image: {filename} at {filepath}")
 
-    # Draw text
-    draw.text((text_x, text_y), text, fill=(255, 255, 255, 255), font=font)
+    print("All placeholder images generated successfully!")
 
-    # Save the file
-    slug = (
-        proj["name"]
-        .lower()
-        .replace(" ", "_")
-        .replace(".", "_")
-        .replace("&", "_")
-        .replace("-", "_")
-    )
-    # Clean double underscores
-    while "__" in slug:
-        slug = slug.replace("__", "_")
-    slug = slug.strip("_")
 
-    filename = f"{slug}.png"
-    filepath = os.path.join(TARGET_DIR, filename)
-
-    # Convert RGBA to RGB (with gradient background, alpha is opaque)
-    final_img = img.convert("RGB")
-    final_img.save(filepath, "PNG")
-    print(f"Generated placeholder image: {filename} at {filepath}")
-
-print("All placeholder images generated successfully!")
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--force", action="store_true", help="overwrite existing images")
+    main(parser.parse_args().force)
