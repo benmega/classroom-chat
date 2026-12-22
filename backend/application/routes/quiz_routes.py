@@ -509,10 +509,15 @@ def admin_results():
 
     attempts = (
         query.order_by(QuizAttempt.started_at.desc(), QuizAttempt.id.desc())
-        .limit(RESULTS_LIMIT)
+        .limit(RESULTS_LIMIT + 1)
         .all()
     )
-    return {"results": _serialize_attempts(attempts)}
+    # One extra row tells whether older attempts were left out.
+    truncated = len(attempts) > RESULTS_LIMIT
+    return {
+        "results": _serialize_attempts(attempts[:RESULTS_LIMIT]),
+        "truncated": truncated,
+    }
 
 
 @quiz_bp.route("/admin/<slug>", methods=["PATCH"])

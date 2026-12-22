@@ -149,7 +149,7 @@ Enveloped; logic in `services/quiz_service.py`; behaviour in [student_tests.md](
 | `GET`, `POST /api/quizzes/admin` | admin | All tests with counts; create a test |
 | `PUT /api/quizzes/admin/<slug>/assignments` | admin | Replace assignments: `{classroom_ids, student_ids}`; both empty opens the test to everyone |
 | `PATCH /api/quizzes/admin/<slug>` | admin | Change `is_active`, `reveal_answers`, `allow_retakes`, `time_limit_minutes` |
-| `GET /api/quizzes/admin/results` | admin | Attempt summaries filtered by `quiz`, `status` (`submitted` or `in_progress`), `classroom_id`; newest 500 |
+| `GET /api/quizzes/admin/results` | admin | Attempt summaries filtered by `quiz`, `status` (`submitted` or `in_progress`), `classroom_id`; newest 500, `truncated` is true when older ones were left out |
 | `DELETE /api/quizzes/admin/attempts/<id>` | admin | Delete an attempt so the student can retake |
 
 ## Admin (`/api/admin`)

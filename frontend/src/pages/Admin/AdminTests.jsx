@@ -100,6 +100,7 @@ const AdminTests = () => {
     const [quizzes, setQuizzes] = useState([]);
     const [quizzesLoading, setQuizzesLoading] = useState(true);
     const [results, setResults] = useState([]);
+    const [truncated, setTruncated] = useState(false);
     const [resultsLoading, setResultsLoading] = useState(true);
     const [quizFilter, setQuizFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
@@ -131,7 +132,10 @@ const AdminTests = () => {
         if (statusFilter) params.status = statusFilter;
         try {
             const data = await listAdminResults(params);
-            if (request === requestRef.current) setResults(data?.results || []);
+            if (request === requestRef.current) {
+                setResults(data?.results || []);
+                setTruncated(!!data?.truncated);
+            }
         } catch (error) {
             if (request === requestRef.current) toast.error(getErrorMessage(error, 'Failed to load results'));
         } finally {
@@ -359,6 +363,9 @@ const AdminTests = () => {
                                         </tr>
                                     );
                                 })}
+                                {truncated && (
+                                    <tr><td colSpan={7} className="admin-tests-empty">Latest {results.length} only</td></tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
