@@ -180,6 +180,34 @@ describe('useUsersManagement', () => {
     expect(result.current.formErrors.username).toBe('Username is required');
   });
 
+  it('starts each modal without the error of the one before', async () => {
+    const { result } = renderHook(() => useUsersManagement());
+    window.FormData = class { get() { return ''; } };
+
+    act(() => { result.current.setActiveModal('adjust'); });
+    await act(async () => {
+      await result.current.handleAdjustDucks({ preventDefault: vi.fn(), target: {} });
+    });
+    expect(result.current.formErrors.amount).toBe('Adjustment amount is required');
+
+    act(() => { result.current.setActiveModal(null); });
+    act(() => { result.current.setActiveModal('adjust_packets'); });
+
+    expect(result.current.formErrors).toEqual({});
+  });
+
+  it('reports a failed load until a later one succeeds', async () => {
+    server.use(http.get('*/api/admin/users', () => new HttpResponse(null, { status: 500 })));
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+    expect(result.current.isLoading).toBe(false);
+
+    server.use(http.get('*/api/admin/users', () => HttpResponse.json({ users: [], total: 0, pages: 1 })));
+    await act(async () => { await result.current.fetchUsers(1); });
+
+    expect(result.current.loadFailed).toBe(false);
+  });
+
   it('handles adjust ducks', async () => {
     const { result } = renderHook(() => useUsersManagement());
     

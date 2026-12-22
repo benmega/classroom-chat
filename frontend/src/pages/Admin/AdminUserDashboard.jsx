@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
     ChevronLeft, Shield, Check, Trash2,
     Save, Key, Plus, Copy, Eye, EyeOff, Activity, ExternalLink,
@@ -11,6 +11,7 @@ import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import Modal from '../../components/common/Modal';
 import { getApiUrl } from '../../utils/apiUrl';
+import { formatRelativeTime } from '../../utils/formatters';
 import { PRONOUN_OPTIONS } from '../../utils/pronouns';
 import './AdminUserDashboard.css';
 import { useAdminUserDashboard } from '../../hooks/useAdminUserDashboard';
@@ -59,6 +60,8 @@ const AdminUserDashboard = () => {
     const isPhone = useMediaQuery('(max-width: 800px)');
     const { userId } = useParams();
     const navigate = useNavigate();
+    // The list the user was opened from; its query string holds the role tab.
+    const usersPath = `/admin/users${useLocation().state?.usersSearch || ''}`;
 
     const {
         user, isLoading, formLoading, parentChildren, connectionCode, allUsers,
@@ -70,7 +73,7 @@ const AdminUserDashboard = () => {
         handleAdjustPackets, handleResetPassword, handleRemoveUser,
         handleApproveUser, handleRejectUser, handleToggleChildLink, handleToggleParentLink,
         handleAssignProjectSubmit, handleUpdateUser, handleTogglePerk, handleGenerateManualCertificate
-    } = useAdminUserDashboard(userId);
+    } = useAdminUserDashboard(userId, usersPath);
 
     const [editForm, setEditForm] = useState({
         username: '',
@@ -211,7 +214,7 @@ const AdminUserDashboard = () => {
             )}
 
             <div className="user-hero-bar">
-                <button type="button" className="btn-icon small hero-back" onClick={() => navigate('/admin/users')} title="Back to Users" aria-label="Back to users">
+                <button type="button" className="btn-icon small hero-back" onClick={() => navigate(usersPath)} title="Back to Users" aria-label="Back to users">
                     <ChevronLeft size={18} aria-hidden="true" />
                 </button>
                 <SmartImage
@@ -231,7 +234,7 @@ const AdminUserDashboard = () => {
                     <div className="hero-meta-badges">
                         <span className={`status-pill ${user.is_online ? 'online' : 'offline'}`}>
                             <span className="status-dot"></span>
-                            {user.is_online ? 'Online Now' : user.last_activity_time ? `Last active ${new Date(user.last_activity_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Offline'}
+                            {user.is_online ? 'Online Now' : user.last_activity_time ? `Last active ${formatRelativeTime(user.last_activity_time)}` : 'Offline'}
                         </span>
                         {user.role === 'student' && recentTrack && (
                             <span className="course-badge" title={`Most Recently Completed: ${recentCourseTitle}`}>
@@ -446,7 +449,9 @@ const AdminUserDashboard = () => {
                                     <option value="student">Student</option>
                                     <option value="parent">Parent</option>
                                     <option value="observer">Observer</option>
-                                    <option value="teacher">Teacher</option>
+                                    {!['student', 'parent', 'observer'].includes(editForm.role) && (
+                                        <option value={editForm.role} disabled>{editForm.role === 'admin' ? 'Administrator' : editForm.role}</option>
+                                    )}
                                 </select>
                             </div>
                         </div>

@@ -24,13 +24,19 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
     const [users, setUsers] = useState(initialUsers);
     const [isLoading, setIsLoading] = useState(!initialCached);
     const [isRefreshing, setIsRefreshing] = useState(!!initialCached);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(initialTotalPages);
     const [totalUsers, setTotalUsers] = useState(initialTotalUsers);
-    const [activeModal, setActiveModal] = useState(null);
+    const [activeModal, setActiveModalState] = useState(null);
     const [modalUser, setModalUser] = useState(null);
     const [formLoading, setFormLoading] = useState(false);
     const [formErrors, setFormErrors] = useState({});
+    // The modals share one error object, so opening or closing one starts it empty.
+    const setActiveModal = useCallback((modal) => {
+        setFormErrors({});
+        setActiveModalState(modal);
+    }, []);
     const [stats, setStats] = useState(initialStats);
     const [connectionCode, setConnectionCode] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
@@ -87,6 +93,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
             }
             const response = await client.get(url);
             if (!isLatest()) return;
+            setLoadFailed(false);
             const data = response.data;
             
             if (Array.isArray(data)) {
@@ -106,6 +113,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         } catch (error) {
             if (!isLatest()) return;
             console.error('Error fetching users:', error);
+            setLoadFailed(true);
             toast.error('Failed to load users list.');
         } finally {
             if (isLatest()) {
@@ -266,6 +274,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         users,
         isLoading,
         isRefreshing,
+        loadFailed,
         page,
         setPage,
         totalPages,

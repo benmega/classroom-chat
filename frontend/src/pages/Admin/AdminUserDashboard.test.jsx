@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import AdminUserDashboard from './AdminUserDashboard';
 import client from '../../api/client';
 
@@ -27,11 +27,12 @@ vi.mock('../../hooks/useSidebar', () => ({
     })
 }));
 
+const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async (importOriginal) => {
     const actual = await importOriginal();
     return {
         ...actual,
-        useNavigate: () => vi.fn(),
+        useNavigate: () => mockNavigate,
         useParams: () => ({ userId: '1' })
     };
 });
@@ -72,6 +73,55 @@ describe('AdminUserDashboard Component Redesign', () => {
             }
             return Promise.resolve({ data: {} });
         });
+    });
+
+    const useUser = (overrides) => {
+        const base = client.get.getMockImplementation();
+        client.get.mockImplementation((url, ...rest) => {
+            if (url.includes('/api/admin/user/1') && !url.includes('connection_card')) {
+                return Promise.resolve({ data: { user: { ...mockStudent, ...overrides } } });
+            }
+            return base(url, ...rest);
+        });
+    };
+
+    it('goes back to the list tab the user was opened from', async () => {
+        render(
+            <MemoryRouter initialEntries={[{ pathname: '/admin/users/1', state: { usersSearch: '?role=parent' } }]}>
+                <AdminUserDashboard />
+            </MemoryRouter>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Back to users' }));
+
+        expect(mockNavigate).toHaveBeenCalledWith('/admin/users?role=parent');
+    });
+
+    it('goes back to the plain list when opened without one', async () => {
+        render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Back to users' }));
+
+        expect(mockNavigate).toHaveBeenCalledWith('/admin/users');
+    });
+
+    it('shows how long ago an offline user was last active', async () => {
+        useUser({ is_online: false, last_activity_time: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString() });
+        render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
+
+        expect(await screen.findByText('Last active 3d ago')).toBeInTheDocument();
+    });
+
+    it('shows an admin as Administrator rather than Student', async () => {
+        useUser({ role: 'admin' });
+        render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
+
+        await screen.findByRole('button', { name: 'Back to users' });
+        fireEvent.click(screen.getByText('Account & Connections'));
+
+        const role = await screen.findByLabelText('Role');
+        expect(role).toHaveValue('admin');
+        expect(within(role).queryByRole('option', { name: 'Teacher' })).not.toBeInTheDocument();
     });
 
     it('announces the loading skeletons through a status region while the user loads', () => {

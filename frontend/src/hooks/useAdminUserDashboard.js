@@ -6,7 +6,8 @@ import { showConfirm } from '../utils/confirm';
 import { getErrorMessage } from '../utils/apiError';
 import { useAdminUserActions } from './useAdminUserActions';
 
-export const useAdminUserDashboard = (userId) => {
+// usersPath is the list the page came from, so leaving it returns to the same tab.
+export const useAdminUserDashboard = (userId, usersPath = '/admin/users') => {
     const navigate = useNavigate();
     const [user, setUser] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -46,7 +47,7 @@ export const useAdminUserDashboard = (userId) => {
             return await loadUser();
         } catch {
             toast.error('Failed to load user details.');
-            navigate('/admin/users');
+            navigate(usersPath);
             return null;
         } finally {
             setIsLoading(false);
@@ -148,7 +149,7 @@ export const useAdminUserDashboard = (userId) => {
     };
 
     const handleRemoveUser = async () => {
-        await removeUser(user.username, () => navigate('/admin/users'));
+        await removeUser(user.username, () => navigate(usersPath));
     };
 
     const handleApproveUser = async () => {
@@ -173,7 +174,7 @@ export const useAdminUserDashboard = (userId) => {
             const response = await client.post(`/api/admin/reject_user/${user.id}`);
             if (response.data.status === 'success') {
                 
-                navigate('/admin/users');
+                navigate(usersPath);
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to reject user.'));
