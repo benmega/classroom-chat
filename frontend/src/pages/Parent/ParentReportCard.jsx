@@ -80,37 +80,51 @@ const ParentReportCard = () => {
     const [testAttempts, setTestAttempts] = useState([]);
 
 
+    // Each child starts clean: an error or report from the previous one must not carry over
     useEffect(() => {
+        let cancelled = false;
+        setError(null);
+        setReportData(null);
+        setIsLoading(true);
         const fetchReport = async () => {
             try {
                 const response = await client.get(`/api/parents/student/${studentId}/report`);
+                if (cancelled) return;
                 setReportData(response.data.data);
                 // Persist so the nav rail can offer a quick-return link
                 if (!isObserver) {
                     localStorage.setItem('parent_last_report_child_id', studentId);
                 }
             } catch (err) {
-                setError(getErrorMessage(err, 'Failed to load report card'));
+                if (!cancelled) setError(getErrorMessage(err, 'Failed to load report card'));
             } finally {
-                setIsLoading(false);
+                if (!cancelled) setIsLoading(false);
             }
         };
         fetchReport();
-    }, [studentId, error, isObserver]);
+        return () => {
+            cancelled = true;
+        };
+    }, [studentId, isObserver]);
 
     useEffect(() => {
-        if (!studentId || error) return;
+        if (!studentId) return;
+        let cancelled = false;
+        setHistoryData(null);
         const fetchHistory = async () => {
             try {
                 const response = await client.get(`/api/parents/student/${studentId}/history`);
-                setHistoryData(response.data.data);
+                if (!cancelled) setHistoryData(response.data.data);
             } catch (err) {
                 // Non-critical: silently fail if history is unavailable
                 if (err.response && err.response.status === 403) return; console.warn('Could not load history data:', err);
             }
         };
         fetchHistory();
-    }, [studentId, error]);
+        return () => {
+            cancelled = true;
+        };
+    }, [studentId]);
 
     useEffect(() => {
         if (!studentId) return;

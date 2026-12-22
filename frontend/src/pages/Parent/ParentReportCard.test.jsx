@@ -2,7 +2,7 @@ import React from 'react';
 
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import ParentReportCard from './ParentReportCard';
 import client from '../../api/client';
 // eslint-disable-next-line
@@ -125,6 +125,33 @@ describe('ParentReportCard Component', () => {
             
             expect(screen.getByText('Parent Dashboard Page')).toBeInTheDocument();
         });
+    });
+
+    it('clears an error when another child is opened', async () => {
+        client.get.mockImplementation((url) => {
+            if (url.includes('/student/1/report')) return Promise.reject(new Error('boom'));
+            if (url.includes('/report')) return Promise.resolve({ data: { data: mockReport } });
+            if (url.includes('/history')) return Promise.resolve({ data: { data: mockHistory } });
+            return Promise.reject(new Error('Not found'));
+        });
+        const Next = () => {
+            const navigate = useNavigate();
+            return <button onClick={() => navigate('/parent/report/2')}>Next</button>;
+        };
+        render(
+            <MemoryRouter initialEntries={['/parent/report/1']}>
+                <Next />
+                <Routes>
+                    <Route path="/parent/report/:studentId" element={<ParentReportCard />} />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        expect(await screen.findByText('Unable to Load Report')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+        await waitFor(() => expect(screen.queryByText('Unable to Load Report')).not.toBeInTheDocument());
+        expect(client.get.mock.calls.filter(([url]) => url.includes('/student/1/report'))).toHaveLength(1);
     });
 
     it('shows the day an achievement was earned from a UTC timestamp, with or without the UTC mark', async () => {
