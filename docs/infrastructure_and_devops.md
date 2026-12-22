@@ -84,7 +84,7 @@ aborts when it is missing. `backend/.env.example` is the template for developmen
 
 | Variable | Used by | Notes |
 | :--- | :--- | :--- |
-| `FLASK_ENV` | `config.py`, `__init__.py`, routes | `production` on EC2; anything else enables dev-only behaviour (`/dev-login`, `create_all`) |
+| `FLASK_ENV` | `config.py`, `__init__.py`, routes | `production` on EC2; only an explicit `development` or `testing` enables dev-only behaviour (`/dev-login`, `create_all`), unset or anything else is production |
 | `SECRET_KEY` | `config.py` | Required in production; obvious placeholders are rejected |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `config.py` | `ADMIN_PASSWORD` required in production; placeholders rejected |
 | `DATABASE_URL` | `config.py` (production) | Default is `backend/instance/prod_users.db`; `deploy.yml` writes the same path |

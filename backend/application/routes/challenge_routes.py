@@ -13,6 +13,7 @@ from application.config import (
     DEFAULT_DEV_CORS_ORIGINS,
     DEFAULT_PROD_CORS_ORIGINS,
     cors_origins_from_env,
+    flask_env,
 )
 from application.extensions import csrf, db, socketio
 from application.models.challenge import Challenge
@@ -54,7 +55,7 @@ URL_PATTERN = BASE_PATTERN + r"(?P<params>\?[^ \n\r\t]*)?"
 def _frontend_origins():
     """The app-wide CORS allow-list: CORS_ORIGINS if set, else the defaults for
     this environment (localhost origins only outside production)."""
-    is_production = os.getenv("FLASK_ENV", "development").lower() == "production"
+    is_production = flask_env() == "production"
     return cors_origins_from_env(
         DEFAULT_PROD_CORS_ORIGINS if is_production else DEFAULT_DEV_CORS_ORIGINS
     )

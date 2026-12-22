@@ -8,7 +8,7 @@ Flask 3, Flask-SQLAlchemy, Flask-Migrate (Alembic), Flask-SocketIO on gevent, Fl
 
 ## Application factory
 
-`create_app()` in `backend/application/__init__.py` picks `DevelopmentConfig`, `TestingConfig` or `ProductionConfig` from `FLASK_ENV` (`application/config.py`). It:
+`create_app()` in `backend/application/__init__.py` picks `DevelopmentConfig`, `TestingConfig` or `ProductionConfig` from `FLASK_ENV` (`application/config.py`); anything but an explicit `development` or `testing`, an unset value included, is production. It:
 
 - applies Talisman (HTTPS forced in production) and CORS with the config's origins and credentials on; Socket.IO gets the same origin list, because `*` is blocked by browsers on credentialed requests;
 - wraps the WSGI app in `ProxyFix` when `TRUSTED_PROXY_COUNT` is above 0 (1 in production behind nginx, 0 elsewhere), so a forwarded header can never spoof `127.0.0.1` past dev-login's localhost guard;
@@ -38,7 +38,7 @@ All are registered in `routes/__init__.py`; the endpoint catalog is [api_referen
 | `achievements`, `achievements_api` | `/api/achievements` | `achievement_routes.py`, `api_achievements.py` |
 | `notes` | `/notes` | `notes_routes.py` |
 | `cognito` | `/api/auth/cognito` | `cognito_routes.py`: parent sign-in through AWS Cognito |
-| `dev_login` | none | Not registered when `FLASK_ENV=production`; also requires DEBUG and a local client address |
+| `dev_login` | none | Registered only when `FLASK_ENV` is `development` or `testing`; also requires DEBUG and a local client address |
 | `shop_routes`, `duck_trade` | `/api/shop`, `/duck_trade` | Store and Bit Shift trades |
 | `parent` | `/api/parents` | Parent and observer portal |
 | `activity` | `/api/me` | Student activity timeline |

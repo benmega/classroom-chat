@@ -38,6 +38,16 @@ BOOKMARKLET_ORIGINS = [
 ]
 
 
+def flask_env():
+    """The environment named by FLASK_ENV: "development", "testing" or "production".
+
+    Fails closed: only an explicit "development" or "testing" selects those, so an
+    unset or misspelt FLASK_ENV is production, never the dev-login and debug setup.
+    """
+    value = os.getenv("FLASK_ENV", "").strip().lower()
+    return value if value in ("development", "testing") else "production"
+
+
 def split_csv(value):
     """Split a comma-separated string, trimming whitespace and dropping empty entries."""
     return [item.strip() for item in value.split(",") if item.strip()]
@@ -93,10 +103,13 @@ class Config:
     SECRET_KEY = os.getenv("SECRET_KEY")
     if not SECRET_KEY:
         # Generate a random one for dev if not provided, but don't allow this in production
-        if os.getenv("FLASK_ENV") == "production":
-            raise RuntimeError("SECRET_KEY must be set in production environment!")
+        if flask_env() == "production":
+            raise RuntimeError(
+                "SECRET_KEY must be set in production environment! "
+                "(FLASK_ENV=development selects the local development setup.)"
+            )
         SECRET_KEY = "dev-secret-key-change-me"
-    elif os.getenv("FLASK_ENV") == "production":
+    elif flask_env() == "production":
         reject_placeholder_secret("SECRET_KEY", SECRET_KEY)
 
     UPLOAD_FOLDER = os.path.join(BASE_DIR, "userData")
@@ -156,13 +169,13 @@ class Config:
     ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
     if not ADMIN_PASSWORD:
-        if os.getenv("FLASK_ENV") == "production":
+        if flask_env() == "production":
             raise RuntimeError("ADMIN_PASSWORD must be set in production environment!")
         ADMIN_PASSWORD = "admin-dev-password"  # Slightly better than 1234
-    elif os.getenv("FLASK_ENV") == "production":
+    elif flask_env() == "production":
         reject_placeholder_secret("ADMIN_PASSWORD", ADMIN_PASSWORD)
     # Read per request by routes/api_webhooks.py; only checked here when it is set.
-    if os.getenv("FLASK_ENV") == "production" and os.getenv("WEBHOOK_SECRET"):
+    if flask_env() == "production" and os.getenv("WEBHOOK_SECRET"):
         reject_placeholder_secret("WEBHOOK_SECRET", os.getenv("WEBHOOK_SECRET"))
 
     # Cognito OAuth configuration

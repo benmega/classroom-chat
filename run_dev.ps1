@@ -18,4 +18,4 @@ foreach ($venv in '.venv', 'venv') {
         break
     }
 }
-Start-Process powershell -WorkingDirectory $backendDir -ArgumentList "-NoExit", "-Command", "& {$backendCommand}"
+Start-Process powershell -WorkingDirectory $backendDir -ArgumentList "-NoExit", "-Command", "& {`$env:FLASK_ENV = 'development'; $backendCommand}"

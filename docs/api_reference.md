@@ -26,7 +26,7 @@ Routes decorated with `@api_response` return `{"status": "success" | "error", "d
 | `POST /user/api/auth/tutorial/complete` | login | Marks the onboarding tutorial done |
 | `POST /api/session/heartbeat` | login | Presence heartbeat; 401 without a session or when the account is gone. Plain |
 | `POST /api/auth/cognito/register`, `/verify`, `/login`, `/forgot-password`, `/confirm-forgot-password` | public | Parent sign-in through AWS Cognito; 503 when Cognito is not configured. Register, login and forgot-password are rate limited per address. Plain |
-| `GET`, `POST /dev-login`, `/api/dev-login` | local only | Log in as `admin`, `student` or `parent` without credentials. Not registered when `FLASK_ENV=production`; also requires DEBUG and a localhost client |
+| `GET`, `POST /dev-login`, `/api/dev-login` | local only | Log in as `admin`, `student` or `parent` without credentials. Registered only when `FLASK_ENV` is `development` or `testing`; also requires DEBUG and a localhost client |
 
 ## Profile, projects, uploads (`/user`)
 

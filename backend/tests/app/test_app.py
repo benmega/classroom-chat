@@ -1187,14 +1187,14 @@ def _app_config(**config):
         # production never counts as a reloader parent, whatever FLASK_USE_RELOADER says
         ({"FLASK_ENV": "production", "FLASK_USE_RELOADER": "True"}, {}, ["gunicorn"], True),
         # development: the reloader child runs it, the reloader parent does not
-        ({"WERKZEUG_RUN_MAIN": "true"}, {}, ["main.py"], True),
-        ({}, {}, ["main.py"], False),
+        ({"FLASK_ENV": "development", "WERKZEUG_RUN_MAIN": "true"}, {}, ["main.py"], True),
+        ({"FLASK_ENV": "development"}, {}, ["main.py"], False),
         ({"FLASK_ENV": "development", "FLASK_USE_RELOADER": "1"}, {}, ["main.py"], False),
         # development without the reloader: the one process runs it
-        ({"FLASK_USE_RELOADER": "False"}, {}, ["main.py"], True),
+        ({"FLASK_ENV": "development", "FLASK_USE_RELOADER": "False"}, {}, ["main.py"], True),
         # explicit off switch, for all workers but one
         ({"FLASK_ENV": "production"}, {"SCHEDULER_ENABLED": False}, ["gunicorn"], False),
-        ({"WERKZEUG_RUN_MAIN": "true"}, {"SCHEDULER_ENABLED": False}, ["main.py"], False),
+        ({"FLASK_ENV": "development", "WERKZEUG_RUN_MAIN": "true"}, {"SCHEDULER_ENABLED": False}, ["main.py"], False),
         # tests and 'flask db ...' never start it
         ({"FLASK_ENV": "production"}, {"TESTING": True}, ["pytest"], False),
         ({"FLASK_ENV": "production"}, {}, ["flask", "db", "upgrade"], False),
@@ -1211,14 +1211,16 @@ def test_should_start_scheduler_defaults_to_on_without_config_key():
 
 
 def test_reloader_enabled_follows_main_defaults():
-    with _process_env():
+    with _process_env(FLASK_ENV="development"):
         assert reloader_enabled() is True
     with _process_env(FLASK_ENV="production"):
         assert reloader_enabled() is False
+    with _process_env():
+        assert reloader_enabled() is False  # unset is production
     for value in ("false", "0", "f", "no"):
-        with _process_env(FLASK_USE_RELOADER=value):
+        with _process_env(FLASK_ENV="development", FLASK_USE_RELOADER=value):
             assert reloader_enabled() is False
-    with _process_env(), patch.object(sys, "frozen", True, create=True):
+    with _process_env(FLASK_ENV="development"), patch.object(sys, "frozen", True, create=True):
         assert reloader_enabled() is False
 
 
@@ -1231,11 +1233,11 @@ def test_create_app_starts_scheduler_under_production_defaults():
 
 def test_create_app_leaves_scheduler_to_the_reloader_child():
     with patch.object(scheduler, "start") as start, patch.object(socketio, "init_app"):
-        with _process_env(), patch.object(sys, "argv", ["main.py"]):
+        with _process_env(FLASK_ENV="development"), patch.object(sys, "argv", ["main.py"]):
             create_app(DevelopmentConfig)
         start.assert_not_called()
 
-        with _process_env(WERKZEUG_RUN_MAIN="true"), patch.object(sys, "argv", ["main.py"]):
+        with _process_env(FLASK_ENV="development", WERKZEUG_RUN_MAIN="true"), patch.object(sys, "argv", ["main.py"]):
             create_app(DevelopmentConfig)
         start.assert_called_once()
 

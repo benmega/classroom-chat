@@ -10,6 +10,7 @@ from application.config import (
     DevelopmentConfig,
     ProductionConfig,
     TestingConfig,
+    flask_env,
 )
 from application.extensions import csrf, db, limiter, migrate, scheduler, socketio
 from application.models import setup_models
@@ -98,7 +99,7 @@ def create_app(config_class=None):
 
     # Dynamically select config if not explicitly passed
     if config_class is None:
-        env = os.getenv("FLASK_ENV", "development").lower()
+        env = flask_env()
         logger.info(f"Configuring app for environment: {env}")
         if env == "production":
             config_class = ProductionConfig
@@ -129,7 +130,7 @@ def create_app(config_class=None):
         supports_credentials=True,
     )
 
-    is_prod = os.getenv("FLASK_ENV", "development").lower() == "production"
+    is_prod = flask_env() == "production"
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     if is_prod:
         app.config["SESSION_COOKIE_SECURE"] = True
@@ -317,7 +318,7 @@ def create_app(config_class=None):
 def reloader_enabled():
     """Whether main() runs the dev server under the Werkzeug reloader."""
     return (
-        os.getenv("FLASK_ENV", "development").lower() != "production"
+        flask_env() != "production"
         and os.getenv("FLASK_USE_RELOADER", "True").lower() in ("true", "1", "t")
         and not getattr(sys, "frozen", False)
     )
