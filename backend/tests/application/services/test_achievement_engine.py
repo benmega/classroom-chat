@@ -1078,3 +1078,42 @@ def test_progress_value_is_read_from_the_real_user_model(init_db, test_user):
     # An achievement without a source never reads progress
     assert get_achievement_progress(test_user, sourceless) == (0, 1)
     assert check_achievement(test_user, sourceless) is False
+
+
+def test_shared_stats_keep_progress_and_certificate_queries_flat(init_db, test_user):
+    from sqlalchemy import event
+
+    achievements = [
+        Achievement(name=f"P{n}", slug=f"progress-{n}", type="progress", source="codecombat.com", requirement_value="5")
+        for n in range(6)
+    ] + [
+        Achievement(name=f"C{n}", slug=f"cert-{n}", type="certificate", requirement_value="1")
+        for n in range(6)
+    ]
+    db.session.add_all(achievements)
+    db.session.add(ChallengeLog(user_id=test_user.id, domain="codecombat.com", challenge_slug="a"))
+    db.session.commit()
+    db.session.add(
+        UserCertificate(
+            user_id=test_user.id, achievement_id=achievements[-1].id, url="u", status="approved"
+        )
+    )
+    db.session.commit()
+    stats = compute_user_stats(test_user)
+    # Load the rows first: only the counting queries should reach the listener
+    for a in achievements:
+        _ = (a.id, a.slug, a.type, a.source, a.requirement_value)
+    _ = test_user.id
+    statements = []
+
+    def record(conn, cursor, statement, *_):
+        statements.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", record)
+    try:
+        values = [get_achievement_progress(test_user, a, stats=stats)[0] for a in achievements]
+    finally:
+        event.remove(db.engine, "before_cursor_execute", record)
+
+    assert values == [1] * 6 + [0] * 5 + [1]
+    assert len(statements) == 2

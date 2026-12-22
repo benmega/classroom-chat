@@ -96,17 +96,45 @@ def _stat(stats, key, compute):
     return stats[key] if key in stats else compute()
 
 
+def _approved_certificate_ids(user):
+    return {
+        row.achievement_id
+        for row in db.session.query(UserCertificate.achievement_id).filter_by(
+            user_id=user.id, status="approved"
+        )
+    }
+
+
+def _progress(user, source, stats):
+    """Challenges the user completed in ``source``, counted once per source."""
+    if not source:
+        return 0
+    counts = stats.setdefault("progress_by_source", {})
+    if source not in counts:
+        counts[source] = user.get_progress(source)
+    return counts[source]
+
+
+def _approved_certificates(user, stats):
+    if "approved_certificate_ids" not in stats:
+        stats["approved_certificate_ids"] = _approved_certificate_ids(user)
+    return stats["approved_certificate_ids"]
+
+
 def _current_value(user, achievement, stats=None):
-    """Return the user's current value for this achievement's type."""
+    """Return the user's current value for this achievement's type.
+
+    The progress counts per source and the approved certificates are read once
+    and kept in ``stats``, so a catalogue of many achievements costs one query
+    for each rather than one per achievement.
+    """
     if stats is None:
         stats = {}
 
     value_getters = {
         "ducks": lambda: user.earned_ducks,
         "project": lambda: len(user.projects),
-        "progress": lambda: (
-            user.get_progress(achievement.source) if achievement.source else 0
-        ),
+        "progress": lambda: _progress(user, achievement.source, stats),
         # Count all messages sent by the user
         "chat": lambda: _stat(stats, "chat_count", lambda: _chat_count(user)),
         # Count how many consecutive weeks with challenges
@@ -126,9 +154,7 @@ def _current_value(user, achievement, stats=None):
         # Certificate submitted and reviewed
         "certificate": lambda: (
             1
-            if UserCertificate.query.filter_by(
-                user_id=user.id, achievement_id=achievement.id, status="approved"
-            ).first()
+            if achievement.id in _approved_certificates(user, stats)
             else 0
         ),
     }
