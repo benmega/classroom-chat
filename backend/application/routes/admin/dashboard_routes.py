@@ -192,8 +192,9 @@ def get_logs():
         with open(log_path, "r", errors="replace") as f:
             last_lines = deque(f, maxlen=500)
             return {"logs": "".join(last_lines)}
-    except Exception as e:
-        return {"error": f"Failed to read logs: {e!s}"}, 500
+    except Exception:
+        current_app.logger.exception("Reading the log file failed")
+        return {"error": "Failed to read logs."}, 500
 
 
 def _requested_ledgers():

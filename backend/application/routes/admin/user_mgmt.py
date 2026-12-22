@@ -1166,8 +1166,9 @@ def generate_manual_certificate(user_id):
 
     try:
         pdf_bytes = generate_certificate(course_id, None, student_name)
-    except Exception as e:
-        return {"error": f"Failed to generate certificate: {e!s}"}, 500
+    except Exception:
+        current_app.logger.exception("Certificate generation failed")
+        return {"error": "Failed to generate certificate."}, 500
 
     memory_file = io.BytesIO(pdf_bytes)
     memory_file.seek(0)
