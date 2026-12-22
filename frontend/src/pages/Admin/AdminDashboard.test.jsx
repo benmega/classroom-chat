@@ -51,7 +51,7 @@ vi.mock('../../hooks/useSidebar', () => ({
 global.URL.createObjectURL = vi.fn(() => 'blob:url');
 
 const mockDashboardData = {
-  user_distribution: { active_students: 2, inactive_students: 3, parents: 1, admins: 1 },
+  user_distribution: { active_students: 2, inactive_students: 3, parents: 1, observers: 1, admins: 1 },
   top_earners: [
     { id: 1, username: 'alice', nickname: 'Alice', duck_balance: 50 },
     { id: 3, username: 'charlie', nickname: null, duck_balance: 20 },
@@ -168,7 +168,7 @@ describe('AdminDashboard', () => {
     expect(() => renderComponent()).not.toThrow();
 
     expect(screen.getByText('0% of users are currently online')).toBeInTheDocument();
-    expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '0,0,0,0');
+    expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '0,0,0,0,0');
     expect(screen.getByTestId('line-chart')).toBeInTheDocument();
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
@@ -180,7 +180,7 @@ describe('AdminDashboard', () => {
 
   it('charts the user breakdown the server computed', () => {
     renderComponent();
-    expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '2,3,1,1');
+    expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '2,3,1,1,1');
   });
 
   it('derives the online share from the active and total user counts', () => {

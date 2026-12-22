@@ -350,8 +350,19 @@ def test_dashboard_roster_figures(client, init_db, sample_admin):
         "active_students": 2,
         "inactive_students": 2,
         "parents": 1,
+        "observers": 0,
         "admins": 1,
     }
+
+
+def test_dashboard_distribution_counts_every_user(client, init_db, sample_admin):
+    UserFactory(role="observer")
+    UserFactory(is_online=True)
+
+    data = dashboard(client, sample_admin)
+
+    assert data["user_distribution"]["observers"] == 1
+    assert sum(data["user_distribution"].values()) == data["total_users_count"]
 
 
 def test_dashboard_with_nobody_else_around(client, init_db, sample_admin):
@@ -421,6 +432,27 @@ def test_dashboard_chart_range_is_bounded(client, init_db, sample_admin, days, l
     data = dashboard(client, sample_admin, f"?days={days}")
 
     assert len(data["chart_data"]["labels"]) == labels
+
+
+@pytest.mark.parametrize("tz_offset", [0, 300, -600])
+def test_dashboard_chart_sums_each_local_day(client, init_db, sample_admin, sample_user, tz_offset):
+    moment = datetime.utcnow() - timedelta(days=2, hours=3)
+    db.session.add_all(
+        [
+            DuckTransaction(user_id=sample_user.id, amount=4, timestamp=moment),
+            DuckTransaction(user_id=sample_user.id, amount=1.5, timestamp=moment),
+            DuckTransaction(user_id=sample_user.id, amount=-2, timestamp=moment),
+        ]
+    )
+    db.session.commit()
+
+    chart = dashboard(client, sample_admin, f"?days=all&tz_offset={tz_offset}")["chart_data"]
+
+    local_day = str((moment - timedelta(minutes=tz_offset)).date())
+    index = chart["dates"].index(local_day)
+    assert chart["earned"][index] == 5.5
+    assert chart["spent"][index] == 2
+    assert sum(chart["earned"]) == 5.5
 
 
 def test_dashboard_all_time_follows_the_history(client, init_db, sample_admin, sample_user):

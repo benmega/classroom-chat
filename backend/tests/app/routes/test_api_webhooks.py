@@ -89,3 +89,44 @@ def test_webhook_transcribe_success(client, mock_webhook_secret, sample_user):
 
     db.session.refresh(p)
     assert p.video_transcript == "hello world transcript"
+
+
+@pytest.mark.parametrize("path", ["youtube", "transcribe"])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"json": [1, 2]},
+        {"json": "text"},
+        {"data": "x=1"},
+        {"json": {"project_id": [1], "video_id": "v", "transcript": "t"}},
+        {"json": {"project_id": "abc", "video_id": "v", "transcript": "t"}},
+        {"json": {"project_id": True, "video_id": "v", "transcript": "t"}},
+        {"json": {"project_id": 1, "video_id": ["v"], "transcript": ["t"]}},
+    ],
+)
+def test_webhook_bad_body_is_a_json_400(client, mock_webhook_secret, path, kwargs):
+    resp = client.post(
+        f"/api/webhooks/{path}", headers={"X-API-KEY": mock_webhook_secret}, **kwargs
+    )
+
+    assert resp.status_code == 400
+    assert resp.is_json
+    assert resp.json["success"] is False
+
+
+def test_webhook_transcribe_accepts_a_project_id_sent_as_text(
+    client, mock_webhook_secret, sample_user
+):
+    p = Project(name="Test Proj", user_id=sample_user.id)
+    db.session.add(p)
+    db.session.commit()
+
+    resp = client.post(
+        "/api/webhooks/transcribe",
+        json={"project_id": str(p.id), "transcript": "hello"},
+        headers={"X-API-KEY": mock_webhook_secret},
+    )
+
+    assert resp.status_code == 200
+    db.session.refresh(p)
+    assert p.video_transcript == "hello"

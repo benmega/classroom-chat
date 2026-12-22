@@ -54,6 +54,7 @@ def dashboard_data():
         "active_students": 0,
         "inactive_students": 0,
         "parents": 0,
+        "observers": 0,
         "admins": 0,
     }
     for role, is_online, role_count, role_ducks, role_pending in roster:
@@ -68,6 +69,8 @@ def dashboard_data():
             user_distribution["active_students" if is_online else "inactive_students"] += role_count
         elif role == "parent":
             user_distribution["parents"] += role_count
+        elif role == "observer":
+            user_distribution["observers"] += role_count
         elif role == "admin":
             user_distribution["admins"] += role_count
 
@@ -120,24 +123,19 @@ def dashboard_data():
     )
     chart_start_utc = local_chart_start + timedelta(minutes=tz_offset)
 
+    # One row per local day, summed in SQL: the ledger itself never reaches Python
+    local_day = func.date(DuckTransaction.timestamp, f"{-tz_offset:+d} minutes")
     results = (
-        db.session.query(DuckTransaction.timestamp, DuckTransaction.amount)
+        db.session.query(
+            local_day,
+            func.sum(case((DuckTransaction.amount > 0, DuckTransaction.amount), else_=0)),
+            func.sum(case((DuckTransaction.amount > 0, 0), else_=DuckTransaction.amount)),
+        )
         .filter(DuckTransaction.timestamp >= chart_start_utc)
+        .group_by(local_day)
         .all()
     )
-
-    stats_map = {}
-    for tx in results:
-        local_time = tx.timestamp - timedelta(minutes=tz_offset)
-        date_str = str(local_time.date())
-
-        if date_str not in stats_map:
-            stats_map[date_str] = {"earned": 0, "spent": 0}
-
-        if tx.amount > 0:
-            stats_map[date_str]["earned"] += tx.amount
-        else:
-            stats_map[date_str]["spent"] += tx.amount
+    stats_map = {day: {"earned": earned or 0, "spent": spent or 0} for day, earned, spent in results}
 
     labels = []
     dates = []
