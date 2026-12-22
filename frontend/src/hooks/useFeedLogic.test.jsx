@@ -680,6 +680,17 @@ describe('useFeedLogic', () => {
       expect(socket.sendMessage.mock.calls[1][0].content).toBe('two');
     });
 
+    it('reports a text post as sending until the server answers', async () => {
+      const { result } = await mountFeed();
+      typeMessage(result, 'hi');
+
+      await send(result);
+      expect(result.current.isSending).toBe(true);
+      acknowledge({ success: true });
+
+      expect(result.current.isSending).toBe(false);
+    });
+
     it('counts the cooldown down once a second', async () => {
       const { result } = await mountFeed();
       typeMessage(result, 'hi');
@@ -855,6 +866,17 @@ describe('useFeedLogic', () => {
         expect(result.current.cooldown).toBe(0);
       });
 
+      it('drops the reply target once the file is submitted', async () => {
+        serveFeed({ pages: [[msg(3)]] });
+        const { result } = await mountFeed();
+        act(() => result.current.startReply(msg(3)));
+        act(() => result.current.setFile(file));
+
+        await send(result);
+
+        expect(result.current.replyTo).toBeNull();
+      });
+
       it('submits a file without a note when no text was typed', async () => {
         const { result } = await mountFeed();
         act(() => result.current.setFile(file));
@@ -995,6 +1017,21 @@ describe('useFeedLogic', () => {
       await act(async () => answer({ data: { messages: [msg(3), msg(2), msg(1)] } }));
       expect(result.current.messages.map((m) => m.id)).toEqual([3, 2, 1]);
       expect(result.current.loading).toBe(false);
+    });
+
+    it('keeps a message that arrives over the socket while the catch-up is in flight', async () => {
+      serveFeed({ pages: [[msg(2), msg(1)]] });
+      const { result, rerender } = await mountFeed();
+      let answer;
+      client.get.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+
+      drop(rerender);
+      await reconnect(rerender);
+      await waitFor(() => expect(answer).toBeDefined());
+      act(() => socket.onMessageReceived(msg(4)));
+      await act(async () => answer({ data: { messages: [msg(3), msg(2), msg(1)] } }));
+
+      expect(result.current.messages.map((m) => m.id)).toEqual([4, 3, 2, 1]);
     });
 
     it('does not load the classroom context again', async () => {
@@ -1142,6 +1179,18 @@ describe('useFeedLogic', () => {
       await act(async () => result.current.handleTextareaKeyDown(enter));
       expect(enter.preventDefault).toHaveBeenCalled();
       expect(socket.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not send on the Enter that confirms an input-method candidate', async () => {
+      const { result } = await mountFeed();
+      typeMessage(result, 'hi');
+      const composing = { key: 'Enter', shiftKey: false, nativeEvent: { isComposing: true }, preventDefault: vi.fn() };
+      const legacy = { key: 'Enter', shiftKey: false, keyCode: 229, preventDefault: vi.fn() };
+
+      act(() => result.current.handleTextareaKeyDown(composing));
+      act(() => result.current.handleTextareaKeyDown(legacy));
+
+      expect(socket.sendMessage).not.toHaveBeenCalled();
     });
 
     it('ignores other keys', async () => {

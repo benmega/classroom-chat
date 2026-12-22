@@ -195,8 +195,15 @@ export const useFeedLogic = (filterClassroomId = null) => {
       const joinsUp = latest.length < FEED_PAGE_SIZE || (lastReadId != null && oldestFetched <= lastReadId);
 
       // The fetched page replaces its own id range (so a message deleted meanwhile disappears too);
-      // everything older than it stays as it is.
-      setMessages((prev) => (joinsUp ? [...latest, ...prev.filter((m) => m.id < oldestFetched)] : latest));
+      // everything older than it stays as it is, and so does a message that arrived over the socket
+      // while this request was in flight (newer than the page).
+      const newestFetched = latest[0].id;
+      setMessages((prev) => {
+        const arrivedMeanwhile = prev.filter((m) => m.id > newestFetched);
+        return joinsUp
+          ? [...arrivedMeanwhile, ...latest, ...prev.filter((m) => m.id < oldestFetched)]
+          : [...arrivedMeanwhile, ...latest];
+      });
       if (!joinsUp) setHasMore(true);
     } catch (err) {
       // No toast: the connection is the likely reason and the user already sees that it is shaky
@@ -303,6 +310,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
         await client.post('/api/submissions', formData);
         pendingSendRef.current = null;
         toast.success('File submitted successfully');
+        setReplyTo(null);
         setFile(null);
         setNewMessage('');
         setShowEmojiPicker(false);
@@ -324,6 +332,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
 
     setShowEmojiPicker(false);
     isSendingRef.current = true;
+    setIsSending(true);
 
     // The text stays in the box and the cooldown waits until the server confirms the message: a lost
     // acknowledgement (or a refusal) must not eat what the user wrote.
@@ -339,6 +348,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
       client_request_id: requestIdFor(pendingSendRef, ['text', messageToSend, target, replyToId])
     }, (response) => {
       isSendingRef.current = false;
+      setIsSending(false);
       if (response && !response.success) {
         toast.error(response.error || 'Failed to send message.');
         return;
@@ -372,7 +382,8 @@ export const useFeedLogic = (filterClassroomId = null) => {
       setReplyTo(null);
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // Enter that confirms an input-method candidate is not a send
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       handleSendMessage();
     }
