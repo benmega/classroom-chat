@@ -259,8 +259,13 @@ def logout():
 @api_response
 def signup():
     data = request.get_json()
-    username = data.get("username", "").strip().lower()
-    password = data.get("password", "")
+    if not isinstance(data, dict):
+        data = {}
+    username = data.get("username")
+    password = data.get("password")
+    if not isinstance(username, str) or not isinstance(password, str):
+        return "Username and password are required.", 400
+    username = username.strip().lower()
 
     if not username or not password:
         return "Username and password are required.", 400
@@ -464,13 +469,11 @@ def new_project():
         if getattr(user_obj, "role", "") in ("parent", "observer"):
             return "Observers cannot create projects.", 403
         data = request.form  # Using form because of file uploads
-        name = data.get("name")
+        # Defense: Strip any local file paths if somehow provided
+        name = (data.get("name") or "").split("\\")[-1].split("/")[-1].strip()
 
         if not name:
             return "Project name is required.", 400
-
-        # Defense: Strip any local file paths if somehow provided
-        name = name.split("\\")[-1].split("/")[-1]
 
         target_user_id = user_id
         if getattr(user_obj, "role", "") == "admin":
@@ -621,7 +624,10 @@ def edit_project(project_id):
 
         # Default action is save
         # Strip local paths if somehow accidentally passed
-        project.name = data.get("name", "").split("\\")[-1].split("/")[-1]
+        name = (data.get("name") or "").split("\\")[-1].split("/")[-1].strip()
+        if not name:
+            return "Project name is required.", 400
+        project.name = name
         project.description = data.get("description")
         project.link = data.get("link")
         project.github_link = data.get("github_link")
@@ -949,8 +955,9 @@ def search_users():
 
 def update_basic_user_info(user_obj, data):
     """Updates basic user settings (IP, Online Status, Password, Bio)."""
-    ip_address = request.headers.get("X-Forwarded-For", request.remote_addr)
-    user_obj.ip_address = ip_address if ip_address else user_obj.ip_address
+    # remote_addr is the proxy-corrected address; X-Forwarded-For is whatever the client sent
+    if request.remote_addr:
+        user_obj.ip_address = request.remote_addr[:45]
     if "is_online" in data:
         user_obj.is_online = (
             data.get("is_online") == "true" or data.get("is_online") is True

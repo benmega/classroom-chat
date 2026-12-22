@@ -121,6 +121,13 @@ def approve_request(request_id):
 
     # Check if instance already exists just in case
     existing = db.session.get(CourseInstance, req.course_instance_id)
+    if existing and (existing.classroom_id != classroom_id or existing.course_id != course_id):
+        return jsonify(
+            {
+                "success": False,
+                "message": "That course instance already exists in another classroom or course.",
+            }
+        ), 409
     if not existing:
         new_instance = CourseInstance(
             id=req.course_instance_id, classroom_id=classroom_id, course_id=course_id

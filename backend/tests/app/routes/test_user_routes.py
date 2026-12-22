@@ -919,6 +919,11 @@ def test_signup_validations(client, init_db):
     resp = client.post("/user/signup", json={"username": "Invalid User!", "password": "password123"})
     assert resp.status_code == 400
 
+    # A null or non-string value, and a body that is not an object, are 400s
+    for body in ({"username": None, "password": "password123"}, {"username": "valid_user", "password": 12345678}, {"username": 5}, ["a"]):
+        assert client.post("/user/signup", json=body).status_code == 400
+    assert client.post("/user/signup", data="null", content_type="application/json").status_code == 400
+
 
 @pytest.mark.parametrize(
     "username",
@@ -1185,6 +1190,7 @@ def test_new_project_edge_cases(client, init_db):
 
     resp_no_name = client.post("/user/project/new", data={"name": ""})
     assert resp_no_name.status_code == 400
+    assert client.post("/user/project/new", data={"name": "   "}).status_code == 400
 
     # 2. Admin creating project for another student
     with client.session_transaction() as sess:
@@ -2187,3 +2193,35 @@ def test_edit_project_upload_video_action_preserves_metadata(client, init_db):
     assert project.video_url is not None
     assert project.video_url.endswith(".mp4")
 
+
+
+def test_edit_project_requires_a_name(client, init_db):
+    owner = UserFactory()
+    project = Project(name="Keep Me", user_id=owner.id)
+    db.session.add(project)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = owner.id
+
+    for data in ({"description": "no name"}, {"name": "   ", "description": "blank"}):
+        resp = client.post(f"/user/project/edit/{project.id}", data=data)
+        assert resp.status_code == 400
+
+    db.session.refresh(project)
+    assert project.name == "Keep Me"
+
+
+def test_profile_save_records_the_peer_address_not_the_forwarded_header(client, init_db):
+    user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    client.post(
+        "/user/edit_profile",
+        data={"bio": "hi"},
+        headers={"X-Forwarded-For": "1.2.3.4, 5.6.7.8"},
+        environ_overrides={"REMOTE_ADDR": "9.9.9.9"},
+    )
+
+    db.session.refresh(user)
+    assert user.ip_address == "9.9.9.9"
