@@ -104,11 +104,12 @@ export const useAdminUserDashboard = (userId) => {
 
     const { adjustDucks, adjustPackets, resetPassword, removeUser } = useAdminUserActions({ setFormLoading });
 
-    const handleAdjustDucks = async (e) => {
+    const handleAdjustDucks = async (e, onDone) => {
         e.preventDefault();
         const form = e.target;
         await adjustDucks(new FormData(form), () => {
             form.reset();
+            onDone?.();
             fetchUser();
         });
     };

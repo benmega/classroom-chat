@@ -297,7 +297,7 @@ const AdminUserDashboard = () => {
 
                             <div className="compact-panel economy-panel">
                                 <div className="panel-head">Balances & Locker</div>
-                                <form onSubmit={handleAdjustDucks} className="economy-row-card">
+                                <form onSubmit={(e) => handleAdjustDucks(e, () => setDuckAmountInput(''))} className="economy-row-card">
                                     <div className="econ-header">
                                         <span className="econ-label">🦆 Ducks</span>
                                         <span className="econ-balance">{formatBaseTen(user.duck_balance)}</span>

@@ -129,6 +129,40 @@ describe('AdminUserDashboard Component Redesign', () => {
         expect(duckInputs[0].value).toBe('1');
     });
 
+    it('clears the duck amount once the adjustment is accepted', async () => {
+        client.post.mockResolvedValueOnce({ data: { success: true } });
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+
+        const amount = await screen.findByRole('spinbutton', { name: 'Duck adjustment amount' });
+        fireEvent.click(screen.getByText('+1'));
+        expect(amount.value).toBe('1');
+
+        fireEvent.click(screen.getAllByRole('button', { name: /Adjust/ })[0]);
+
+        await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/admin/adjust_ducks', expect.any(FormData)));
+        await waitFor(() => expect(amount.value).toBe(''));
+    });
+
+    it('keeps the duck amount when the adjustment fails', async () => {
+        client.post.mockRejectedValueOnce(new Error('boom'));
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+
+        const amount = await screen.findByRole('spinbutton', { name: 'Duck adjustment amount' });
+        fireEvent.click(screen.getByText('+1'));
+        fireEvent.click(screen.getAllByRole('button', { name: /Adjust/ })[0]);
+
+        await waitFor(() => expect(client.post).toHaveBeenCalled());
+        expect(amount.value).toBe('1');
+    });
+
     it('renders recent 3D activity badge for a 3D student', async () => {
         const threeDStudent = {
             ...mockStudent,
