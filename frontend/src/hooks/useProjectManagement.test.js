@@ -391,6 +391,52 @@ describe('useProjectManagement', () => {
         expect(result.current.isSaving).toBe(false);
     });
 
+    describe('cancel', () => {
+        it('leaves without asking when nothing was changed, to the student profile for an admin', async () => {
+            serveProject();
+            const { result } = await mountProject();
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalledWith('/profile/student2');
+        });
+
+        it('asks before dropping edits and stays when the answer is no', async () => {
+            serveProject();
+            showConfirm.mockResolvedValue(false);
+            const { result } = await mountProject();
+            act(() => {
+                result.current.handleInputChange({ target: { name: 'description', value: 'More' } });
+            });
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(showConfirm).toHaveBeenCalledWith('Discard your changes?', expect.objectContaining({ destructive: true }));
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('leaves after edits once the student confirms', async () => {
+            mockUser = { id: 2, role: 'student' };
+            serveProject();
+            showConfirm.mockResolvedValue(true);
+            const { result } = await mountProject();
+            act(() => {
+                result.current.toggleRemoveExisting(5);
+            });
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(mockNavigate).toHaveBeenCalledWith('/profile');
+        });
+    });
+
     it('sends a student to their profile after deleting a project', async () => {
         mockUser = { id: 2, role: 'student' };
         serveProject();

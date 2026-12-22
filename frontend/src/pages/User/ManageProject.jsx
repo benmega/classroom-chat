@@ -66,8 +66,8 @@ const ManageProject = () => {
         setCoverFromModelSnapshot,
         handleSubmit,
         handleDelete,
-        adjustTextareaHeight,
-        navigate
+        handleCancel,
+        adjustTextareaHeight
     } = useProjectManagement();
 
     const isPhone = useMediaQuery('(max-width: 800px)');
@@ -526,7 +526,7 @@ const ManageProject = () => {
 
                 <div className="floating-action-bar">
                     <div className="footer-left">
-                        <button type="button" onClick={() => navigate('/profile')} className="btn-cancel">
+                        <button type="button" onClick={handleCancel} className="btn-cancel">
                             Cancel
                         </button>
                         {projectId && (
