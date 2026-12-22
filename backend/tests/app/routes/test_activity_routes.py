@@ -335,3 +335,26 @@ def test_bad_pagination_params_fall_back_to_defaults(client, init_db, sample_use
     assert response3.status_code == 200
     data3 = response3.get_json()["data"]
     assert data3["per_page"] == 100
+
+
+def test_history_past_the_old_per_source_cap_is_reachable(client, init_db, sample_user):
+    db.session.add_all(
+        [
+            ChallengeLog(
+                user_id=sample_user.id,
+                domain="codecombat.com",
+                challenge_slug=f"c-{i}",
+                timestamp=BASE_TIME + timedelta(minutes=i),
+            )
+            for i in range(230)
+        ]
+    )
+    db.session.commit()
+    _login(client, sample_user)
+
+    data = client.get("/api/me/activity?page=3&per_page=100").get_json()["data"]
+
+    assert data["total"] == 230
+    assert len(data["items"]) == 30
+    assert data["has_more"] is False
+    assert data["items"][-1]["id"].startswith("challenge-")

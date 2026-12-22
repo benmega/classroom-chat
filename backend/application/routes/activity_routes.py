@@ -11,9 +11,6 @@ from sqlalchemy.orm import joinedload
 
 activity_bp = Blueprint("activity", __name__)
 
-# Rows pulled per source before merging in Python (small single-classroom app).
-_SOURCE_LIMIT = 200
-
 _DEFAULT_PAGE = 1
 _DEFAULT_PER_PAGE = 20
 _MAX_PER_PAGE = 100
@@ -35,11 +32,11 @@ def _find_challenge(challenge_lookup, challenge_slug):
     return challenge_lookup.get(lowered_spaces)
 
 
-def _get_challenge_activity(user_id):
+def _get_challenge_activity(user_id, limit):
     logs = (
         ChallengeLog.query.filter_by(user_id=user_id)
         .order_by(ChallengeLog.timestamp.desc())
-        .limit(_SOURCE_LIMIT)
+        .limit(limit)
         .all()
     )
     if not logs:
@@ -72,12 +69,12 @@ def _get_challenge_activity(user_id):
     return items
 
 
-def _get_certificate_activity(user_id):
+def _get_certificate_activity(user_id, limit):
     certs = (
         UserCertificate.query.filter_by(user_id=user_id)
         .options(joinedload(UserCertificate.achievement))
         .order_by(UserCertificate.submitted_at.desc())
-        .limit(_SOURCE_LIMIT)
+        .limit(limit)
         .all()
     )
 
@@ -105,11 +102,11 @@ def _get_certificate_activity(user_id):
     return items
 
 
-def _get_file_activity(user_id):
+def _get_file_activity(user_id, limit):
     submissions = (
         Submission.query.filter_by(user_id=user_id)
         .order_by(Submission.timestamp.desc())
-        .limit(_SOURCE_LIMIT)
+        .limit(limit)
         .all()
     )
 
@@ -132,11 +129,11 @@ def _get_file_activity(user_id):
     return items
 
 
-def _get_course_request_activity(user_id):
+def _get_course_request_activity(user_id, limit):
     requests = (
         CourseInstanceRequest.query.filter_by(student_id=user_id)
         .order_by(CourseInstanceRequest.created_at.desc())
-        .limit(_SOURCE_LIMIT)
+        .limit(limit)
         .all()
     )
 
@@ -200,12 +197,24 @@ def _parse_pagination_args():
 @api_response
 def get_activity():
     user_id = session.get("user")
+    page, per_page = _parse_pagination_args()
+    start = (page - 1) * per_page
+    end = start + per_page
 
+    total = (
+        ChallengeLog.query.filter_by(user_id=user_id).count()
+        + UserCertificate.query.filter_by(user_id=user_id).count()
+        + Submission.query.filter_by(user_id=user_id).count()
+        + CourseInstanceRequest.query.filter_by(student_id=user_id).count()
+    )
+
+    # The newest `end` rows of each source are enough to find the merged page
+    end_rows = min(end, total)
     merged = (
-        _get_challenge_activity(user_id)
-        + _get_certificate_activity(user_id)
-        + _get_file_activity(user_id)
-        + _get_course_request_activity(user_id)
+        _get_challenge_activity(user_id, end_rows)
+        + _get_certificate_activity(user_id, end_rows)
+        + _get_file_activity(user_id, end_rows)
+        + _get_course_request_activity(user_id, end_rows)
     )
 
     # Sort by submitted_at descending on the datetimes, then serialise: strings
@@ -213,10 +222,6 @@ def get_activity():
     # they end in the UTC mark.
     merged.sort(key=_newest_first_key, reverse=True)
 
-    page, per_page = _parse_pagination_args()
-    total = len(merged)
-    start = (page - 1) * per_page
-    end = start + per_page
     page_items = merged[start:end]
     for item in page_items:
         item["submitted_at"] = to_utc_iso(item["submitted_at"])
