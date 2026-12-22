@@ -387,6 +387,29 @@ describe('AdminModals', () => {
     });
   });
 
+  describe('connection QR codes', () => {
+    it('draws the card QR in the page, not through a third-party service', () => {
+      render(<ConnectionCardModal isOpen onClose={vi.fn()} student={{ username: 'kid' }} connectionCode="CODE123" />);
+
+      const src = screen.getByAltText('QR Code').getAttribute('src');
+      expect(src.startsWith('data:image/svg+xml')).toBe(true);
+      expect(src).not.toContain('CODE123');
+    });
+
+    it('draws every cohort card QR in the page', () => {
+      render(
+        <BulkConnectionCardsModal
+          isOpen
+          onClose={vi.fn()}
+          classroomCards={[{ id: 1, username: 'kid', connection_code: 'CODE123' }]}
+          isFetchingCards={false}
+        />
+      );
+
+      expect(screen.getByAltText('QR Code for kid').getAttribute('src').startsWith('data:image/svg+xml')).toBe(true);
+    });
+  });
+
   describe('EnrollStudentModal', () => {
     afterEach(() => {
       vi.unstubAllEnvs();

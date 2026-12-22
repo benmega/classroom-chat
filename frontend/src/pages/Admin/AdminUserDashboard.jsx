@@ -21,6 +21,7 @@ import codecombatLogo from '../../assets/codecombat-logo.png';
 import ozariaLogo from '../../assets/ozaria-logo.png';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
+import ConnectionQr from '../../components/admin/ConnectionQr';
 
 const TRACKS = [
     { id: 'cs', label: 'Computer Science', short: 'CS', type: 'image', logo: codecombatLogo, desc: 'Core Programming & Algorithms' },
@@ -547,7 +548,7 @@ const AdminUserDashboard = () => {
                 <div className="print-only">
                     <h2>{user.nickname || user.username}</h2>
                     <div>@{user.username}</div>
-                    <img src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`${window.location.origin}/parent/connect?code=${connectionCode}`)}`} alt="QR" />
+                    <ConnectionQr code={connectionCode} alt="QR" width="200" height="200" />
                     <div>Connection Code: {connectionCode}</div>
                 </div>
             )}
