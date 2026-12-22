@@ -1089,3 +1089,79 @@ def test_reserved_classrooms_hidden_and_protected(client, sample_admin, init_db)
     resp = client.post("/api/admin/crud/classroom", json={"id": "all", "name": "All", "language": "python"})
     assert resp.status_code == 400
     assert db.session.get(Classroom, "all") is None
+
+
+def test_manual_certificate_refuses_a_path_for_a_course(client, sample_admin, sample_user):
+    login_as_admin(client, sample_admin)
+    url = f"/api/admin/user/{sample_user.id}/generate_certificate"
+
+    with patch("application.utilities.cert_generator.generate_certificate") as generate:
+        for course_id in ("/etc/passwd", "../secret", "nope", 5, None):
+            assert client.post(url, json={"course_id": course_id}).status_code == 400
+        generate.assert_not_called()
+
+    resp = client.post(url, json={"course_id": "CS1"})
+    assert resp.status_code == 200
+    assert resp.mimetype == "application/pdf"
+
+
+def test_admin_lists_cap_per_page(client, sample_admin):
+    login_as_admin(client, sample_admin)
+
+    users = client.get("/api/admin/users?per_page=1000000").get_json()
+    assert users["per_page"] == 1000
+    assert client.get("/api/admin/users?per_page=0").get_json()["per_page"] == 1
+    tx = client.get("/api/admin/transactions?per_page=1000000").get_json()["data"]
+    assert tx["per_page"] == 1000
+
+
+def test_update_classroom_validates_name_and_language(client, sample_admin, init_db):
+    login_as_admin(client, sample_admin)
+    db.session.add(Classroom(id="valclass", name="Old", language="python"))
+    db.session.commit()
+
+    for body in ({"name": None}, {"name": "  "}, {"language": ""}, {"name": "x" * 256}, {"name": 5}):
+        assert client.put("/api/admin/classrooms/valclass", json=body).status_code == 400
+    assert client.put("/api/admin/classrooms/valclass", data="not json", content_type="text/plain").status_code == 200
+
+    resp = client.put("/api/admin/classrooms/valclass", json={"name": " New ", "language": "java"})
+    assert resp.status_code == 200
+    classroom = db.session.get(Classroom, "valclass")
+    assert (classroom.name, classroom.language) == ("New", "java")
+
+
+def test_reset_password_and_adjustments_accept_a_mixed_case_username(client, sample_admin, init_db):
+    login_as_admin(client, sample_admin)
+    student = UserFactory(username="mixedcase", is_approved=True)
+    db.session.commit()
+
+    resp = client.post("/api/admin/reset_password", json={"username": " MixedCase ", "new_password": "longenough1"})
+    assert resp.status_code == 200
+    resp = client.post("/api/admin/adjust_ducks", data={"username": "MIXEDCASE", "amount": "3"})
+    assert resp.status_code == 200
+    resp = client.post("/api/admin/adjust_packets", data={"username": "MixedCase", "amount": "2"})
+    assert resp.status_code == 200
+    db.session.refresh(student)
+    assert student.duck_balance == 3
+    assert student.packets == 2
+
+
+def test_update_user_details_takes_a_form_post(client, sample_admin, sample_user):
+    login_as_admin(client, sample_admin)
+
+    resp = client.post(f"/api/admin/user/{sample_user.id}", data={"nickname": "Formy"})
+
+    assert resp.status_code == 200
+    assert sample_user.nickname == "Formy"
+
+
+def test_create_user_reports_the_ducks_it_granted(client, sample_admin, init_db):
+    login_as_admin(client, sample_admin)
+
+    for role, granted in (("student", 5), ("observer", 0)):
+        resp = client.post(
+            "/api/admin/create_user",
+            json={"username": f"new_{role}", "password": "longenough1", "role": role, "ducks": 5},
+        )
+        assert resp.status_code == 200
+        assert f"created with {granted} ducks" in resp.get_json()["message"]

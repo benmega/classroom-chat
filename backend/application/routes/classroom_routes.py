@@ -31,7 +31,7 @@ def join_classroom():
       6. Enroll and return success.
     """
     user_id = session.get("user")
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return "User not found.", 401
 
@@ -98,7 +98,7 @@ def my_classrooms():
     excluding the reserved 'global' and 'archive' classrooms.
     """
     user_id = session.get("user")
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return "User not found.", 401
 

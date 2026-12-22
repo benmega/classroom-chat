@@ -1,7 +1,7 @@
 import math
 import re
 
-from application.constants import RESERVED_CLASSROOM_IDS
+from application.constants import ADMIN_MAX_PER_PAGE, RESERVED_CLASSROOM_IDS
 from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
@@ -125,7 +125,7 @@ def toggle_user_chat(user_id):
 @admin_only
 def get_users():
     page = request.args.get("page", 1, type=int)
-    per_page = request.args.get("per_page", 50, type=int)
+    per_page = min(max(request.args.get("per_page", 50, type=int), 1), ADMIN_MAX_PER_PAGE)
     search = request.args.get("search", "", type=str)
 
     from application.models.challenge_log import ChallengeLog
@@ -234,7 +234,7 @@ def reset_password():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         data = request.form
-    username = data.get("username")
+    username = str(data.get("username") or "").strip().lower()
     new_password = data.get("new_password")
 
     if not username or not new_password:
@@ -331,8 +331,9 @@ def create_user():
         if ducks > 0 and role == "student":
             new_user.add_ducks(ducks, reason="Initial Balance")
         db.session.commit()
+        granted = ducks if role == "student" else 0
         return jsonify(
-            success=True, message=f"User '{username}' created with {ducks} ducks"
+            success=True, message=f"User '{username}' created with {granted} ducks"
         )
     except Exception:
         db.session.rollback()
@@ -388,7 +389,7 @@ def _amount_error(amount):
 @admin_bp.route("/adjust_ducks", methods=["POST"])
 @admin_only
 def adjust_ducks():
-    username = request.form.get("username")
+    username = request.form.get("username", "").strip().lower()
     amount = request.form.get("amount", type=float)
 
     if not username or amount is None:
@@ -432,7 +433,7 @@ def adjust_ducks():
 @admin_bp.route("/adjust_packets", methods=["POST"])
 @admin_only
 def adjust_packets():
-    username = request.form.get("username")
+    username = request.form.get("username", "").strip().lower()
     amount = request.form.get("amount", type=float)
 
     if not username or amount is None:
@@ -625,7 +626,7 @@ def _remove_perk_purchase(user_obj, item_name, refund):
 @admin_only
 def get_user_details(user_id):
 
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return jsonify({"error": "User not found"}), 404
 
@@ -671,7 +672,7 @@ def update_user_details(user_id):
         return {"error": "User not found"}, 404
 
     previous_role = user_obj.role
-    data = request.get_json() or request.form.to_dict()
+    data = request.get_json(silent=True) or request.form.to_dict()
 
     if "pronouns" in data:
         pronouns = data["pronouns"] or None
@@ -842,7 +843,7 @@ def get_parent_child_connections():
 def get_classroom_details(classroom_id):
     from application.models.classroom import Classroom
 
-    classroom = Classroom.query.get(classroom_id)
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
@@ -931,15 +932,24 @@ def update_classroom(classroom_id):
     if classroom_id in RESERVED_CLASSROOM_IDS:
         return jsonify({"error": "Reserved classroom cannot be changed"}), 403
 
-    classroom = Classroom.query.get(classroom_id)
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
-    data = request.get_json() or {}
-    if "name" in data:
-        classroom.name = data["name"]
-    if "language" in data:
-        classroom.language = data["language"]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    changes = {}
+    for field, limit in (("name", 255), ("language", 64)):
+        if field not in data:
+            continue
+        value = data[field]
+        value = value.strip() if isinstance(value, str) else ""
+        if not value or len(value) > limit:
+            return jsonify({"error": f"{field} must be 1-{limit} characters"}), 400
+        changes[field] = value
+    for field, value in changes.items():
+        setattr(classroom, field, value)
 
     db.session.commit()
     return jsonify({"success": True, "message": "Classroom updated successfully"})
@@ -953,7 +963,7 @@ def delete_classroom(classroom_id):
     if classroom_id in RESERVED_CLASSROOM_IDS:
         return jsonify({"error": "Reserved classroom cannot be deleted"}), 403
 
-    classroom = Classroom.query.get(classroom_id)
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
@@ -971,7 +981,7 @@ def delete_classroom(classroom_id):
 def enroll_student_in_classroom(classroom_id):
     from application.models.classroom import Classroom
 
-    classroom = Classroom.query.get(classroom_id)
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
@@ -1000,7 +1010,7 @@ def enroll_student_in_classroom(classroom_id):
 def unenroll_student_from_classroom(classroom_id):
     from application.models.classroom import Classroom
 
-    classroom = Classroom.query.get(classroom_id)
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
@@ -1009,7 +1019,7 @@ def unenroll_student_from_classroom(classroom_id):
     if not student_id:
         return jsonify({"error": "Student ID is required"}), 400
 
-    student = User.query.get(student_id)
+    student = db.session.get(User, student_id)
     if not student:
         return jsonify({"error": "Student not found"}), 404
 
@@ -1182,7 +1192,7 @@ def generate_manual_certificate(user_id):
 
     from application.models.user import User
     from application.utilities.cert_generator import generate_certificate
-    from application.utilities.db_helpers import get_canonical_course_slug
+    from application.utilities.db_helpers import NODE_MAP, get_canonical_course_slug
     from flask import send_file
 
     user_obj = db.session.get(User, user_id)
@@ -1191,6 +1201,10 @@ def generate_manual_certificate(user_id):
 
     data = request.get_json(silent=True) or request.form or {}
     course_id = data.get("course_id", "cs-1")
+    # Only a known course reaches the template lookup, never a caller-supplied path
+    course_id = get_canonical_course_slug(course_id) if isinstance(course_id, str) else None
+    if course_id not in NODE_MAP:
+        return {"error": "Unknown course"}, 400
     student_name = user_obj.nickname or user_obj.username
 
     try:

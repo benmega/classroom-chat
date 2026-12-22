@@ -1,6 +1,7 @@
 from collections import deque
 from datetime import datetime, timedelta
 
+from application.constants import ADMIN_MAX_PER_PAGE
 from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
@@ -312,7 +313,7 @@ def _ledger_rows(currency, model, tx_type, search_query, day_bounds):
 @api_response
 def admin_transactions():
     page = max(request.args.get("page", 1, type=int), 1)
-    per_page = max(request.args.get("per_page", 20, type=int), 1)
+    per_page = min(max(request.args.get("per_page", 20, type=int), 1), ADMIN_MAX_PER_PAGE)
     tx_type = request.args.get("type", "all", type=str)
     search_query = request.args.get("search", "", type=str)
     date_param = request.args.get("date", "", type=str)
