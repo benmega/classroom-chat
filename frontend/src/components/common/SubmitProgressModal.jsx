@@ -249,6 +249,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                                     <input 
                                         type="url" 
                                         id="url"
+                                        aria-label="Link"
                                         value={url}
                                         onChange={(e) => setUrl(e.target.value)}
                                         placeholder="Paste link here..." 
@@ -268,6 +269,8 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                                         <input 
                                             type="file" 
                                             id="certificate-file"
+                                            aria-label="Certificate PDF"
+                                            aria-describedby="certificate-file-note"
                                             accept=".pdf"
                                             required
                                             onChange={(e) => setFile(e.target.files[0])}
@@ -275,7 +278,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                                             style={{ fontSize: '1rem', padding: '0.75rem', borderRadius: 'var(--radius-md)' }}
                                         />
                                     </div>
-                                    <span className="submit-cert-note" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.25rem', display: 'block' }}>
+                                    <span id="certificate-file-note" className="submit-cert-note" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.25rem', display: 'block' }}>
                                         Please upload the certificate PDF
                                     </span>
                                 </div>

@@ -123,6 +123,23 @@ describe('SubmitProgressModal', () => {
         });
     });
 
+    describe('field names', () => {
+        it('names the link field without relying on the placeholder', () => {
+            renderModal();
+
+            expect(screen.getByRole('textbox', { name: 'Link' })).toBe(document.getElementById('url'));
+        });
+
+        it('names the certificate file field and describes it with the note', async () => {
+            renderModal();
+            typeUrl(CERT_URL);
+
+            const file = await screen.findByLabelText('Certificate PDF');
+
+            expect(file).toHaveAccessibleDescription('Please upload the certificate PDF');
+        });
+    });
+
     describe('certificate submissions', () => {
         it('posts the certificate and closes on success', async () => {
             client.post.mockResolvedValueOnce({ data: { success: true } });
