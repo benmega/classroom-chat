@@ -268,6 +268,24 @@ def test_a_new_database_is_built_from_the_models_and_stamped_to_head(migration_a
     assert _schema_drift(db.engine, db.metadata) == []
 
 
+def test_upgrading_keeps_the_apps_loggers_and_handlers(migration_app):
+    root = logging.getLogger()
+    app_logger = logging.getLogger("application.migration_probe")
+    handler = logging.NullHandler()
+    root.addHandler(handler)
+    root_level = root.level
+    db.create_all()
+    flask_migrate.stamp(directory=str(MIGRATIONS_DIR), revision="head")
+    try:
+        flask_migrate.upgrade(directory=str(MIGRATIONS_DIR))
+
+        assert not app_logger.disabled
+        assert handler in root.handlers
+        assert root.level == root_level
+    finally:
+        root.removeHandler(handler)
+
+
 def test_upgrading_a_legacy_database_gives_the_schema_of_the_models(migration_app):
     """The schema the migrations build must match the models.
 

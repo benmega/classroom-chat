@@ -6,7 +6,14 @@ from flask import current_app
 
 config = context.config
 
-fileConfig(config.config_file_name)
+# fileConfig replaces the root handlers and disables loggers that already exist, which
+# would silence the app's own logging (console and app.log) for the rest of a flask db run
+_root_logger = logging.getLogger()
+_app_handlers, _app_level = _root_logger.handlers[:], _root_logger.level
+fileConfig(config.config_file_name, disable_existing_loggers=False)
+if _app_handlers:
+    _root_logger.handlers[:] = _app_handlers
+    _root_logger.setLevel(_app_level)
 logger = logging.getLogger("alembic.env")
 
 
