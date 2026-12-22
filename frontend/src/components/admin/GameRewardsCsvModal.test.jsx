@@ -1,4 +1,5 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import GameRewardsCsvModal from './GameRewardsCsvModal';
 import client from '../../api/client';
@@ -99,6 +100,19 @@ describe('GameRewardsCsvModal Component', () => {
       );
       expect(onClose).toHaveBeenCalled();
     });
+  });
+
+  it('removes the selected file from the keyboard', async () => {
+    render(<GameRewardsCsvModal isOpen={true} onClose={vi.fn()} />);
+
+    const file = new File(['a,b'], 'rewards.csv', { type: 'text/csv' });
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
+    expect(screen.getByText('rewards.csv')).toBeInTheDocument();
+
+    screen.getByRole('button', { name: 'Remove selected file' }).focus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(screen.queryByText('rewards.csv')).not.toBeInTheDocument();
   });
 
   it('rejects non-csv files with error toast', () => {
