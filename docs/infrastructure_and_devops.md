@@ -416,3 +416,28 @@ flask db upgrade
 
 `flask seed` reports rows the database rejected when its schema is older than the models; apply the
 steps above and seed again.
+
+---
+
+## 9. AWS Stacks and Lambdas
+
+Region `ap-southeast-1`. The AWS CLI needs credentials with rights over each resource below.
+
+- SES sender: `infrastructure/ses.yml` (IAM user and access key; the domain is verified in SES beforehand).
+  `sam deploy --template-file infrastructure/ses.yml --config-file infrastructure/samconfig.toml`. The stack outputs
+  become the `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` GitHub secrets.
+- Cognito: `infrastructure/cognito.yml` (parent sign-in). Deploy with
+  `aws cloudformation deploy --template-file infrastructure/cognito.yml --stack-name <name> --parameter-overrides DomainPrefix=<unique> CallbackUrl=<url>`.
+  The outputs give `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` and `COGNITO_DOMAIN`. The client secret is not an output:
+  `aws cognito-idp describe-user-pool-client --user-pool-id <pool> --client-id <client> --query UserPoolClient.ClientSecret --output text`
+  gives the `COGNITO_CLIENT_SECRET` secret.
+- Transcriber: `infrastructure/lambda_transcriber` is a container image. Build it, push it to an ECR repository,
+  then `aws lambda update-function-code --function-name <name> --image-uri <image>`. The function is triggered by an
+  S3 upload event, reads `project_id` from the object metadata and needs the `WEBHOOK_URL` and `WEBHOOK_SECRET`
+  environment values (the secret matches the app's `WEBHOOK_SECRET`).
+- Mail forwarder: `infrastructure/ses_forwarder/lambda_function.py`. The SES receipt rule is not in `ses.yml`:
+  create a rule in the receipt rule set (`inbound-benmega`, rule `forward`) for the addresses to forward, with one
+  action, store in an S3 bucket that expires objects after one day. The bucket's object-created event triggers the
+  function. Deploy a change by zipping the file and running
+  `aws lambda update-function-code --function-name ses_forwarder --zip-file fileb://function.zip`. While SES is in
+  sandbox, the destination address must be verified.

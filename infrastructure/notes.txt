@@ -14,6 +14,9 @@ For database sync and backup operations, use the db_sync.sh script:
 
 See db_sync.sh for implementation details.
 
+The scripts use ~/.ssh/test-key.pem; set SSH_KEY=<path> to use another key.
+AWS stacks and Lambdas: docs/infrastructure_and_devops.md section 9.
+
 scp -i ~/.ssh/<your-key>.pem ubuntu@api-blossom.benmega.com:/home/ubuntu/classroom-chat/backend/instance/prod_users.db <repo>/backend/instance/backups/prod_users.db
 
 

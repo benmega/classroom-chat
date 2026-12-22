@@ -538,12 +538,11 @@ def main(force=False):
         text = proj["name"]
         # Get text size
         try:
-            left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+            left, _, right, _ = draw.textbbox((0, 0), text, font=font)
             text_w = right - left
-            text_h = bottom - top
         except AttributeError:
             # Fallback for older PIL versions
-            text_w, text_h = (
+            text_w, _ = (
                 draw.textsize(text, font=font) if hasattr(draw, "textsize") else (200, 20)
             )
 
@@ -551,7 +550,6 @@ def main(force=False):
         text_y = HEIGHT - 100
 
         # Draw a soft dark translucent bar underneath the text to make it extremely readable
-        bar_h = 70
         draw.rectangle([(0, HEIGHT - 120), (WIDTH, HEIGHT - 40)], fill=(0, 0, 0, 60))
 
         # Draw text
