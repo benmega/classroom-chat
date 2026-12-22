@@ -1,4 +1,5 @@
 import os
+import re
 
 from application.decorators.login_required import require_login
 from application.extensions import db
@@ -10,6 +11,8 @@ from sqlalchemy import or_, update
 from sqlalchemy.exc import IntegrityError
 
 shop_bp = Blueprint("shop_routes", __name__)
+
+_HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 
 
 @shop_bp.route("/items", methods=["GET"])
@@ -123,7 +126,9 @@ def configure_perk():
     user_id = session.get("user")
     current_user = db.session.get(User, user_id)
 
-    data = request.json
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"message": "Invalid request."}), 400
     perk_name = data.get("perk_name")
     value = data.get("value")
 
@@ -131,8 +136,7 @@ def configure_perk():
         if not current_user.has_chat_font:
             return jsonify({"message": "You do not own this perk."}), 403
 
-        # Basic hex color validation
-        if not value or not value.startswith("#") or len(value) not in [4, 7]:
+        if not isinstance(value, str) or not _HEX_COLOR.fullmatch(value):
             return jsonify({"message": "Invalid color format."}), 400
 
         current_user.chat_font_color = value
@@ -190,8 +194,7 @@ def configure_perk():
         if not current_user.has_animated_border:
             return jsonify({"message": "You do not own this perk."}), 403
 
-        # Basic hex color validation
-        if not value or not value.startswith("#") or len(value) not in [4, 7]:
+        if not isinstance(value, str) or not _HEX_COLOR.fullmatch(value):
             return jsonify({"message": "Invalid color format."}), 400
 
         current_user.animated_border_color = value

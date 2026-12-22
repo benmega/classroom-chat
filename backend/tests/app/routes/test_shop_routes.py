@@ -437,3 +437,30 @@ def test_seed_gives_a_perk_key_to_an_item_without_one(init_db):
     seed_global_data()
 
     assert db.session.get(StoreItem, item.id).perk_key == "auto_bitshift"
+
+
+@pytest.mark.parametrize("body", [[1], "text", 5, None])
+def test_configure_perk_rejects_a_body_that_is_not_an_object(client, init_db, body):
+    user = User(username="odd_body", packets=1.0, is_approved=True)
+    user.set_password("pass1234")
+    db.session.add(user)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    assert client.put("/api/shop/configure", json=body).status_code == 400
+
+
+@pytest.mark.parametrize("value", [5, ["#fff"], {"a": 1}, "#zzzzzz", "#12", "#12345678", "#fffffff"])
+@pytest.mark.parametrize("perk", ["chat_font_color", "animated_border_color"])
+def test_configure_perk_colour_must_be_a_hex_string(client, init_db, perk, value):
+    user = User(username="colour_checker", packets=1.0, is_approved=True, has_chat_font=True, has_animated_border=True)
+    user.set_password("pass1234")
+    db.session.add(user)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    resp = client.put("/api/shop/configure", json={"perk_name": perk, "value": value})
+
+    assert resp.status_code == 400

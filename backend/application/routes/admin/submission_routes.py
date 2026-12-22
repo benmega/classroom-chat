@@ -95,18 +95,7 @@ def delete_submission(submission_id):
     if not submission:
         return {"error": "Submission not found"}, 404
 
-    base_path = Config.UPLOAD_FOLDER
-    file_path = os.path.join(base_path, submission.stored_path)
-    abs_file_path = os.path.abspath(file_path)
-    abs_base_path = os.path.abspath(base_path)
-
-    if abs_file_path.startswith(abs_base_path):
-        try:
-            if os.path.exists(file_path):
-                os.remove(file_path)
-        except OSError:
-            pass  # Best-effort: don't fail the request if the file can't be removed
-
+    # Its file goes once the delete is committed (remove_files_of_deleted_rows)
     db.session.delete(submission)
     db.session.commit()
 

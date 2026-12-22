@@ -249,6 +249,21 @@ def get_me_context():
         return jsonify({"success": False, "error": "Internal server error"}), 500
 
 
+def _audience_rooms(msg):
+    """The socket rooms ``msg`` was delivered to (see the send handler in socket_events)."""
+    from application.constants import GLOBAL_CLASSROOM_ID
+
+    if msg.is_global:
+        return [f"classroom:{GLOBAL_CLASSROOM_ID}"]
+    rooms = {f"classroom:{c.id}" for c in msg.target_classrooms}
+    rooms.add(f"user:{msg.user_id}")
+    rooms.update(f"user:{u.id}" for u in msg.target_users)
+    if msg.target_live:
+        online_ids = db.session.scalars(select(User.id).where(User.is_online.is_(True))).all()
+        rooms.update(f"user:{uid}" for uid in online_ids)
+    return sorted(rooms)
+
+
 @message.route("/delete_message/<int:message_id>", methods=["DELETE"])
 @require_login
 def delete_message(message_id):
@@ -267,22 +282,18 @@ def delete_message(message_id):
                 {"error": "Forbidden: Admin access or message author required"}
             ), 403
 
+        # Read before the commit expires the row
+        rooms = _audience_rooms(msg)
+        message_id = msg.id
+
         msg.is_struck = True
         msg.deleted_at = utcnow_naive()
         db.session.commit()
 
-        # Broadcast deletion to everyone
-        from application.constants import GLOBAL_CLASSROOM_ID
         from application.extensions import socketio
 
-        socketio.emit(
-            "message_deleted",
-            {"message_id": msg.id},
-            room=f"classroom:{GLOBAL_CLASSROOM_ID}",
-        )
-
-        # Also emit to individual rooms to ensure it reaches users who only got it directly
-        socketio.emit("message_deleted", {"message_id": msg.id})
+        for room in rooms:
+            socketio.emit("message_deleted", {"message_id": message_id}, room=room)
 
         return jsonify({"success": True})
     except Exception as e:

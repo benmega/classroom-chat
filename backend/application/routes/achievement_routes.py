@@ -707,6 +707,9 @@ def mark_reviewed(cert_id):
 def reject_certificate(cert_id):
     cert = db.get_or_404(UserCertificate, cert_id)
     data = request.get_json(silent=True) or {}
+    if cert.status == "approved":
+        # Its achievement and reward are already out and are never taken back
+        return jsonify({"status": "error", "message": "Certificate is already approved."}), 400
     cert.status = "rejected"
     cert.review_note = data.get("review_note")
     cert.reviewed_at = utcnow_naive()
