@@ -14,6 +14,7 @@ import './ParentDashboard.css';
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
+import { setParentChildren } from '../../store/useParentChildrenStore';
 
 const timeAgo = (isoString) => {
     if (!isoString) return null;
@@ -38,6 +39,7 @@ const ParentDashboard = () => {
     const isPhone = useMediaQuery('(max-width: 800px)');
     const [children, setChildren] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [openMenu, setOpenMenu] = useState(null);
     const [connectCode, setConnectCode] = useState('');
     const [connectError, setConnectError] = useState(null);
@@ -55,9 +57,12 @@ const ParentDashboard = () => {
             const response = await client.get(`/api/parents/children?t=${new Date().getTime()}`);
             const list = response.data.data?.children || response.data.children || [];
             setChildren(list);
+            setParentChildren(list);
+            setLoadFailed(false);
             return list;
         } catch (err) {
             toast.error(getErrorMessage(err, 'Failed to load children'));
+            setLoadFailed(true);
             return [];
         } finally {
             setIsLoading(false);
@@ -201,6 +206,33 @@ const ParentDashboard = () => {
                                 <Skeleton height="40px" />
                             </div>
                         </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (children.length === 0 && loadFailed) {
+        return (
+            <div className="parent-dashboard animate-page-entry">
+                <div className="parent-body parent-empty-body">
+                    <div className="glass-panel parent-empty">
+                        <section className="parent-empty__intro">
+                            <AlertCircle size={32} aria-hidden="true" />
+                            <h2 className="parent-empty__title">Failed to load children</h2>
+                            <button
+                                type="button"
+                                className="btn-premium connect-submit-btn"
+                                onClick={() => {
+                                    setIsLoading(true);
+                                    fetchChildren().then((list) => {
+                                        if (list.length > 0) fetchChildReports(list);
+                                    });
+                                }}
+                            >
+                                Retry
+                            </button>
+                        </section>
                     </div>
                 </div>
             </div>

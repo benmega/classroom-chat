@@ -1,27 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Home, LogOut, User, MessageSquare } from 'lucide-react';
-import client from '../../api/client';
 import { getApiUrl } from '../../utils/apiUrl';
+import useParentChildren from '../../hooks/useParentChildren';
 
 const ParentNavRail = ({ user, handleLogout }) => {
     const location = useLocation();
-    const [children, setChildren] = useState([]);
     const isObserver = user?.role === 'observer';
+    const { children } = useParentChildren(!isObserver);
     const dashboardPath = isObserver ? '/observer/dashboard' : '/parent/dashboard';
-
-    useEffect(() => {
-        if (isObserver) return;
-        const fetchChildren = async () => {
-            try {
-                const response = await client.get(`/api/parents/children?t=${new Date().getTime()}`);
-                setChildren(response.data.data?.children || response.data.children || []);
-            } catch (err) {
-                console.error('Failed to load children in nav rail:', err);
-            }
-        };
-        fetchChildren();
-    }, [isObserver]);
 
     const isActive = (path) => location.pathname === path;
     const isReportActive = (childId) => location.pathname === `/parent/report/${childId}`;
