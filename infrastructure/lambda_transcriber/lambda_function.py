@@ -52,11 +52,15 @@ def lambda_handler(event, context):
 
     headers = {"X-API-KEY": secret, "User-Agent": "AWS-Lambda/VideoTranscriber"}
 
-    # Requests handles Content-Type automatically here
-    response = requests.post(url, json=payload, headers=headers)
-
-    # Raise error if status is 4xx or 5xx
-    response.raise_for_status()
+    # Requests handles Content-Type automatically here. The timeout keeps a stalled
+    # webhook from holding the invocation until Lambda kills it without a log line.
+    try:
+        response = requests.post(url, json=payload, headers=headers, timeout=(5, 30))
+        # Raise error if status is 4xx or 5xx
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        print(f"ERROR: Webhook failed for project {project_id}: {exc}")
+        raise
 
     print(f"DEBUG: Webhook success: {response.status_code}")
     return {"status": "Transcript updated", "api_response": response.json()}
