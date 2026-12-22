@@ -28,9 +28,11 @@ app = create_app()
 def main():
     # Load configuration from environment variables with safe defaults.
     # Production must run under gunicorn (see deploy.sh); this entry point is
-    # for development, so debug and the werkzeug server are forced off when
-    # FLASK_ENV=production in case it is ever launched directly.
-    is_production = os.getenv("FLASK_ENV", "development").lower() == "production"
+    # for development, so debug and the werkzeug server stay off unless
+    # FLASK_ENV is explicitly development or testing.
+    from application.config import flask_env
+
+    is_production = flask_env() == "production"
     port = int(os.getenv("PORT", 8000))
     debug = not is_production and os.getenv("FLASK_DEBUG", "True").lower() in (
         "true",

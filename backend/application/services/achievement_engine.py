@@ -24,8 +24,10 @@ _warned_requirements: set = set()
 def _parse_requirement(achievement):
     """Return the achievement's requirement as an int, or None if it is unusable.
 
-    A missing or mis-typed requirement must never unlock the achievement for
-    everyone, so callers treat None as "never". Certificates legitimately have
+    A missing, mis-typed or non-positive requirement (0 or less is met by every user)
+    must never unlock the achievement for everyone, so callers treat None as "never".
+    The add and edit routes refuse such values; this covers rows written any other
+    way, such as the generic admin CRUD. Certificates legitimately have
     no numeric requirement (the approved certificate is the condition), so a
     blank one means 1.
     """
@@ -33,19 +35,22 @@ def _parse_requirement(achievement):
     if achievement.type == "certificate" and (raw is None or not str(raw).strip()):
         return 1
     try:
-        return int(raw)
+        requirement = int(raw)
+        if requirement >= 1:
+            return requirement
     except (ValueError, TypeError):
-        key = (achievement.slug, raw)
-        if key not in _warned_requirements:
-            _warned_requirements.add(key)
-            logger.warning(
-                "Achievement %r (type=%r) has an invalid requirement_value %r; "
-                "it will not unlock until it is fixed",
-                achievement.slug,
-                achievement.type,
-                raw,
-            )
-        return None
+        pass
+    key = (achievement.slug, raw)
+    if key not in _warned_requirements:
+        _warned_requirements.add(key)
+        logger.warning(
+            "Achievement %r (type=%r) has an invalid requirement_value %r; "
+            "it will not unlock until it is fixed",
+            achievement.slug,
+            achievement.type,
+            raw,
+        )
+    return None
 
 
 def _chat_count(user):

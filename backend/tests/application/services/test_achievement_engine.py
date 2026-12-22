@@ -72,13 +72,16 @@ def test_check_achievement_requirement_parsing(init_db, test_user):
     db.session.commit()
     assert check_achievement(test_user, achievement) is False
 
-    # An explicit, valid requirement still works (including an explicit 0)
+    # A valid requirement still works
     achievement.requirement_value = "5"
     db.session.commit()
     assert check_achievement(test_user, achievement) is True
-    achievement.requirement_value = "0"
-    db.session.commit()
-    assert check_achievement(test_user, achievement) is True
+
+    # 0 or less is met by every user, so it never unlocks (the routes refuse it too)
+    for unusable in ("0", "-5"):
+        achievement.requirement_value = unusable
+        db.session.commit()
+        assert check_achievement(test_user, achievement) is False
 
 
 def test_invalid_requirement_is_logged_once(init_db, test_user, caplog):
@@ -554,7 +557,8 @@ def test_value_getters_shared_by_check_and_progress(init_db, test_user):
         )
         assert _current_value(test_user, ach, stats) == expected
         assert get_achievement_progress(test_user, ach, stats) == (expected, expected)
-        assert check_achievement(test_user, ach, stats) is True
+        # A requirement of 0 is unusable, so nothing is earned on it
+        assert check_achievement(test_user, ach, stats) is (expected > 0)
         ach.requirement_value = str(expected + 1)
         assert check_achievement(test_user, ach, stats) is False
 

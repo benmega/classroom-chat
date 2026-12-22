@@ -19,6 +19,25 @@ def test_webhook_unauthorized(client):
     assert resp.json["error"] == "Unauthorized"
 
 
+def test_webhook_refusal_is_logged(client, caplog):
+    with patch.dict("os.environ", {}, clear=False), caplog.at_level("WARNING"):
+        import os
+
+        os.environ.pop("WEBHOOK_SECRET", None)
+        client.post("/api/webhooks/youtube", json={"project_id": 1, "video_id": "123"})
+    assert "WEBHOOK_SECRET is not set" in caplog.text
+
+    caplog.clear()
+    with patch.dict("os.environ", {"WEBHOOK_SECRET": "secret123"}), caplog.at_level("WARNING"):
+        client.post(
+            "/api/webhooks/youtube",
+            json={"project_id": 1, "video_id": "123"},
+            headers={"X-API-KEY": "wrong"},
+        )
+    assert "bad X-API-KEY" in caplog.text
+    assert "wrong" not in caplog.text
+
+
 def test_webhook_youtube_missing_fields(client, mock_webhook_secret):
     resp = client.post(
         "/api/webhooks/youtube",
@@ -130,3 +149,19 @@ def test_webhook_transcribe_accepts_a_project_id_sent_as_text(
     assert resp.status_code == 200
     db.session.refresh(p)
     assert p.video_transcript == "hello"
+
+
+def test_webhook_transcribe_accepts_an_empty_transcript(client, mock_webhook_secret, sample_user):
+    p = Project(name="Silent", user_id=sample_user.id)
+    db.session.add(p)
+    db.session.commit()
+
+    resp = client.post(
+        "/api/webhooks/transcribe",
+        json={"project_id": p.id, "transcript": ""},
+        headers={"X-API-KEY": mock_webhook_secret},
+    )
+
+    assert resp.status_code == 200
+    db.session.refresh(p)
+    assert p.video_transcript == ""

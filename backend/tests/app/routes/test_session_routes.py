@@ -12,6 +12,14 @@ from application.utilities.helper_functions import utcnow_naive
 from application.utilities.session_cleanup import close_stale_sessions
 
 
+@pytest.fixture(autouse=True)
+def fresh_metric_state(monkeypatch):
+    """No publish throttle or cached instance identity carried over from another test."""
+    monkeypatch.setattr(session_routes, "_last_metric_publish", None)
+    monkeypatch.setattr(session_routes, "_ec2_metadata_cache", None)
+    monkeypatch.setattr(session_routes, "_ec2_metadata_failed_at", None)
+
+
 @pytest.fixture
 def logged_in_client_with_session(client, sample_user):
     with client.session_transaction() as sess:
@@ -55,14 +63,7 @@ def test_heartbeat_unknown_user_id(client):
 
 
 @patch("application.routes.session_routes.get_cloudwatch_client")
-@patch("application.routes.session_routes.requests.get")
-def test_heartbeat_authenticated(
-    mock_get, mock_cw_client, logged_in_client_with_session
-):
-    mock_resp = MagicMock()
-    mock_resp.json.return_value = {"instanceId": "i-test12345", "region": "us-west-2"}
-    mock_get.return_value = mock_resp
-
+def test_heartbeat_authenticated(mock_cw_client, logged_in_client_with_session):
     mock_cw = MagicMock()
     mock_cw_client.return_value = mock_cw
 
@@ -106,7 +107,7 @@ def test_heartbeat_inside_write_window_does_not_touch_the_log(
     mock_commit.assert_not_called()
     db.session.expire_all()
     assert _open_log(sample_user.id).last_seen == recent
-    # Skipping the database write must not change the CloudWatch heartbeat cadence
+    # Skipping the database write does not skip the metric
     mock_cw_client.return_value.put_metric_data.assert_called_once()
 
 
@@ -126,7 +127,7 @@ def test_heartbeat_second_call_inside_window_keeps_last_seen(
     db.session.expire_all()
 
     assert _open_log(sample_user.id).last_seen == first
-    assert mock_cw_client.return_value.put_metric_data.call_count == 2
+    assert mock_cw_client.return_value.put_metric_data.call_count == 1
 
 
 @patch("application.routes.session_routes.get_cloudwatch_client")
@@ -236,8 +237,9 @@ def test_cloudwatch_client_is_created_once_and_reused(no_cached_cloudwatch_clien
 
 
 def test_heartbeats_share_one_client_and_publish_one_datapoint_each(
-    no_cached_cloudwatch_client, ec2_identity, logged_in_client_with_session
+    no_cached_cloudwatch_client, ec2_identity, logged_in_client_with_session, app
 ):
+    app.config["CLOUDWATCH_PUBLISH_INTERVAL_SECONDS"] = 0
     with patch.object(session_routes.boto3, "client") as make_client:
         for _ in range(3):
             assert logged_in_client_with_session.post("/api/session/heartbeat").status_code == 200
@@ -245,7 +247,7 @@ def test_heartbeats_share_one_client_and_publish_one_datapoint_each(
     make_client.assert_called_once_with("cloudwatch", region_name="eu-west-1")
     put_metric_data = make_client.return_value.put_metric_data
     assert put_metric_data.call_count == 3
-    # Still published synchronously, one datapoint per heartbeat
+    # One datapoint per heartbeat when the throttle is off
     put_metric_data.assert_called_with(
         MetricData=[
             {
@@ -260,8 +262,9 @@ def test_heartbeats_share_one_client_and_publish_one_datapoint_each(
 
 
 def test_a_failed_client_creation_is_not_cached(
-    no_cached_cloudwatch_client, ec2_identity, logged_in_client_with_session
+    no_cached_cloudwatch_client, ec2_identity, logged_in_client_with_session, app
 ):
+    app.config["CLOUDWATCH_PUBLISH_INTERVAL_SECONDS"] = 0
     working_client = MagicMock()
     with patch.object(
         session_routes.boto3,
@@ -295,3 +298,63 @@ def test_concurrent_first_use_builds_a_single_client(no_cached_cloudwatch_client
     assert make_client.call_count == 1
     assert len(clients) == 8
     assert all(client is clients[0] for client in clients)
+
+
+# --- Metric throttle and instance identity --------------------------------------
+
+
+@patch("application.routes.session_routes.get_cloudwatch_client")
+def test_metric_is_published_at_most_once_per_interval(mock_cw_client, logged_in_client_with_session):
+    for _ in range(5):
+        assert logged_in_client_with_session.post("/api/session/heartbeat").status_code == 200
+
+    mock_cw_client.return_value.put_metric_data.assert_called_once()
+
+
+@patch("application.routes.session_routes.get_cloudwatch_client")
+def test_metric_is_published_again_after_the_interval(mock_cw_client, logged_in_client_with_session, app):
+    app.config["CLOUDWATCH_PUBLISH_INTERVAL_SECONDS"] = 60
+    logged_in_client_with_session.post("/api/session/heartbeat")
+    session_routes._last_metric_publish -= 61
+    logged_in_client_with_session.post("/api/session/heartbeat")
+
+    assert mock_cw_client.return_value.put_metric_data.call_count == 2
+
+
+@patch("application.routes.session_routes.get_cloudwatch_client")
+def test_failed_publish_is_not_retried_on_every_heartbeat(mock_cw_client, logged_in_client_with_session):
+    mock_cw_client.return_value.put_metric_data.side_effect = RuntimeError("down")
+
+    for _ in range(3):
+        assert logged_in_client_with_session.post("/api/session/heartbeat").status_code == 200
+
+    mock_cw_client.return_value.put_metric_data.assert_called_once()
+
+
+def test_ec2_metadata_uses_a_session_token(app):
+    token = MagicMock(text="tok")
+    document = MagicMock()
+    document.json.return_value = {"instanceId": "i-live", "region": "eu-west-1"}
+    with app.app_context(), patch.object(
+        session_routes.requests, "put", return_value=token
+    ) as put, patch.object(session_routes.requests, "get", return_value=document) as get:
+        assert session_routes.get_ec2_metadata() == ("i-live", "eu-west-1")
+        assert session_routes.get_ec2_metadata() == ("i-live", "eu-west-1")
+
+    assert put.call_count == get.call_count == 1
+    assert get.call_args.kwargs["headers"] == {"X-aws-ec2-metadata-token": "tok"}
+
+
+def test_ec2_metadata_failure_falls_back_to_config_and_is_retried_later(app):
+    app.config["EC2_INSTANCE_ID"] = "i-configured"
+    app.config["AWS_REGION_FALLBACK"] = "us-east-2"
+    with app.app_context(), patch.object(
+        session_routes.requests, "put", side_effect=OSError("no imds")
+    ) as put:
+        assert session_routes.get_ec2_metadata() == ("i-configured", "us-east-2")
+        assert session_routes.get_ec2_metadata() == ("i-configured", "us-east-2")
+        assert put.call_count == 1  # backed off, not retried on every call
+        session_routes._ec2_metadata_failed_at -= session_routes.IMDS_RETRY_SECONDS + 1
+        session_routes.get_ec2_metadata()
+        assert put.call_count == 2
+    assert session_routes._ec2_metadata_cache is None

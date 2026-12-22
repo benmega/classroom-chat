@@ -33,10 +33,12 @@ def submit_work():
     if not file or not file.filename:
         return {"error": "No file provided"}, 400
 
-    if "." not in file.filename:
+    # Windows drops trailing dots and spaces, so "a.exe " and "a.exe." are "a.exe"
+    filename = file.filename.rstrip(". ")
+    if "." not in filename:
         return {"error": "Invalid file type"}, 400
 
-    extension = file.filename.rsplit(".", 1)[1].lower()
+    extension = filename.rsplit(".", 1)[1].lower()
     if extension in Config.SUBMISSION_BLOCKED_EXTENSIONS:
         return {"error": f"File type .{extension} is not allowed for security reasons"}, 400
 
@@ -79,7 +81,7 @@ def submit_work():
     # Only a student in exactly one class has an unambiguous classroom
     classroom_id = user.classrooms[0].id if len(user.classrooms) == 1 else None
 
-    original_filename = secure_filename(file.filename)[:255]
+    original_filename = secure_filename(filename)[:255]
     note = request.form.get("note", "")[:500]
 
     submission = Submission(

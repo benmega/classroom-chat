@@ -438,6 +438,31 @@ describe('ManageProject', () => {
         expect(screen.getByText('Uploaded video will replace the video URL when saved.')).toBeInTheDocument();
     });
 
+    it('says so when the last video upload failed, until a new video is chosen', async () => {
+        server.use(
+            http.get('*/user/project/edit/1', async () => HttpResponse.json({
+                status: 'success',
+                data: { project: { id: 1, name: 'Video Project', video_status: 'failed', project_type: 'code', files: [] } }
+            }))
+        );
+
+        render(
+            <MemoryRouter initialEntries={['/manage-project/1']}>
+                <Routes>
+                    <Route path="/manage-project/:projectId" element={<ManageProject />} />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        await screen.findByText('1. Core Info');
+        fireEvent.click(screen.getByRole('button', { name: '2. Media' }));
+        expect(await screen.findByText('Video upload failed. Upload it again.')).toBeInTheDocument();
+
+        const videoFile = new File(['vid'], 'again.mp4', { type: 'video/mp4' });
+        fireEvent.change(screen.getByLabelText(/Upload Video/i), { target: { files: [videoFile] } });
+        expect(screen.queryByText('Video upload failed. Upload it again.')).not.toBeInTheDocument();
+    });
+
     it('deletes project after confirmation', async () => {
         showConfirm.mockResolvedValue(true);
         server.use(

@@ -94,3 +94,16 @@ def test_generate_certificate_resolves_course_id_from_configured_dir(test_app, t
 
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
         assert doc[0].rect.width == 500
+
+
+def test_a_long_name_is_shrunk_to_stay_on_the_page():
+    import pymupdf
+
+    name = "Bartholomew Maximilian Featherstonehaugh-Cholmondeley Montgomery"
+    page = pymupdf.open(stream=generate_certificate(None, None, name), filetype="pdf")[0]
+
+    words = page.get_text("words")
+    name_words = [w for w in words if w[3] > 150]
+    assert name_words
+    assert min(w[0] for w in name_words) >= 0
+    assert max(w[2] for w in name_words) <= page.rect.width

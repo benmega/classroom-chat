@@ -41,6 +41,9 @@ class Project(db.Model):
         db.String(255), nullable=True
     )  # Link to recording (e.g., YouTube/Vimeo/Cloud)
     video_transcript = db.Column(db.Text, nullable=True)
+    # State of the background upload of an uploaded video: "processing" while it
+    # runs, "failed" when it did not reach S3, empty otherwise.
+    video_status = db.Column(db.String(20), nullable=True)
     status = db.Column(db.String(20), default="pending", nullable=False)
     image_url = db.Column(db.String(255), nullable=True)  # Thumbnail for the card
     created_at = db.Column(db.DateTime, default=db.func.now())
@@ -97,6 +100,7 @@ class Project(db.Model):
             "github_link": self.github_link,
             "video_url": self.video_url,
             "video_transcript": self.video_transcript,
+            "video_status": self.video_status,
             "image_url": self.image_url,
             "status": self.status,
             "template_id": self.template_id,

@@ -493,10 +493,20 @@ def test_seed_global_data_repoints_converted_project_images(init_db, sample_user
     assert ProjectTemplate.query.filter_by(name="Game Dev 3").one().image_url == new_url
 
 
-def test_seed_global_data_operational_error(test_app):
+def test_seed_global_data_skips_while_the_schema_is_not_ready(test_app):
     import sqlalchemy
-    with test_app.app_context():
-        with patch.object(db.session, "commit", side_effect=sqlalchemy.exc.OperationalError("db locked", params=None, orig=Exception())):
+    error = sqlalchemy.exc.OperationalError(
+        "INSERT", params=None, orig=Exception("table classrooms has no column named language")
+    )
+    with test_app.app_context(), patch.object(db.session, "commit", side_effect=error):
+        seed_global_data()
+
+
+def test_seed_global_data_reports_a_locked_database(test_app):
+    import sqlalchemy
+    error = sqlalchemy.exc.OperationalError("INSERT", params=None, orig=Exception("database is locked"))
+    with test_app.app_context(), patch.object(db.session, "commit", side_effect=error):
+        with pytest.raises(sqlalchemy.exc.OperationalError):
             seed_global_data()
 
 
@@ -1187,14 +1197,14 @@ def _app_config(**config):
         # production never counts as a reloader parent, whatever FLASK_USE_RELOADER says
         ({"FLASK_ENV": "production", "FLASK_USE_RELOADER": "True"}, {}, ["gunicorn"], True),
         # development: the reloader child runs it, the reloader parent does not
-        ({"WERKZEUG_RUN_MAIN": "true"}, {}, ["main.py"], True),
-        ({}, {}, ["main.py"], False),
+        ({"FLASK_ENV": "development", "WERKZEUG_RUN_MAIN": "true"}, {}, ["main.py"], True),
+        ({"FLASK_ENV": "development"}, {}, ["main.py"], False),
         ({"FLASK_ENV": "development", "FLASK_USE_RELOADER": "1"}, {}, ["main.py"], False),
         # development without the reloader: the one process runs it
-        ({"FLASK_USE_RELOADER": "False"}, {}, ["main.py"], True),
+        ({"FLASK_ENV": "development", "FLASK_USE_RELOADER": "False"}, {}, ["main.py"], True),
         # explicit off switch, for all workers but one
         ({"FLASK_ENV": "production"}, {"SCHEDULER_ENABLED": False}, ["gunicorn"], False),
-        ({"WERKZEUG_RUN_MAIN": "true"}, {"SCHEDULER_ENABLED": False}, ["main.py"], False),
+        ({"FLASK_ENV": "development", "WERKZEUG_RUN_MAIN": "true"}, {"SCHEDULER_ENABLED": False}, ["main.py"], False),
         # tests and 'flask db ...' never start it
         ({"FLASK_ENV": "production"}, {"TESTING": True}, ["pytest"], False),
         ({"FLASK_ENV": "production"}, {}, ["flask", "db", "upgrade"], False),
@@ -1211,14 +1221,16 @@ def test_should_start_scheduler_defaults_to_on_without_config_key():
 
 
 def test_reloader_enabled_follows_main_defaults():
-    with _process_env():
+    with _process_env(FLASK_ENV="development"):
         assert reloader_enabled() is True
     with _process_env(FLASK_ENV="production"):
         assert reloader_enabled() is False
+    with _process_env():
+        assert reloader_enabled() is False  # unset is production
     for value in ("false", "0", "f", "no"):
-        with _process_env(FLASK_USE_RELOADER=value):
+        with _process_env(FLASK_ENV="development", FLASK_USE_RELOADER=value):
             assert reloader_enabled() is False
-    with _process_env(), patch.object(sys, "frozen", True, create=True):
+    with _process_env(FLASK_ENV="development"), patch.object(sys, "frozen", True, create=True):
         assert reloader_enabled() is False
 
 
@@ -1231,11 +1243,11 @@ def test_create_app_starts_scheduler_under_production_defaults():
 
 def test_create_app_leaves_scheduler_to_the_reloader_child():
     with patch.object(scheduler, "start") as start, patch.object(socketio, "init_app"):
-        with _process_env(), patch.object(sys, "argv", ["main.py"]):
+        with _process_env(FLASK_ENV="development"), patch.object(sys, "argv", ["main.py"]):
             create_app(DevelopmentConfig)
         start.assert_not_called()
 
-        with _process_env(WERKZEUG_RUN_MAIN="true"), patch.object(sys, "argv", ["main.py"]):
+        with _process_env(FLASK_ENV="development", WERKZEUG_RUN_MAIN="true"), patch.object(sys, "argv", ["main.py"]):
             create_app(DevelopmentConfig)
         start.assert_called_once()
 
@@ -1427,3 +1439,42 @@ def test_credential_routes_stay_keyed_by_address(rate_limited_app, path, limit):
     assert post_as(1) == 429
     assert post_as(2) == 429
     assert post_as(None) == 429
+
+
+def test_rate_limit_response_is_neutral_and_says_when_to_retry(rate_limited_app):
+    client = rate_limited_app.test_client()
+    for _ in range(10):
+        client.post("/user/login", json={"username": "nobody", "password": "wrong-password"})
+    throttled = client.post("/user/login", json={"username": "nobody", "password": "wrong-password"})
+
+    assert throttled.status_code == 429
+    body = throttled.get_json()
+    assert "messages" not in body["message"]
+    assert isinstance(body["retry_after"], int)
+    assert 1 <= body["retry_after"] <= 60
+    assert throttled.headers["Retry-After"] == str(body["retry_after"])
+
+
+def test_api_errors_are_json_and_other_errors_keep_their_page(rate_limited_app):
+    @rate_limited_app.route("/api/_test_boom")
+    def boom():
+        raise RuntimeError("secret detail")
+
+    @rate_limited_app.route("/_test_page_boom")
+    def page_boom():
+        raise RuntimeError("secret detail")
+
+    client = rate_limited_app.test_client()
+
+    failed = client.get("/api/_test_boom")
+    assert failed.status_code == 500
+    assert failed.get_json() == {"error": "Internal server error"}
+
+    # Only the catch-all page answers an unknown path, and it takes GET alone
+    wrong_method = client.post("/api/_test_nothing_here")
+    assert wrong_method.status_code == 405
+    assert "error" in wrong_method.get_json()
+
+    # Outside /api the exception still propagates (and is a 500 page in production)
+    with pytest.raises(RuntimeError):
+        client.get("/_test_page_boom")

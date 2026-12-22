@@ -86,11 +86,12 @@ def test_oversized_body_is_rejected_on_an_ordinary_route(client):
 
 def test_oversized_multipart_is_rejected_on_an_ordinary_upload_route(logged_in_client):
     response = logged_in_client.post(
-        "/api/submissions",
-        data={"file": (BytesIO(b"\0" * OVER_GLOBAL_LIMIT), "big.txt")},
+        "/notes/upload",
+        data={"note": (BytesIO(b"\0" * OVER_GLOBAL_LIMIT), "big.png")},
     )
 
     assert response.status_code == 413
+    assert response.get_json() == {"error": "Request body too large"}
 
 
 def test_new_project_accepts_a_video_above_the_global_limit(logged_in_client):
@@ -138,8 +139,11 @@ def test_limit_applies_per_request(logged_in_client):
     with patch(VIDEO_START, return_value=True):
         assert logged_in_client.post("/user/project/new", data=_big_video_form({"name": "A"})).status_code == 200
 
-    response = logged_in_client.post("/api/submissions", data={"file": (BytesIO(b"\0" * OVER_GLOBAL_LIMIT), "b.txt")})
+    response = logged_in_client.post(
+        "/notes/upload", data={"note": (BytesIO(b"\0" * OVER_GLOBAL_LIMIT), "b.png")}
+    )
     assert response.status_code == 413
+    assert response.get_json() == {"error": "Request body too large"}
 
 
 def test_a_maximum_size_submission_is_still_accepted(logged_in_client, monkeypatch, tmp_path):

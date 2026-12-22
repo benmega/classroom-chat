@@ -10,7 +10,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from application import create_app, db
@@ -1573,6 +1573,129 @@ def test_video_upload_uses_configured_bucket_and_region(init_db, test_app, monke
     assert project.video_url.startswith("https://custom-video-bucket.s3.eu-west-1.amazonaws.com/")
 
 
+def test_video_content_type_comes_from_the_extension_not_the_client(init_db, test_app):
+    from application.routes.user_routes import start_video_upload_thread
+
+    sample_user = UserFactory()
+
+    class DummyVideoFile:
+        filename = "clip.webm"
+        content_type = "text/html"
+        def seek(self, pos): pass
+        def read(self): return b"fake video bytes"
+
+    project = Project(name="Typed", user_id=sample_user.id)
+    db.session.add(project)
+    db.session.commit()
+
+    with patch("application.routes.user_routes.threading.Thread.start", synchronous_thread_start):
+        with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+            with test_app.app_context():
+                assert start_video_upload_thread(DummyVideoFile(), sample_user, project.name, project.id)
+    extra_args = mock_get_s3.return_value.upload_fileobj.call_args.kwargs["ExtraArgs"]
+    assert extra_args["ContentType"] == "video/webm"
+
+
+@pytest.mark.parametrize(("name", "slug"), [("Robot Arm", "robot-arm"), ("!!!", "video")])
+def test_video_key_is_per_project_not_per_name_or_uploader(init_db, test_app, name, slug):
+    from application.routes.user_routes import start_video_upload_thread
+
+    sample_user = UserFactory()
+
+    class DummyVideoFile:
+        filename = "demo.mp4"
+        content_type = "video/mp4"
+        def seek(self, pos): pass
+        def read(self): return b"fake video bytes"
+
+    projects = [Project(name=name, user_id=sample_user.id) for _ in range(2)]
+    db.session.add_all(projects)
+    db.session.commit()
+
+    keys = []
+    with patch("application.routes.user_routes.threading.Thread.start", synchronous_thread_start):
+        with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+            with test_app.app_context():
+                for project in projects:
+                    start_video_upload_thread(DummyVideoFile(), sample_user, project.name, project.id)
+                    keys.append(mock_get_s3.return_value.upload_fileobj.call_args.args[2])
+
+    assert keys == [f"projects/{p.id}/{slug}.mp4" for p in projects]
+    assert len(set(keys)) == 2
+    for project in projects:
+        db.session.refresh(project)
+        assert project.video_url.endswith(f"/projects/{project.id}/{slug}.mp4")
+
+
+class _DummyVideo:
+    filename = "demo.mp4"
+    content_type = "video/mp4"
+
+    def seek(self, pos): pass
+
+    def read(self): return b"fake video bytes"
+
+
+def _read_project(project_id):
+    return db.session.query(Project).filter_by(id=project_id).populate_existing().one()
+
+
+def _upload_video(test_app, user, project, s3_client):
+    from application.routes.user_routes import start_video_upload_thread
+
+    # Capture the status the request leaves behind, before the background thread runs
+    seen = {}
+    project_id, project_name = project.id, project.name
+
+    def start_after_recording(thread):
+        seen["before_thread"] = _read_project(project_id).video_status
+        thread.run()
+
+    with patch("application.routes.user_routes.threading.Thread.start", start_after_recording):
+        with patch("application.routes.user_routes.get_s3_client", return_value=s3_client):
+            with test_app.app_context():
+                assert start_video_upload_thread(_DummyVideo(), user, project_name, project_id) is True
+    return seen["before_thread"], _read_project(project_id)
+
+
+def _project_for_upload():
+    user = UserFactory()
+    project = Project(name="Status Proj", user_id=user.id)
+    db.session.add(project)
+    db.session.commit()
+    return user, project
+
+
+def test_video_status_is_processing_until_the_upload_succeeds(init_db, test_app):
+    user, project = _project_for_upload()
+
+    before_thread, project = _upload_video(test_app, user, project, MagicMock())
+
+    assert before_thread == "processing"
+    assert project.video_status is None
+    assert project.video_url
+
+
+def test_video_status_is_failed_when_the_upload_raises(init_db, test_app):
+    user, project = _project_for_upload()
+    s3 = MagicMock()
+    s3.upload_fileobj.side_effect = RuntimeError("expired credentials")
+
+    _, project = _upload_video(test_app, user, project, s3)
+
+    assert project.video_status == "failed"
+    assert project.video_url is None
+    assert project.to_dict()["video_status"] == "failed"
+
+
+def test_video_status_is_failed_without_an_s3_client(init_db, test_app):
+    user, project = _project_for_upload()
+
+    _, project = _upload_video(test_app, user, project, None)
+
+    assert project.video_status == "failed"
+
+
 def test_new_and_edit_project_video_upload(client, init_db):
     sample_user = UserFactory()
     with client.session_transaction() as sess:
@@ -2123,6 +2246,86 @@ def test_a_cleanup_failure_never_blocks_deleting_a_project(client, init_db, uplo
 
     assert resp.status_code == 200
     assert db.session.get(Project, project_id) is None
+
+
+VIDEO_BUCKET_URL = "https://youtube-upload-source-classroom-chat.s3.ap-southeast-1.amazonaws.com/projects/7/demo.mp4"
+
+
+def test_deleting_a_project_removes_its_s3_video(client, test_app, init_db):
+    user = UserFactory()
+    project = Project(name="Video", user_id=user.id, video_url=VIDEO_BUCKET_URL)
+    db.session.add(project)
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        resp = client.post(f"/user/project/edit/{project.id}", data={"action": "delete"})
+
+    assert resp.status_code == 200
+    mock_get_s3.return_value.delete_object.assert_called_once_with(
+        Bucket=test_app.config["S3_UPLOAD_BUCKET"], Key="projects/7/demo.mp4"
+    )
+
+
+def test_deleting_a_project_keeps_an_s3_video_another_project_uses(client, init_db):
+    user = UserFactory()
+    mine = Project(name="Mine", user_id=user.id, video_url=VIDEO_BUCKET_URL)
+    other = Project(name="Other", user_id=user.id, video_url=VIDEO_BUCKET_URL)
+    db.session.add_all([mine, other])
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        resp = client.post(f"/user/project/edit/{mine.id}", data={"action": "delete"})
+
+    assert resp.status_code == 200
+    mock_get_s3.return_value.delete_object.assert_not_called()
+
+
+@pytest.mark.parametrize("video_url", ["https://youtu.be/abc", "https://example.com/projects/1/x.mp4", None, ""])
+def test_deleting_a_project_ignores_videos_outside_the_upload_bucket(client, init_db, video_url):
+    user = UserFactory()
+    project = Project(name="Elsewhere", user_id=user.id, video_url=video_url)
+    db.session.add(project)
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        resp = client.post(f"/user/project/edit/{project.id}", data={"action": "delete"})
+
+    assert resp.status_code == 200
+    mock_get_s3.assert_not_called()
+
+
+def test_an_s3_failure_never_blocks_deleting_a_project(client, init_db):
+    user = UserFactory()
+    project = Project(name="Stuck Video", user_id=user.id, video_url=VIDEO_BUCKET_URL)
+    db.session.add(project)
+    db.session.commit()
+    project_id = project.id
+    _login(client, user)
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        mock_get_s3.return_value.delete_object.side_effect = RuntimeError("boom")
+        resp = client.post(f"/user/project/edit/{project_id}", data={"action": "delete"})
+
+    assert resp.status_code == 200
+    assert db.session.get(Project, project_id) is None
+
+
+def test_a_video_uploaded_for_a_deleted_project_is_removed_from_s3(init_db, test_app, tmp_path):
+    from application.routes.user_routes import _do_s3_upload
+
+    video = tmp_path / "demo.mp4"
+    video.write_bytes(b"fake video bytes")
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        _do_s3_upload(test_app, str(video), "demo.mp4", "video/mp4", "Gone", 987654)
+
+    mock_get_s3.return_value.upload_fileobj.assert_called_once()
+    mock_get_s3.return_value.delete_object.assert_called_once_with(
+        Bucket=test_app.config["S3_UPLOAD_BUCKET"], Key="projects/987654/gone.mp4"
+    )
 
 
 def test_replacing_a_project_image_removes_the_old_file(client, init_db, upload_dir):

@@ -59,6 +59,28 @@ def test_user_to_dict_auth(add_sample_user, init_db):
     assert data["username"] == "testuser_auth"
 
 
+def test_user_to_dict_auth_counts_achievements_and_activity_in_two_queries(count_queries):
+    from tests.factories import UserAchievementFactory
+
+    user = UserFactory()
+    assert user.to_dict_auth()["has_activity"] is False
+    for _ in range(3):
+        UserAchievementFactory(user_id=user.id)
+    db.session.commit()
+    db.session.expire_all()
+    user = db.session.get(User, user.id)
+
+    with count_queries() as statements:
+        data = user.to_dict_auth()
+    assert data["achievement_count"] == 3
+    assert data["has_activity"] is False
+    assert len(statements) == 2
+
+    db.session.add(ChallengeLog(user_id=user.id, domain="codecombat.com", challenge_slug="auth-1"))
+    db.session.commit()
+    assert user.to_dict_auth()["has_activity"] is True
+
+
 def test_user_to_dict_summary_precomputed(add_sample_user, init_db):
     user = add_sample_user("testuser_summ", "pwd")
     precomputed = {
@@ -683,6 +705,32 @@ def test_add_packets_rounds_fractional_grants(add_sample_user, init_db):
     for _ in range(10):
         fresh.add_packets(0.1)
     assert fresh.packets == 1.0
+
+
+def test_build_progress_map_counts_legacy_course_id_logs_like_get_progress(init_db):
+    user = _make_user(1)
+    ChallengeFactory(slug="legacy-1", domain="legacy.example")
+    db.session.flush()
+    db.session.add(
+        ChallengeLog(
+            user_id=user.id, domain="legacy.example", course_id="codecombat.com", challenge_slug="legacy-1"
+        )
+    )
+    db.session.commit()
+
+    progress = User.build_progress_map([user])
+    assert progress[("batch1", "codecombat.com")] == user.get_progress("codecombat.com") == 1
+    assert user.to_dict_summary(progress)["cc_levels"] == user.get_progress("codecombat.com")
+
+
+def test_slug_falls_back_when_the_nickname_has_no_latin_characters(init_db):
+    first = UserFactory(_username="slugfallback", nickname="\u3053\u3093 \u306b\u3061")
+    second = UserFactory(_username="slugfallbacktwo", nickname="\u3053\u3093 \u306b\u3061")
+    assert first.slug == "slugfallback"
+    assert second.slug == "slugfallbacktwo"
+    first.nickname = "\U0001F600 \U0001F600"
+    first.username = "!!!"
+    assert first.generate_slug() == "user"
 
 
 def test_build_progress_map(init_db):

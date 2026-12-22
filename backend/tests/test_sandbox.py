@@ -1027,3 +1027,86 @@ def test_get_me_context_includes_sandbox_active(client, sample_user):
     assert cls_entry["sandbox_active"] is True
 
 
+
+
+def test_sandbox_daily_pick_does_not_depend_on_the_process_hash_salt(init_db, sample_user):
+    classroom = Classroom(id="class_salt", name="Salt Room", language="python", sandbox_active=True)
+    course = Course(id="c_salt", name="CS Salt", domain="codecombat.com")
+    db.session.add_all([classroom, course])
+    db.session.flush()
+    db.session.add(CourseInstance(id="ci_salt", classroom_id=classroom.id, course_id=course.id))
+    for i in range(1, 8):
+        db.session.add(Challenge(name=f"Ch {i}", slug=f"ch-salt-{i}", domain="codecombat.com", sequence=i, course_id="c_salt"))
+        db.session.add(ChallengeLog(user_id=sample_user.id, domain="codecombat.com", challenge_slug=f"ch-salt-{i}", course_id="c_salt"))
+        db.session.add(LevelGame(
+            course_id="c_salt", assigned_lesson=f"1.{i}a", challenge_slug=f"ch-salt-{i}",
+            progression_order=10000 + i * 100, game_name=f"Game Salt {i}",
+            game_url=f"https://g.com/salt-{i}", verified=True,
+        ))
+    db.session.commit()
+
+    def names():
+        return [g["game_name"] for g in get_student_sandbox_games(sample_user, classroom)["games"]]
+
+    first = names()
+    import random
+
+    # hash() of a str differs per process: a service that used it would shuffle differently
+    with patch(
+        "application.services.level_game_service.hash",
+        side_effect=lambda value: random.getrandbits(60),
+        create=True,
+    ):
+        assert names() == first
+
+
+def test_sandbox_highest_milestone_names_the_course_that_reached_it(init_db, sample_user):
+    classroom = Classroom(id="class_ms", name="Milestone Room", language="python", sandbox_active=True)
+    db.session.add_all([
+        classroom,
+        Course(id="c_ms1", name="CS1", domain="codecombat.com"),
+        Course(id="c_ms2", name="CS2", domain="codecombat.com"),
+    ])
+    db.session.flush()
+    db.session.add_all([
+        CourseInstance(id="ci_ms1", classroom_id=classroom.id, course_id="c_ms1"),
+        CourseInstance(id="ci_ms2", classroom_id=classroom.id, course_id="c_ms2"),
+    ])
+    # Course 2 has the lower id but sits at sequence 5 too; the student only worked in course 1
+    db.session.add(Challenge(name="CS2 Five", slug="cs2-five", domain="codecombat.com", sequence=5, course_id="c_ms2"))
+    db.session.add(Challenge(name="CS1 Five", slug="cs1-five", domain="codecombat.com", sequence=5, course_id="c_ms1"))
+    db.session.add(ChallengeLog(user_id=sample_user.id, domain="codecombat.com", challenge_slug="cs1-five", course_id="c_ms1"))
+    db.session.add(LevelGame(
+        course_id="c_ms1", assigned_lesson="1.1a", challenge_slug="cs1-five",
+        progression_order=10101, game_name="Game MS", game_url="https://g.com/ms", verified=True,
+    ))
+    db.session.commit()
+
+    assert get_student_sandbox_games(sample_user, classroom)["highest_milestone"] == "CS1 Five"
+
+
+def test_ingest_reports_rows_whose_course_cannot_be_resolved(init_db):
+    csv_data = (
+        "Title,Link,Assigned Lesson,Chapter,Chapter Name\n"
+        "Orphan,https://games.com/orphan,1.1a,9,Nowhere\n"
+    )
+    result = ingest_games_csv(csv_data, replace_all=True)
+    assert result["total_rows"] == 1
+    assert result["inserted"] == 0
+    assert result["errors"] == ["Row 1: No course found (Nowhere)."]
+
+
+def test_ingest_skips_blank_rows_that_carry_extra_cells(init_db):
+    course = Course(id="course_cs1", name="CS1", domain="codecombat.com")
+    db.session.add(course)
+    db.session.commit()
+
+    csv_data = (
+        "Title,Link,Assigned Lesson,Chapter,Chapter Name\n"
+        "Valid,https://games.com/valid,1.1a,1,CS1\n"
+        ",,,,,,\n"
+    )
+    result = ingest_games_csv(csv_data, replace_all=True)
+    assert result["success"] is True
+    assert result["total_rows"] == 1
+    assert result["inserted"] == 1

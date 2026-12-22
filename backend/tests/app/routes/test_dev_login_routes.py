@@ -295,7 +295,8 @@ def test_dev_login_refuses_a_remote_request_even_in_development(
     "flask_env, debug, expected",
     [
         ("development", True, True),
-        (None, True, True),  # FLASK_ENV unset means development
+        (None, True, False),  # FLASK_ENV unset fails closed
+        ("devel", True, False),
         ("Development", True, True),
         ("testing", True, True),
         ("production", True, False),
@@ -321,8 +322,10 @@ def _build_app(config_class, flask_env):
     with (
         patch.object(scheduler, "start"),
         patch.object(socketio, "init_app"),
-        patch.dict(os.environ, {"FLASK_ENV": flask_env}),
+        patch.dict(os.environ, {} if flask_env is None else {"FLASK_ENV": flask_env}),
     ):
+        if flask_env is None:
+            os.environ.pop("FLASK_ENV", None)
         return create_app(config_class)
 
 
@@ -335,6 +338,16 @@ def test_dev_login_blueprint_is_not_registered_in_a_production_app():
     assert "dev_login" not in app.blueprints
     rules = {rule.rule for rule in app.url_map.iter_rules()}
     assert not rules & {"/dev-login", "/api/dev-login"}
+
+
+@pytest.mark.parametrize("flask_env", [None, "", "prod", "stagign"])
+def test_dev_login_blueprint_is_not_registered_when_flask_env_is_unset_or_unknown(flask_env):
+    class InMemory(ProductionConfig):
+        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+
+    app = _build_app(InMemory, flask_env)
+
+    assert "dev_login" not in app.blueprints
 
 
 @pytest.mark.parametrize("flask_env", ["development", "testing"])

@@ -4,8 +4,7 @@ Type: py
 Summary: Blueprint registration for application route modules.
 """
 
-import os
-
+from application.config import flask_env
 from application.routes.notes_routes import notes_bp
 from flask import Flask
 
@@ -57,7 +56,7 @@ def register_blueprints(app: Flask):
     # ── Development-only shortcut ────────────────────────────────────────────
     # /dev-login is never registered in production; the blueprint itself also
     # enforces its own guards, providing defence-in-depth.
-    if os.getenv("FLASK_ENV", "development").lower() != "production":
+    if flask_env() != "production":
         from .dev_login_routes import dev_login
 
         app.register_blueprint(dev_login)

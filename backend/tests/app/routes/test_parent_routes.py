@@ -301,6 +301,10 @@ def test_connect_via_code_edge_cases(client, app):
     assert res2.status_code == 429
     assert "Too many attempts" in res2.get_json()["error"]
 
+    # The refused request is not counted against the parent
+    with app.app_context():
+        assert ConnectionAttempt.query.filter_by(parent_id=p_id).count() == 5
+
 
 def test_disconnect_student_edge_cases(client, app):
     with app.app_context():

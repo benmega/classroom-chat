@@ -5,6 +5,7 @@
       "name": "backend",
       "runtimeExecutable": "backend/venv/Scripts/python.exe",
       "runtimeArgs": ["backend/main.py"],
+      "env": { "FLASK_ENV": "development" },
       "port": 8000
     },
     {

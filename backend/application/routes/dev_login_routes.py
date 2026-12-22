@@ -14,8 +14,7 @@ WARNING: This route must NEVER be enabled in production.
          It bypasses the standard password-based login flow.
 """
 
-import os
-
+from application.config import flask_env
 from application.models.user import User
 from application.services import two_factor
 from application.utilities.spa import VITE_DEV_URL
@@ -48,10 +47,9 @@ def _is_local_request() -> bool:
 
 
 def _is_dev_environment() -> bool:
-    """Return True only in development mode (DEBUG=True, FLASK_ENV != production)."""
-    flask_env = os.getenv("FLASK_ENV", "development").lower()
+    """Return True only in development mode (DEBUG=True, FLASK_ENV explicitly development or testing)."""
     is_debug = current_app.config.get("DEBUG", False)
-    return flask_env != "production" and is_debug is True
+    return flask_env() != "production" and is_debug is True
 
 
 def _resolve_role() -> str:

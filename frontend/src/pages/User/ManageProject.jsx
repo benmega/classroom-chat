@@ -59,6 +59,7 @@ const ManageProject = () => {
         fileCounts,
         pendingModelPreviewUrl,
         uploadProgress,
+        videoStatus,
         handleInputChange,
         handleFileChange,
         handleRecordedVideo,
@@ -371,6 +372,9 @@ const ManageProject = () => {
                                                     </button>
                                                 )}
                                             </div>
+                                        )}
+                                        {!projectVideo && videoStatus === 'failed' && (
+                                            <p className="media-hint" role="alert">Video upload failed. Upload it again.</p>
                                         )}
                                         {projectData.video_url && projectVideo && (
                                             <p className="media-hint video-replace-hint">Uploaded video will replace the video URL when saved.</p>

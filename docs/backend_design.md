@@ -8,13 +8,13 @@ Flask 3, Flask-SQLAlchemy, Flask-Migrate (Alembic), Flask-SocketIO on gevent, Fl
 
 ## Application factory
 
-`create_app()` in `backend/application/__init__.py` picks `DevelopmentConfig`, `TestingConfig` or `ProductionConfig` from `FLASK_ENV` (`application/config.py`). It:
+`create_app()` in `backend/application/__init__.py` picks `DevelopmentConfig`, `TestingConfig` or `ProductionConfig` from `FLASK_ENV` (`application/config.py`); anything but an explicit `development` or `testing`, an unset value included, is production. It:
 
 - applies Talisman (HTTPS forced in production) and CORS with the config's origins and credentials on; Socket.IO gets the same origin list, because `*` is blocked by browsers on credentialed requests;
 - wraps the WSGI app in `ProxyFix` when `TRUSTED_PROXY_COUNT` is above 0 (1 in production behind nginx, 0 elsewhere), so a forwarded header can never spoof `127.0.0.1` past dev-login's localhost guard;
 - initialises the extensions (`application/extensions.py`); a failed Socket.IO or scheduler init stops start-up, except under `TESTING`;
 - registers the blueprints (`routes/__init__.py`, plus `sandbox_bp` under `/api`) and the `flask seed` and `flask two-factor-reset` commands;
-- loads the logged-in user into `g.user` in `before_request` (signing out an admin session that has not passed two-factor), sets the readable `csrf_token_v2` cookie in `after_request`, and maps `RequestEntityTooLarge` to 413 and `RateLimitExceeded` to a JSON 429.
+- loads the logged-in user into `g.user` in `before_request` (signing out an admin session that has not passed two-factor), sets the readable `csrf_token_v2` cookie in `after_request`, and maps `RequestEntityTooLarge` to 413, `RateLimitExceeded` to a JSON 429 (numeric `retry_after` and a `Retry-After` header) and, on paths containing `/api/`, every other HTTP error and unhandled exception to a JSON `{error}`.
 
 `MAX_CONTENT_LENGTH` is 25 MB. The endpoints in `LARGE_UPLOAD_ENDPOINTS` (project create and edit, work submissions) get 2 GB. The hook that raises the limit is registered before `csrf.init_app`, because CSRF parses multipart bodies under whatever limit is in force.
 
@@ -38,7 +38,7 @@ All are registered in `routes/__init__.py`; the endpoint catalog is [api_referen
 | `achievements`, `achievements_api` | `/api/achievements` | `achievement_routes.py`, `api_achievements.py` |
 | `notes` | `/notes` | `notes_routes.py` |
 | `cognito` | `/api/auth/cognito` | `cognito_routes.py`: parent sign-in through AWS Cognito |
-| `dev_login` | none | Not registered when `FLASK_ENV=production`; also requires DEBUG and a local client address |
+| `dev_login` | none | Registered only when `FLASK_ENV` is `development` or `testing`; also requires DEBUG and a local client address |
 | `shop_routes`, `duck_trade` | `/api/shop`, `/duck_trade` | Store and Bit Shift trades |
 | `parent` | `/api/parents` | Parent and observer portal |
 | `activity` | `/api/me` | Student activity timeline |
@@ -60,7 +60,7 @@ Logic that more than one route needs lives in `application/services/` (achieveme
 - Sessions are cookie-based Flask sessions (`session["user"]` is the user id), permanent, with a 10-hour lifetime.
 - `@require_login` (`decorators/login_required.py`) answers an anonymous request with a JSON 401, whatever the client accepts. `@admin_only` (`decorators/admin_required.py`) answers 401 when anonymous and 403 when `role` is not `admin`.
 - Roles on `users.role`: `student`, `parent`, `observer` (read-only access to every student) and `admin`. Checks beyond `admin_only` are inline in the route, so read the handler; the quiz admin routes, for one, use `@require_login` plus an in-route admin check.
-- Admins sign in with a password and then a six-digit code from an authenticator app (TOTP, `services/two_factor.py`): the password step answers `two_factor: setup` (with a QR code, the first time) or `verify` instead of a session, and `POST /user/login/two-factor` signs in. Every request and socket connect turns away an admin session that has not passed the code step, so sessions from before the rule, dev-login aside, end. A lost phone: `flask two-factor-reset <username>` on the server, and the next login sets up a new one. Off in `TestingConfig` only, because most tests write the session directly; `tests/app/test_two_factor.py` turns it on.
+- Admins sign in with a password and then a six-digit code from an authenticator app (TOTP, `services/two_factor.py`): the password step answers `two_factor: setup` (with a QR code, the first time) or `verify` instead of a session, and `POST /user/login/two-factor` signs in. Every request and socket connect turns away an admin session that has not passed the code step, so sessions from before the rule, dev-login aside, end. Whoever signs in first after the account exists enrols the authenticator, so a new admin signs in and enrols straight after the account is created. A lost phone: `flask two-factor-reset <username>` on the server, and the next login sets up a new one. Off in `TestingConfig` only, because most tests write the session directly; `tests/app/test_two_factor.py` turns it on.
 - Signup creates an unapproved student and an admin approves before login works. Parents sign in through Cognito, not the password form.
 - CSRF (Flask-WTF) is on in production only. The frontend echoes the `csrf_token_v2` cookie as a header on mutating requests. `csrf.exempt` routes: login, signup, the webhooks and `/challenge/submit`. Logout checks the token itself, so a session that already expired is answered as signed out rather than with a 400.
 - Rate limits (`extensions.py`): 50/second, 500/minute, 2000/hour and 20000/day by default, counted per user id when logged in and per client address otherwise; routes add their own with `@limiter.limit`. The decorator must sit below `@bp.route`, or it is not applied.
@@ -73,7 +73,7 @@ Logic that more than one route needs lives in `application/services/` (achieveme
 
 Handlers are in `application/socket_events.py`, loaded by the factory importing the module. The async mode is `gevent` unless `SOCKETIO_ASYNC_MODE` says otherwise; `main.py` reads the same variable (after loading `.env`) and applies `gevent.monkey.patch_all()` before the app is imported.
 
-- A connection joins `user:<id>`, `classroom:global` and `classroom:<id>` for each enrolled classroom; admins join every classroom room plus `admin`. Rooms are fixed at connect, so enrolment, unenrolment, classroom deletion and role changes call `sync_user_rooms` and its helpers to move open sockets. Logout disconnects the user's sockets so none outlives its login.
+- A connection joins `user:<id>`, `classroom:global` and `classroom:<id>` for each enrolled classroom; admins join every classroom room plus `admin`. Rooms are fixed at connect, so enrolment, unenrolment, classroom deletion and role changes call `sync_user_rooms` and its helpers to move open sockets. Logout disconnects the user's sockets so none outlives its login. Parents are refused at connect (they have no chat feed over HTTP either) and disconnected if their role becomes parent.
 - The client emits `send_message`; the handler validates, saves and emits `message_received` to the target rooms. There is no HTTP send route.
 - Server events: `message_received`, `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `user_updated`, `message_deleted`, `sandbox_status_changed`.
 - `_active_sessions` (open socket ids per user) is per process, which is why production runs one gunicorn worker. Socket activity refreshes the open `SessionLog.last_seen`.
