@@ -143,6 +143,11 @@ def handle_project_review(project_id):
         packet_reward = 0.006
 
     if action == "reject":
+        reason = comment.strip() if isinstance(comment, str) else ""
+        if not reason:
+            return jsonify(
+                {"status": "error", "message": "A reason is required to request a revision."}
+            ), 400
         # Retract previously awarded packets if any
         if project.packets_awarded and project.packets_awarded > 0:
             student = project.user
@@ -155,10 +160,7 @@ def handle_project_review(project_id):
 
         project.packets_awarded = 0.0
         project.status = "rejected"
-        if comment is not None:
-            project.teacher_comment = comment.strip() or None
-        else:
-            project.teacher_comment = None
+        project.teacher_comment = reason
         db.session.commit()
         return jsonify(
             {

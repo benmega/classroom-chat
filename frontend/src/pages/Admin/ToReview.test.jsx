@@ -731,12 +731,23 @@ describe('ToReview Component', () => {
       it('does not send the project back when that is cancelled', async () => {
         await loadItems({ projects });
         showConfirm.mockResolvedValue(false);
+        typeFeedback('Please add comments');
 
         fireEvent.click(screen.getByRole('button', { name: /Request Revision/ }));
 
         await waitFor(() => expect(showConfirm).toHaveBeenCalledTimes(1));
         expect(client.post).not.toHaveBeenCalled();
         expect(screen.getByText('@ann')).toBeInTheDocument();
+      });
+
+      it('asks for a reason before sending a project back', async () => {
+        await loadItems({ projects });
+
+        fireEvent.click(screen.getByRole('button', { name: /Request Revision/ }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Please provide a reason before requesting a revision.'));
+        expect(showConfirm).not.toHaveBeenCalled();
+        expect(client.post).not.toHaveBeenCalled();
       });
 
       it("shows the server's reason, whichever field it uses", async () => {

@@ -281,8 +281,10 @@ const ToReview = () => {
         const comment = projectComments[projectId] || '';
         const reward = projectRewards[projectId] !== undefined ? projectRewards[projectId] : 0.006;
 
-        if (action === 'approve' && !comment.trim()) {
-            toast.error('Please provide teacher feedback comment before approving.');
+        if (!comment.trim()) {
+            toast.error(action === 'approve'
+                ? 'Please provide teacher feedback comment before approving.'
+                : 'Please provide a reason before requesting a revision.');
             return;
         }
 
