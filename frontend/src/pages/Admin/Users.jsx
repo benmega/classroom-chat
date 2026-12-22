@@ -248,7 +248,7 @@ const Users = () => {
     };
 
     const handleUnlinkChild = async (parentId, childId) => {
-        await handleToggleChildLink(parentId, childId, true);
+        if (!await handleToggleChildLink(parentId, childId, true)) return;
         setChildrenCache(prev => ({
             ...prev,
             [parentId]: (prev[parentId] || []).filter(c => c.id !== childId)

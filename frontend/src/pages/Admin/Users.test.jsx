@@ -306,6 +306,32 @@ describe('Users Page', () => {
     }
   });
 
+  it.each([
+    ['keeps', false, true],
+    ['drops', true, false],
+  ])('%s the child in the expanded list when the unlink %s', async (_name, unlinked, stillShown) => {
+    const toggle = vi.fn().mockResolvedValue(unlinked);
+    useUsersManagement.mockReturnValue({
+      ...defaultMockState,
+      users: [{ id: 1, username: 'parent1', role: 'parent' }],
+      totalUsers: 1,
+      handleToggleChildLink: toggle,
+    });
+    const client = await import('../../api/client');
+    client.default.get.mockResolvedValueOnce({
+      data: { children: [{ id: 2, username: 'student1', nickname: 'Student One' }] }
+    });
+
+    renderWithProviders(<Users />, { route: '/admin/users?role=parent' });
+    fireEvent.click(screen.getByTestId('expand-btn'));
+    fireEvent.click(await screen.findByTestId('child-unlink-btn'));
+
+    await waitFor(() => expect(toggle).toHaveBeenCalledWith(1, 2, true));
+    await waitFor(() => {
+      expect(!!screen.queryByTestId('child-unlink-btn')).toBe(stillShown);
+    });
+  });
+
   it('renders student role layout', () => {
     useUsersManagement.mockReturnValue({
       ...defaultMockState,

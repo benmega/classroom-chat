@@ -53,6 +53,13 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         setPage(1);
     }, [debouncedSearchTerm, statusFilter, accountTypeFilter, sortBy, sortDir]);
 
+    // A new role starts on page 1 in the same render, so no request goes out for the old page number.
+    const [pagedRole, setPagedRole] = useState(role);
+    if (pagedRole !== role) {
+        setPagedRole(role);
+        setPage(1);
+    }
+
     // Search, filters, sort and page each start a request, and answers can arrive in any order.
     // Only the latest request may update the list, or an older answer would overwrite a newer one.
     const latestRequestRef = useRef(0);
@@ -90,6 +97,8 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
                 setUsers(data.users || []);
                 setTotalUsers(data.total || 0);
                 setTotalPages(data.pages || 1);
+                // A page past the end (the last row went, or the list shrank) falls back to the last one.
+                if (data.pages && targetPage > data.pages) setPage(data.pages);
                 // The page is not read back from the response: the server only echoes the one asked for,
                 // and setting it here would re-run the page effect and request the same page twice.
                 if (data.stats) setStats(data.stats);
@@ -198,9 +207,12 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
             if (response.data.success) {
                 adminCache.invalidate('admin_users');
                 await fetchParentChildren(parentId);
+                return true;
             }
+            return false;
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to toggle student link.'));
+            return false;
         } finally {
             setFormLoading(false);
         }

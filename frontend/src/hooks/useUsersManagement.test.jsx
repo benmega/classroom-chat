@@ -89,6 +89,52 @@ describe('useUsersManagement', () => {
     expect(result.current.totalUsers).toBe(1);
   });
 
+  it('returns to page 1 when the role changes', async () => {
+    const pages = [];
+    server.use(
+      http.get('*/api/admin/users', ({ request }) => {
+        const url = new URL(request.url);
+        pages.push(`${url.searchParams.get('role') || 'all'}:${url.searchParams.get('page')}`);
+        return HttpResponse.json({ users: [], total: 120, pages: 3, current_page: 1 });
+      })
+    );
+    const { result, rerender } = renderHook(({ role }) => useUsersManagement(role), { initialProps: { role: '' } });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.setPage(3));
+    await waitFor(() => expect(pages).toContain('all:3'));
+
+    rerender({ role: 'parent' });
+
+    await waitFor(() => expect(pages).toContain('parent:1'));
+    expect(pages).not.toContain('parent:3');
+    expect(result.current.page).toBe(1);
+  });
+
+  it('falls back to the last page when the list shrank below the page shown', async () => {
+    server.use(
+      http.get('*/api/admin/users', () => HttpResponse.json({ users: [], total: 2, pages: 1, current_page: 1 }))
+    );
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => result.current.setPage(3));
+
+    await waitFor(() => expect(result.current.page).toBe(1));
+  });
+
+  it('reports whether a child link change went through', async () => {
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let done;
+    await act(async () => { done = await result.current.handleToggleChildLink(1, 2, true); });
+    expect(done).toBe(true);
+
+    server.use(http.post('*/api/admin/parents/:id/:action/:childId', () => new HttpResponse(null, { status: 500 })));
+    await act(async () => { done = await result.current.handleToggleChildLink(1, 2, true); });
+    expect(done).toBe(false);
+  });
+
   it('handles user creation', async () => {
     const { result } = renderHook(() => useUsersManagement());
     
