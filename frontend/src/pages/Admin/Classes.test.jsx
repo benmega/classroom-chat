@@ -98,6 +98,19 @@ describe('Classes Admin Page', () => {
         });
     });
 
+    it('shows a retry instead of the empty state when the load fails', async () => {
+        client.get.mockRejectedValueOnce(new Error('Network Error'));
+        client.get.mockResolvedValueOnce({ data: { classrooms: [{ id: 'c1', name: 'Math 101', language: 'English', student_count: 20 }] } });
+
+        renderWithRouter(<Classes />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+
+        expect(screen.queryByText('No classrooms found.')).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.getByText('Math 101')).toBeInTheDocument());
+        expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    });
+
     it('shows empty state when no classrooms exist', async () => {
         client.get.mockResolvedValueOnce({
             data: { classrooms: [] }
