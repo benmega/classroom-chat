@@ -502,7 +502,7 @@ describe('AdminModals', () => {
       });
     });
 
-    it.skip('allows entering custom course ID', async () => {
+    it('allows entering custom course ID', async () => {
       const onSubmit = vi.fn();
 
       render(
@@ -521,12 +521,14 @@ describe('AdminModals', () => {
       const customInput = screen.getByLabelText('Custom Course ID');
       await userEvent.type(customInput, 'Custom_Python_101');
 
+      await userEvent.type(screen.getByLabelText(/Instance ID/i), 'inst-9');
+
       const submitBtn = screen.getByRole('button', { name: 'Connect Course' });
       await userEvent.click(submitBtn);
 
       expect(onSubmit).toHaveBeenCalledWith({
         course_id: 'Custom_Python_101',
-        instance_id: undefined
+        instance_id: 'inst-9'
       });
     });
   });

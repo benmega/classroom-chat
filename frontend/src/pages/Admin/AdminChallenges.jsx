@@ -357,6 +357,8 @@ const AdminChallenges = () => {
 
                         <div className="challenges-list mt-1rem">
                             {groupedChallenges[selectedCourseId]?.map((c, index) => (
+                                // The name button is the keyboard path; the row click is for the mouse
+                                // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                                 <div
                                     key={c.id}
                                     className="challenge-list-item"
@@ -366,16 +368,6 @@ const AdminChallenges = () => {
                                     onDragEnd={handleSort}
                                     onDragOver={(e) => e.preventDefault()}
                                     onClick={() => openModal(c)}
-                                    onKeyDown={(e) => {
-                                        // Keys pressed on the delete button bubble up here: only the row itself opens the editor
-                                        if (e.target !== e.currentTarget) return;
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            openModal(c);
-                                        }
-                                    }}
-                                    role="button"
-                                    tabIndex={0}
                                 >
                                     {/* Decorative: the whole row is what drags, and the handle does nothing on its own */}
                                     <div
@@ -389,9 +381,15 @@ const AdminChallenges = () => {
                                         <Database size={20} color="var(--purple-600)" />
                                     </div>
                                     <div className="challenge-list-content">
-                                        <div className="challenge-list-title" title={c.name}>
+                                        {/* The row click is for the mouse; keyboard users open the editor from the name */}
+                                        <button
+                                            type="button"
+                                            className="challenge-list-title"
+                                            title={c.name}
+                                            onClick={(e) => { e.stopPropagation(); openModal(c); }}
+                                        >
                                             {c.name}
-                                        </div>
+                                        </button>
                                         <div className="challenge-list-desc">
                                             <code>{c.slug}</code>
                                         </div>

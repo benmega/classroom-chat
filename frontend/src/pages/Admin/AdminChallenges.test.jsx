@@ -199,11 +199,11 @@ describe('AdminChallenges', () => {
         it.each([
             ['Enter', '{Enter}'],
             ['Space', ' '],
-        ])('opens the editor when %s is pressed on a challenge row', async (_label, key) => {
+        ])('opens the editor when %s is pressed on a challenge name', async (_label, key) => {
             const user = userEvent.setup();
             await openCourse();
 
-            document.querySelector('.challenge-list-item').focus();
+            screen.getByRole('button', { name: 'Loops' }).focus();
             await user.keyboard(key);
 
             expect(screen.getByRole('dialog', { name: 'Edit Challenge' })).toBeInTheDocument();
@@ -226,13 +226,14 @@ describe('AdminChallenges', () => {
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
 
-        it('tabs from one row straight to its delete button, with nothing inert in between', async () => {
+        it('tabs from a challenge name straight to its delete button, with nothing inert in between', async () => {
             const user = userEvent.setup();
             await openCourse();
             const row = document.querySelector('.challenge-list-item');
+            expect(row).not.toHaveAttribute('role');
             expect(row.querySelector('.drag-handle')).toHaveAttribute('aria-hidden', 'true');
 
-            row.focus();
+            screen.getByRole('button', { name: 'Loops' }).focus();
             await user.tab();
 
             expect(screen.getByRole('button', { name: 'Delete challenge Loops' })).toHaveFocus();
