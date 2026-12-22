@@ -6,11 +6,11 @@ import { formatLargeNumber } from '../../utils/formatters';
 import { getApiUrl } from '../../utils/apiUrl';
 import useMediaQuery from '../../hooks/useMediaQuery';
 
-const ProfileHeader = ({ target, isOwner, pfpInputRef, onPfpChange, editLink, onJoinClassroomClick }) => {
+const ProfileHeader = ({ target, isOwner, isTargetUser, pfpInputRef, onPfpChange, editLink, onJoinClassroomClick }) => {
     const isPhone = useMediaQuery('(max-width: 800px)');
     const borderSpeed = '1.5s';
-    // Only the owner can change the photo, so only for them is the avatar a button.
-    const avatarButtonProps = isOwner ? {
+    // The upload acts on the signed-in account, so only the profile's own user gets the photo button.
+    const avatarButtonProps = isTargetUser ? {
         role: 'button',
         tabIndex: 0,
         'aria-label': 'Change profile photo',
@@ -44,7 +44,7 @@ const ProfileHeader = ({ target, isOwner, pfpInputRef, onPfpChange, editLink, on
                         fallbackType="avatar"
                         eager
                     />
-                    {isOwner && (
+                    {isTargetUser && (
                         <>
                             <div className="upload-overlay">
                                 {isPhone && <Camera size={16} className="upload-icon" aria-hidden="true" />}
@@ -72,7 +72,7 @@ const ProfileHeader = ({ target, isOwner, pfpInputRef, onPfpChange, editLink, on
                     )}
                     {isOwner && (
                         <div className="profile-header-actions">
-                            {(!target.classrooms || target.classrooms.length === 0) && onJoinClassroomClick && (
+                            {isTargetUser && (!target.classrooms || target.classrooms.length === 0) && onJoinClassroomClick && (
                                 <button className="btn-settings" onClick={onJoinClassroomClick}>
                                     <LogIn size={14} /> {isPhone ? <span>Join<span className="btn-extra"> Classroom</span></span> : 'Join Classroom'}
                                 </button>

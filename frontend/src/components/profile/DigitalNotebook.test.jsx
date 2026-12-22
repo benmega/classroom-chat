@@ -48,6 +48,14 @@ describe('DigitalNotebook', () => {
         expect(container).toBeEmptyDOMElement();
     });
 
+    it('disables the pickers and shows the upload as busy while a note uploads', () => {
+        renderNotebook({ canUpload: true, isUploading: true });
+
+        expect(document.getElementById('file-upload-input')).toBeDisabled();
+        expect(document.getElementById('camera-upload-input')).toBeDisabled();
+        expect(screen.getByLabelText('Upload note', { selector: 'label' })).toHaveAttribute('aria-busy', 'true');
+    });
+
     describe('note thumbnails', () => {
         it('are buttons named by their position that open the slideshow', () => {
             const { setSlideshowIndex } = renderNotebook();
@@ -101,6 +109,14 @@ describe('DigitalNotebook', () => {
             expect(screen.getByRole('button', { name: 'Delete note 1' })).toBeInTheDocument();
         });
 
+        it('keeps delete but hides upload and scan for an admin viewing someone else', () => {
+            renderNotebook({ isOwner: true, canUpload: false });
+
+            expect(screen.getByRole('button', { name: 'Delete note 1' })).toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'Scan note' })).not.toBeInTheDocument();
+            expect(document.querySelector('label[for="file-upload-input"]')).toBeNull();
+        });
+
         it('shows no delete buttons to visitors', () => {
             renderNotebook();
 
@@ -108,7 +124,7 @@ describe('DigitalNotebook', () => {
         });
 
         it('names the scan button and opens the camera on desktop', () => {
-            const { onFileUpload } = renderNotebook({ isOwner: true });
+            const { onFileUpload } = renderNotebook({ isOwner: true, canUpload: true });
 
             fireEvent.click(screen.getByRole('button', { name: 'Scan note' }));
             expect(screen.getByTestId('camera-modal')).toBeInTheDocument();
@@ -122,7 +138,7 @@ describe('DigitalNotebook', () => {
 
         it('names the scan control as a label for the camera input on phones', () => {
             vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile');
-            renderNotebook({ isOwner: true });
+            renderNotebook({ isOwner: true, canUpload: true });
 
             expect(screen.queryByRole('button', { name: 'Scan note' })).not.toBeInTheDocument();
             const scan = document.querySelector('label[for="camera-upload-input"]');
@@ -131,7 +147,7 @@ describe('DigitalNotebook', () => {
         });
 
         it('names the upload control and its file input', () => {
-            const { onFileUpload } = renderNotebook({ isOwner: true });
+            const { onFileUpload } = renderNotebook({ isOwner: true, canUpload: true });
 
             const upload = document.querySelector('label[for="file-upload-input"]');
             expect(upload).toHaveAttribute('aria-label', 'Upload note');
@@ -143,7 +159,7 @@ describe('DigitalNotebook', () => {
         });
 
         it('keeps the file inputs focusable (visually hidden, not display:none)', () => {
-            renderNotebook({ isOwner: true });
+            renderNotebook({ isOwner: true, canUpload: true });
 
             ['camera-upload-input', 'file-upload-input'].forEach((id) => {
                 const input = document.getElementById(id);

@@ -227,8 +227,9 @@ const BitShift = () => {
                                     onClick={() => handleBitToggle(i)}
                                     className={`bit-toggle ${bitDuckCounts[i] === 1 ? 'active' : ''}`}
                                     aria-pressed={bitDuckCounts[i] === 1}
+                                    aria-label={`Bit value 2 to the power of ${i}`}
                                 >
-                                    <svg viewBox="0 0 24 24" className="duck-toggle-svg" width="100%" height="100%">
+                                    <svg aria-hidden="true" viewBox="0 0 24 24" className="duck-toggle-svg" width="100%" height="100%">
                                         <defs>
                                             <radialGradient id={`bitDuckGradient-${i}`} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(13 10) rotate(45) scale(15)">
                                                 <stop stopColor="white" stopOpacity="0.4" />
@@ -261,8 +262,9 @@ const BitShift = () => {
                                         onClick={() => handleByteToggle(i)}
                                         className={`bit-toggle byte-toggle ${byteDuckCounts[i] === 1 ? 'active' : ''}`}
                                         aria-pressed={byteDuckCounts[i] === 1}
+                                        aria-label={`Byte value 2 to the power of ${i}`}
                                     >
-                                        <svg viewBox="0 0 24 24" className="duck-toggle-svg" width="100%" height="100%">
+                                        <svg aria-hidden="true" viewBox="0 0 24 24" className="duck-toggle-svg" width="100%" height="100%">
                                             <defs>
                                                 <radialGradient id={`byteDuckGradient-${i}`} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(13 10) rotate(45) scale(15)">
                                                     <stop stopColor="white" stopOpacity="0.4" />

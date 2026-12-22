@@ -49,6 +49,7 @@ const Profile = () => {
         isOwner,
         handleDeleteNote,
         handleFileUpload,
+        isUploadingNote,
         handlePfpChange,
         handleSaveCrop
     } = useProfile();
@@ -118,7 +119,7 @@ const Profile = () => {
 
                     <CourseProgress target={target} />
                     
-                    <CertificationsList certificates={target.certificates} />
+                    <CertificationsList certificates={target.certificates} isOwner={isOwner} />
 
                     <AchievementsList achievements={target.achievements} isOwner={isOwner} />
 
@@ -147,6 +148,8 @@ const Profile = () => {
                     <DigitalNotebook 
                         notes={target.notes}
                         isOwner={isOwner}
+                        canUpload={isTargetUser}
+                        isUploading={isUploadingNote}
                         onFileUpload={handleFileUpload}
                         onDeleteNote={handleDeleteNote}
                         setSlideshowIndex={setSlideshowIndex}

@@ -5,9 +5,11 @@ import { Home, ArrowLeft } from 'lucide-react';
 import youShallNotPassImage from '../../assets/you_shall_not_pass.png';
 import './AccessDenied.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useGoBack from '../../hooks/useGoBack';
 
 const AccessDenied = () => {
   useDocumentTitle('Access denied');
+  const goBack = useGoBack('/chat');
   return (
     <div className="access-denied-page">
       <div className="access-denied-page-card">
@@ -34,7 +36,7 @@ const AccessDenied = () => {
           </Link>
           
           <button 
-            onClick={() => window.history.back()}
+            onClick={goBack}
             className="access-denied-btn-back"
           >
             <ArrowLeft size={20} />

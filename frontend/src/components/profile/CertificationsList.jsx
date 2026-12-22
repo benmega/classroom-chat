@@ -4,8 +4,12 @@ import { Link } from 'react-router-dom';
 import { getApiUrl } from '../../utils/apiUrl';
 import { safeDate } from '../../utils/formatters';
 
-const CertificationsList = ({ certificates }) => {
-    if (!certificates || certificates.length === 0) return null;
+const STATUS_LABELS = { pending: 'Pending', rejected: 'Rejected' };
+
+// Visitors see earned certificates only; the owner also sees the ones still in review.
+const CertificationsList = ({ certificates, isOwner = false }) => {
+    const visible = (certificates || []).filter(cert => isOwner || cert.status === 'approved');
+    if (visible.length === 0) return null;
 
     return (
         <section className="dashboard-panel panel-certs">
@@ -17,8 +21,9 @@ const CertificationsList = ({ certificates }) => {
             </div>
             <div className="cert-list-container">
                 <div className="cert-list">
-                    {certificates.map(cert => {
+                    {visible.map(cert => {
                         const submittedDate = safeDate(cert.submitted_at, { month: 'short', year: 'numeric' });
+                        const statusLabel = STATUS_LABELS[cert.status];
                         const content = (
                             <>
                                 <div className="cert-icon">
@@ -27,6 +32,7 @@ const CertificationsList = ({ certificates }) => {
                                 <div className="cert-info">
                                     <h4>{cert.achievement?.name || 'Certification'}</h4>
                                     {submittedDate && <span className="cert-date">{submittedDate}</span>}
+                                    {statusLabel && <span className="cert-status">{statusLabel}</span>}
                                 </div>
                             </>
                         );

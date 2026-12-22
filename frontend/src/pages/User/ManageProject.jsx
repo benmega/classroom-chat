@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useId } from 'react';
 import { Save, Trash2, Upload, Link as LinkIcon, Video, Code, Camera, Image as ImageIcon, ExternalLink, Play, ArrowRight, ArrowLeft, AlertCircle, Box, FileCode, FolderUp, Images, Files, HelpCircle } from 'lucide-react';
 import AccessDenied from '../Error/AccessDenied';
 import NotFound from '../Error/NotFound';
@@ -19,12 +19,27 @@ import { useProjectManagement } from '../../hooks/useProjectManagement';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
 
-const InfoTooltip = ({ text }) => (
-    <span className="info-tooltip-wrapper" aria-label={text}>
-        <HelpCircle size={15} className="info-tooltip-icon" aria-hidden="true" />
-        <span className="info-tooltip-bubble" role="tooltip">{text}</span>
-    </span>
-);
+const InfoTooltip = ({ text }) => {
+    const [open, setOpen] = useState(false);
+    const bubbleId = useId();
+    return (
+        <span className={`info-tooltip-wrapper${open ? ' is-open' : ''}`}>
+            <button
+                type="button"
+                className="info-tooltip-trigger"
+                aria-label="More info"
+                aria-expanded={open}
+                aria-describedby={bubbleId}
+                onClick={() => setOpen((value) => !value)}
+                onBlur={() => setOpen(false)}
+                onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}
+            >
+                <HelpCircle size={15} className="info-tooltip-icon" aria-hidden="true" />
+            </button>
+            <span id={bubbleId} className="info-tooltip-bubble" role="tooltip">{text}</span>
+        </span>
+    );
+};
 
 const countOf = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
@@ -69,8 +84,8 @@ const ManageProject = () => {
         setCoverFromModelSnapshot,
         handleSubmit,
         handleDelete,
-        adjustTextareaHeight,
-        navigate
+        handleCancel,
+        adjustTextareaHeight
     } = useProjectManagement();
 
     const isPhone = useMediaQuery('(max-width: 800px)');
@@ -541,7 +556,7 @@ const ManageProject = () => {
 
                 <div className="floating-action-bar">
                     <div className="footer-left">
-                        <button type="button" onClick={() => navigate('/profile')} className="btn-cancel">
+                        <button type="button" onClick={handleCancel} className="btn-cancel">
                             Cancel
                         </button>
                         {projectId && (

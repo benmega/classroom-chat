@@ -842,8 +842,26 @@ label.file-upload-btn:has(input:focus-visible) {
     transition: color 0.15s ease;
 }
 
-.info-tooltip-wrapper:hover {
+.info-tooltip-wrapper:hover,
+.info-tooltip-wrapper.is-open {
     color: var(--primary-accessible);
+}
+
+.info-tooltip-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: inherit;
+}
+
+.info-tooltip-trigger:focus-visible {
+    outline: 2px solid var(--primary-accessible);
+    outline-offset: 2px;
+    border-radius: 50%;
 }
 
 .info-tooltip-bubble {
@@ -868,7 +886,8 @@ label.file-upload-btn:has(input:focus-visible) {
     z-index: 30;
 }
 
-.info-tooltip-wrapper:hover .info-tooltip-bubble {
+.info-tooltip-wrapper:hover .info-tooltip-bubble,
+.info-tooltip-wrapper.is-open .info-tooltip-bubble {
     opacity: 1;
     visibility: visible;
     transform: translateX(-50%) translateY(0);
@@ -916,7 +935,20 @@ label.file-upload-btn:has(input:focus-visible) {
     .manage-project-form .form-control.with-icon-pl {
         padding-left: 40px;
     }
-    .manage-project-form .info-tooltip-wrapper,
+    .manage-project-form .info-tooltip-trigger {
+        min-width: 44px;
+        min-height: 44px;
+        margin: -14px;
+    }
+    .manage-project-form .info-tooltip-bubble {
+        left: -8px;
+        max-width: min(260px, calc(100vw - 3rem));
+        transform: translateY(4px);
+    }
+    .manage-project-form .info-tooltip-wrapper:hover .info-tooltip-bubble,
+    .manage-project-form .info-tooltip-wrapper.is-open .info-tooltip-bubble {
+        transform: translateY(0);
+    }
     .manage-project-form .media-hint:not(.video-replace-hint),
     .manage-project-form .project-file-empty,
     .manage-project-form .action-record {

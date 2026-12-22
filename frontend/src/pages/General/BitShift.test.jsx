@@ -154,6 +154,19 @@ describe('BitShift', () => {
             expect(toggle).toBeChecked();
         });
 
+        it('names every bit and byte toggle by its power of two, never by its decimal value', () => {
+            render(<BitShift />);
+
+            for (let i = 0; i <= 6; i++) {
+                const bit = document.getElementById(`bit_duck_${i}`);
+                expect(bit).toHaveAccessibleName(`Bit value 2 to the power of ${i}`);
+                expect(bit.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+            }
+            for (let i = 0; i <= 4; i++) {
+                expect(document.getElementById(`byte_duck_${i}`)).toHaveAccessibleName(`Byte value 2 to the power of ${i}`);
+            }
+        });
+
         it('labels the decimal ducks input and ties it to the balance', () => {
             render(<BitShift />);
 

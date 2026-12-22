@@ -25,13 +25,14 @@ vi.mock('../../store/useAuthStore', () => ({
 }));
 
 const mockNavigate = vi.fn();
+let mockLocationKey;
 vi.mock('react-router-dom', async (importOriginal) => {
     const actual = await importOriginal();
     return {
         ...actual,
         useNavigate: () => mockNavigate,
         useParams: () => ({ projectId: '1' }),
-        useLocation: () => ({ state: null }),
+        useLocation: () => ({ state: null, key: mockLocationKey }),
         Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
     };
 });
@@ -39,6 +40,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
 describe('ProjectInfo', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mockLocationKey = undefined;
         useAuthStore.mockReturnValue({
             user: { id: 10, username: 'student' }
         });
@@ -234,6 +236,53 @@ describe('ProjectInfo', () => {
 
         fireEvent.click(screen.getByText('Back to Map'));
         expect(mockNavigate).toHaveBeenCalledWith(-1);
+    });
+
+    const templateAndProfile = (projects = []) => {
+        client.get.mockImplementation((url) => {
+            if (url === '/api/project-templates') {
+                return Promise.resolve({
+                    data: { data: { templates: { '1': { id: '1', name: 'Test Project' } } } }
+                });
+            }
+            if (url === '/user/profile') {
+                return Promise.resolve({ data: { data: { target: { projects } } } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+    };
+
+    it('goes to the student progress map when the page was opened directly', async () => {
+        mockLocationKey = 'default';
+        useAuthStore.mockReturnValue({ user: { id: 10, role: 'student', slug: 'abc' } });
+        templateAndProfile();
+        renderWithRouter(<ProjectInfo />);
+
+        fireEvent.click(await screen.findByText('Back to Map'));
+        expect(mockNavigate).toHaveBeenCalledWith('/course-progress/abc', { replace: true });
+    });
+
+    it.each(['observer', 'parent'])('offers no Assign to me to a %s', async (role) => {
+        useAuthStore.mockReturnValue({ user: { id: 10, role } });
+        templateAndProfile();
+        renderWithRouter(<ProjectInfo />);
+
+        await screen.findByText('Test Project');
+        expect(screen.queryByRole('button', { name: /Assign to me/i })).not.toBeInTheDocument();
+    });
+
+    it('shows Manage Project from the create response when the profile reload fails', async () => {
+        templateAndProfile();
+        renderWithRouter(<ProjectInfo />);
+        const assign = await screen.findByRole('button', { name: /Assign to me/i });
+
+        client.get.mockRejectedValue(new Error('offline'));
+        client.post.mockResolvedValueOnce({ data: { status: 'success', data: { project_id: 77 } } });
+        fireEvent.click(assign);
+
+        const link = await screen.findByText('Manage Project');
+        expect(link.getAttribute('href')).toBe('/project/edit/77');
+        expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('shows the message of a failed assignment request, whichever field the route uses', async () => {

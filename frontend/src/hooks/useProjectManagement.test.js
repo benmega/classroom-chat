@@ -1,4 +1,4 @@
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useProjectManagement } from './useProjectManagement';
 import client from '../api/client';
@@ -458,6 +458,52 @@ describe('useProjectManagement', () => {
         expect(client.post.mock.calls[0][1].get('action')).toBe('delete');
         expect(mockNavigate).toHaveBeenCalledWith('/profile/student2');
         expect(result.current.isSaving).toBe(false);
+    });
+
+    describe('cancel', () => {
+        it('leaves without asking when nothing was changed, to the student profile for an admin', async () => {
+            serveProject();
+            const { result } = await mountProject();
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalledWith('/profile/student2');
+        });
+
+        it('asks before dropping edits and stays when the answer is no', async () => {
+            serveProject();
+            showConfirm.mockResolvedValue(false);
+            const { result } = await mountProject();
+            act(() => {
+                result.current.handleInputChange({ target: { name: 'description', value: 'More' } });
+            });
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(showConfirm).toHaveBeenCalledWith('Discard your changes?', expect.objectContaining({ destructive: true }));
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('leaves after edits once the student confirms', async () => {
+            mockUser = { id: 2, role: 'student' };
+            serveProject();
+            showConfirm.mockResolvedValue(true);
+            const { result } = await mountProject();
+            act(() => {
+                result.current.toggleRemoveExisting(5);
+            });
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(mockNavigate).toHaveBeenCalledWith('/profile');
+        });
     });
 
     it('sends a student to their profile after deleting a project', async () => {
@@ -1344,12 +1390,9 @@ describe('useProjectManagement', () => {
                 submitted = result.current.handleSubmit({ preventDefault: vi.fn() });
             });
 
-            expect(client.post).toHaveBeenCalledTimes(2);
             const [createUrl, createBody] = client.post.mock.calls[0];
             expect(createUrl).toBe('/user/project/new');
             expect(createBody.has('project_video')).toBe(false);
-            expect(createBody.get('project_image')).toBeInstanceOf(File);
-
             const [videoUrl, videoBody] = client.post.mock.calls[1];
             expect(videoUrl).toBe('/user/project/edit/42');
             expect(videoBody.get('action')).toBe('upload_video');

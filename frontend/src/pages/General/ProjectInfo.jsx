@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation, useParams, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Award, BookOpen, Code2, CheckCircle2, HelpCircle, Loader2, Check, ExternalLink } from 'lucide-react';
 import client from '../../api/client';
 import { getErrorMessage } from '../../utils/apiError';
@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import { cssUrl } from '../../utils/formatters';
 import './ProjectInfo.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useGoBack from '../../hooks/useGoBack';
 
 
 
@@ -21,8 +22,10 @@ const ProjectInfo = () => {
     useDocumentTitle('Project');
     const { projectId } = useParams();
     const { state } = useLocation();
-    const navigate = useNavigate();
     const { user } = useAuthStore();
+    const goToMap = useGoBack(user?.role === 'student' && user?.slug ? `/course-progress/${user.slug}` : '/chat');
+    // The server refuses new projects for these roles
+    const canAssign = user?.role !== 'observer' && user?.role !== 'parent';
     
     const [project, setProject] = useState(state?.project || null);
     const [assignedProject, setAssignedProject] = useState(null);
@@ -92,14 +95,20 @@ const ProjectInfo = () => {
         try {
             const response = await client.post('/user/project/new', formData);
             if (response.data.status === 'success') {
-                
-                const profileRes = await client.get('/user/profile');
-                const userProfile = profileRes.data?.data?.target;
-                if (userProfile && userProfile.projects) {
-                    const assigned = findAssigned(userProfile.projects, project);
-                    if (assigned) {
-                        setAssignedProject(assigned);
-                    }
+                // The project exists now: keep it as assigned even if reloading the profile fails
+                const createdId = response.data?.data?.project_id;
+                let assigned = createdId != null ? { id: createdId } : null;
+                try {
+                    const profileRes = await client.get('/user/profile');
+                    const userProfile = profileRes.data?.data?.target;
+                    assigned = (userProfile?.projects && findAssigned(userProfile.projects, project)) || assigned;
+                } catch (err) {
+                    console.error('Profile reload after assignment failed:', err);
+                }
+                if (assigned) {
+                    setAssignedProject(assigned);
+                } else {
+                    toast.error('Assigned, but the project could not be loaded. Reload the page.');
                 }
             } else {
                 toast.error(getErrorMessage({ response }, 'Failed to assign project.'));
@@ -130,7 +139,7 @@ const ProjectInfo = () => {
                 <div className="project-info-container project-not-found">
                     <h2>Oops!</h2>
                     <p>{error || 'Project template not found.'}</p>
-                    <button className="btn-secondary mt-md" onClick={() => navigate(-1)}>
+                    <button className="btn-secondary mt-md" onClick={goToMap}>
                         <ArrowLeft size={16} /> Go Back
                     </button>
                 </div>
@@ -144,7 +153,7 @@ const ProjectInfo = () => {
 
     return (
         <div className="project-info-page animate-page-entry">
-            <button className="btn-secondary mb-md" onClick={() => navigate(-1)}>
+            <button className="btn-secondary mb-md" onClick={goToMap}>
                 <ArrowLeft size={16} /> Back to Map
             </button>
             
@@ -197,6 +206,7 @@ const ProjectInfo = () => {
                     </div>
 
                     <div className="project-sidebar-content">
+                        {(assignedProject || canAssign) && (
                         <div className="action-card">
                             {assignedProject ? (
                                 <div className="action-btn-wrapper">
@@ -222,6 +232,7 @@ const ProjectInfo = () => {
                                 </div>
                             )}
                         </div>
+                        )}
 
                         <div className="info-grid-card">
                             <div className="info-item">

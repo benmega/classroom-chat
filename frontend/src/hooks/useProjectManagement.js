@@ -100,6 +100,8 @@ export const useProjectManagement = () => {
     const submitInFlightRef = useRef(false);
     const initialTemplateIdRef = useRef(null);
     const templateChangedRef = useRef(false);
+    // Set by any edit the student makes, so Cancel can ask before dropping it
+    const isDirtyRef = useRef(false);
 
     const revokePreviewBlob = useCallback(() => {
         if (previewBlobRef.current) {
@@ -230,6 +232,7 @@ export const useProjectManagement = () => {
     };
 
     const handleInputChange = (e) => {
+        isDirtyRef.current = true;
         const { name, value } = e.target;
         if (name === 'name') {
             templateChangedRef.current = true;
@@ -272,6 +275,7 @@ export const useProjectManagement = () => {
     };
 
     const handleTemplateChange = (e) => {
+        isDirtyRef.current = true;
         const template = e.target.value;
         templateChangedRef.current = true;
         setSelectedTemplate(template);
@@ -311,6 +315,7 @@ export const useProjectManagement = () => {
     };
 
     const handleFileChange = async (e) => {
+        isDirtyRef.current = true;
         const { name, files } = e.target;
         if (files && files[0]) {
             if (name === 'project_image') {
@@ -341,6 +346,7 @@ export const useProjectManagement = () => {
     };
 
     const handleRecordedVideo = async (blob) => {
+        isDirtyRef.current = true;
         if (!blob) return;
         const file = new File([blob], `recorded_video_${Date.now()}.webm`, { type: 'video/webm' });
         setProjectVideo(file);
@@ -401,6 +407,7 @@ export const useProjectManagement = () => {
     };
 
     const addFiles = (kind, fileList) => {
+        isDirtyRef.current = true;
         if (!FILE_FIELDS[kind]) return;
         const picked = Array.from(fileList || []).filter((file) => !isSkippedInFolder(file));
         if (picked.length === 0) return;
@@ -436,6 +443,7 @@ export const useProjectManagement = () => {
     };
 
     const removePendingFile = (kind, localId) => {
+        isDirtyRef.current = true;
         const current = pendingFilesRef.current;
         if (!current[kind]) return;
         commitPendingFiles({ ...current, [kind]: current[kind].filter((entry) => entry.id !== localId) });
@@ -443,6 +451,7 @@ export const useProjectManagement = () => {
 
     // Marks a saved file for removal on save, or keeps it again
     const toggleRemoveExisting = (fileId) => {
+        isDirtyRef.current = true;
         setRemovedFileIds((prev) => {
             const next = new Set(prev);
             if (next.has(fileId)) {
@@ -476,6 +485,20 @@ export const useProjectManagement = () => {
         }
     });
     const effectiveProjectType = fileCounts.model > 0 ? '3d' : projectType;
+
+    // An admin works on a student's project, so they go back to that student's profile
+    const profilePath = () => {
+        if (currentUser?.role === 'admin' && projectData.student_id) {
+            const student = students.find(s => String(s.id) === String(projectData.student_id));
+            if (student?.slug) return `/profile/${student.slug}`;
+        }
+        return '/profile';
+    };
+
+    const handleCancel = async () => {
+        if (isDirtyRef.current && !await showConfirm('Discard your changes?', { title: 'Discard Changes', confirmText: 'Discard', destructive: true })) return;
+        navigate(profilePath());
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -560,7 +583,7 @@ export const useProjectManagement = () => {
                     }
                 }
 
-                navigate('/profile');
+                navigate(profilePath());
             } else {
                 toast.error(getErrorMessage({ response }, 'Failed to save project.'));
             }
@@ -596,15 +619,7 @@ export const useProjectManagement = () => {
             if (response.data.status === 'success') {
                 
                 
-                if (currentUser?.role === 'admin' && projectData.student_id) {
-                    const student = students.find(s => String(s.id) === String(projectData.student_id));
-                    if (student?.slug) {
-                        navigate(`/profile/${student.slug}`);
-                        return;
-                    }
-                }
-
-                navigate('/profile');
+                navigate(profilePath());
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to delete project.'));
@@ -646,7 +661,7 @@ export const useProjectManagement = () => {
         setCoverFromModelSnapshot,
         handleSubmit,
         handleDelete,
-        adjustTextareaHeight,
-        navigate
+        handleCancel,
+        adjustTextareaHeight
     };
 };

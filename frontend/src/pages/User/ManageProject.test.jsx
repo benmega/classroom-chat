@@ -722,6 +722,25 @@ describe('ManageProject', () => {
         expect(await screen.findByTestId('profile-page')).toBeInTheDocument();
     });
 
+    it('asks before discarding edits on Cancel', async () => {
+        showConfirm.mockResolvedValue(false);
+        render(
+            <MemoryRouter initialEntries={['/manage-project']}>
+                <Routes>
+                    <Route path="/manage-project" element={<ManageProject />} />
+                    <Route path="/profile" element={<ProfilePage />} />
+                </Routes>
+            </MemoryRouter>
+        );
+        await screen.findByText('1. Core Info');
+        fireEvent.change(screen.getByLabelText(/Description/i), { target: { name: 'description', value: 'Typed' } });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        await waitFor(() => expect(showConfirm).toHaveBeenCalledWith('Discard your changes?', expect.anything()));
+        expect(screen.queryByTestId('profile-page')).not.toBeInTheDocument();
+    });
+
     describe('keyboard and screen reader access', () => {
         const openProject = async () => {
             render(
@@ -805,13 +824,15 @@ describe('ManageProject', () => {
                 expect(input).not.toHaveAttribute('hidden');
             });
 
+            // The info tips are focusable buttons that sit between the controls
+            const tabPast = async (target) => {
+                for (let i = 0; i < 4 && document.activeElement !== target; i += 1) await user.tab();
+                expect(target).toHaveFocus();
+            };
             screen.getByRole('button', { name: '3. Code & Files' }).focus();
-            await user.tab();
-            expect(image).toHaveFocus();
-            await user.tab();
-            expect(screen.getByRole('textbox', { name: 'Video URL (YouTube or Vimeo)' })).toHaveFocus();
-            await user.tab();
-            expect(video).toHaveFocus();
+            await tabPast(image);
+            await tabPast(screen.getByRole('textbox', { name: 'Video URL (YouTube or Vimeo)' }));
+            await tabPast(video);
         });
     });
 });

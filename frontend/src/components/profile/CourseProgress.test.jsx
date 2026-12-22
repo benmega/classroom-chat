@@ -123,6 +123,15 @@ describe('CourseProgress', () => {
 
         const header = screen.getByTitle('View Detailed Tree');
         fireEvent.click(header);
+        expect(mockNavigate).toHaveBeenCalledWith('/parent/course-progress/student1', { state: { target, highlightCourseName: null } });
+    });
+
+    it('falls back to the student id in parent view when the target has no slug', () => {
+        const target = { cc_levels: 5, course_progress: { codecombat: { breakdown: [{ course_name: 'CS1', levels_completed: 5, levels_total: 10 }] } } };
+
+        render(<CourseProgress target={target} isParentView={true} studentId="123" />, { wrapper: MemoryRouter });
+
+        fireEvent.click(screen.getByTitle('View Detailed Tree'));
         expect(mockNavigate).toHaveBeenCalledWith('/parent/course-progress/123', { state: { target, highlightCourseName: null } });
     });
 

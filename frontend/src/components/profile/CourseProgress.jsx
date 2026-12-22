@@ -38,7 +38,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
             e.stopPropagation();
         }
         if (isParentView && studentId) {
-            navigate(`/parent/course-progress/${studentId}`, { state: { target, highlightCourseName: courseName } });
+            navigate(`/parent/course-progress/${target.slug || studentId}`, { state: { target, highlightCourseName: courseName } });
         } else {
             navigate(`/course-progress/${target.slug}`, { state: { target, highlightCourseName: courseName } });
         }
@@ -69,7 +69,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
                         return (
                             <div role="button" tabIndex={0}
                                 key={idx}
-                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e, c.course_name)}
+                                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e, c.course_name)}
                                 className="progress-item cursor-pointer transition-bg"
                                 onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--panel-hover-bg, rgba(255,255,255,0.05))'}
                                 onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
@@ -92,7 +92,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
             </div>
             <div role="button" tabIndex={0}
                 className="mt-md text-center text-secondary text-sm cursor-pointer"
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
             >
                 <strong>{totalLevels}</strong> Total Levels Completed
             </div>

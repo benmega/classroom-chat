@@ -92,6 +92,25 @@
     position: relative;
 }
 
+.shop-item-info-btn:focus-visible {
+    outline: 2px solid var(--primary-accessible);
+    outline-offset: -4px;
+}
+
+.shop-item-info {
+    order: 2;
+    margin: 0 0 0.5rem;
+    padding: 0 0.5rem;
+    text-align: center;
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+
+.shop-empty {
+    text-align: center;
+    color: var(--text-muted);
+}
+
 .shop-item-icon {
     background: transparent;
     padding: 0;
@@ -351,20 +370,6 @@
         align-items: center;
         justify-content: center;
         cursor: pointer;
-    }
-
-    .shop-item-info-btn:focus-visible {
-        outline: 2px solid var(--primary-accessible);
-        outline-offset: -4px;
-    }
-
-    .shop-item-info {
-        order: 2;
-        margin: 0 0 0.5rem;
-        padding: 0 0.5rem;
-        text-align: center;
-        font-size: var(--font-sm);
-        color: var(--text-secondary);
     }
 
     .shop-btn-purchase,

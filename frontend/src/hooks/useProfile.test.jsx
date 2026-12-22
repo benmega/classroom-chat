@@ -441,6 +441,19 @@ describe('useProfile', () => {
         });
     });
 
+    it('shows the server\'s reason for a failed note upload and clears the input for a retry', async () => {
+        const hook = await mountLoaded();
+        client.post.mockRejectedValueOnce({ response: { data: { error: 'File too large.' } } });
+        const target = { files: [new File(['n'], 'n.png')], value: 'C:\\fakepath\\n.png' };
+
+        await act(async () => {
+            await hook.result.current.handleFileUpload({ target });
+        });
+
+        expect(toast.error).toHaveBeenCalledWith('File too large.');
+        expect(target.value).toBe('');
+    });
+
     it('uploads a note once when two files arrive before the first upload resolves', async () => {
         const hook = await mountLoaded();
         let resolveUpload;
