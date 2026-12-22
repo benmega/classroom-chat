@@ -1498,6 +1498,37 @@ def test_video_upload_uses_configured_bucket_and_region(init_db, test_app, monke
     assert project.video_url.startswith("https://custom-video-bucket.s3.eu-west-1.amazonaws.com/")
 
 
+@pytest.mark.parametrize(("name", "slug"), [("Robot Arm", "robot-arm"), ("!!!", "video")])
+def test_video_key_is_per_project_not_per_name_or_uploader(init_db, test_app, name, slug):
+    from application.routes.user_routes import start_video_upload_thread
+
+    sample_user = UserFactory()
+
+    class DummyVideoFile:
+        filename = "demo.mp4"
+        content_type = "video/mp4"
+        def seek(self, pos): pass
+        def read(self): return b"fake video bytes"
+
+    projects = [Project(name=name, user_id=sample_user.id) for _ in range(2)]
+    db.session.add_all(projects)
+    db.session.commit()
+
+    keys = []
+    with patch("application.routes.user_routes.threading.Thread.start", synchronous_thread_start):
+        with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+            with test_app.app_context():
+                for project in projects:
+                    start_video_upload_thread(DummyVideoFile(), sample_user, project.name, project.id)
+                    keys.append(mock_get_s3.return_value.upload_fileobj.call_args.args[2])
+
+    assert keys == [f"projects/{p.id}/{slug}.mp4" for p in projects]
+    assert len(set(keys)) == 2
+    for project in projects:
+        db.session.refresh(project)
+        assert project.video_url.endswith(f"/projects/{project.id}/{slug}.mp4")
+
+
 def test_new_and_edit_project_video_upload(client, init_db):
     sample_user = UserFactory()
     with client.session_transaction() as sess:

@@ -1093,7 +1093,7 @@ class _YieldingFileReader:
         return self._file.close()
 
 
-def _do_s3_upload(app, file_or_path, filename, content_type, username, project_name, project_id):
+def _do_s3_upload(app, file_or_path, filename, content_type, project_name, project_id):
     """
     Performs the S3 upload in a background thread.
 
@@ -1105,8 +1105,9 @@ def _do_s3_upload(app, file_or_path, filename, content_type, username, project_n
     try:
         with app.app_context():
             ext = filename.rsplit(".", 1)[1].lower()
-            project_slug = secure_filename(project_name).replace("_", "-").lower()
-            s3_filename = f"{username}-{project_slug}.{ext}"
+            project_slug = secure_filename(project_name).replace("_", "-").lower() or "video"
+            # The project id keeps projects that share a name (or an uploader) apart
+            s3_filename = f"projects/{project_id}/{project_slug}.{ext}"
 
             s3_client = get_s3_client()
             if not s3_client:
@@ -1215,7 +1216,7 @@ def start_video_upload_thread(file, user_obj, project_name, project_id):
 
     t = threading.Thread(
         target=_do_s3_upload,
-        args=(app, tmp_path, file.filename, content_type, user_obj.username, project_name, project_id),
+        args=(app, tmp_path, file.filename, content_type, project_name, project_id),
         daemon=True,
     )
     t.start()
