@@ -566,6 +566,33 @@ describe('AdminClassDashboard', () => {
         });
     });
 
+    it('keeps the page and the open modal on screen while a reload is in flight', async () => {
+        let loads = 0;
+        client.get.mockImplementation((url) => {
+            if (url.includes('/join-code')) {
+                return Promise.resolve({ data: { success: true, join_code: 'OLD123' } });
+            }
+            if (url.includes('/api/admin/classrooms/')) {
+                loads += 1;
+                if (loads > 1) return new Promise(() => {});
+                return Promise.resolve({ data: { classroom: { id: 'cls123', name: 'Python Level 1', students: [], course_assignments: [] } } });
+            }
+            return Promise.resolve({ data: { users: [] } });
+        });
+        client.post.mockResolvedValue({ data: { success: true, join_code: 'NEW456' } });
+        showConfirm.mockResolvedValue(true);
+
+        renderWithRouter(<AdminClassDashboard />);
+        await screen.findByText('Python Level 1');
+        fireEvent.click(screen.getByRole('tab', { name: 'People' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Enroll Student' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate Join Code' }));
+
+        await waitFor(() => expect(loads).toBe(2));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Regenerate Join Code' })).toBeInTheDocument();
+    });
+
     it('shows the invite link the API returns in the invite modal', async () => {
         const joinUrl = 'https://app.example.test/join-class?code=ABC123';
         client.get.mockImplementation((url) => {

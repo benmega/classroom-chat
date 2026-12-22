@@ -104,8 +104,13 @@ const AdminClassDashboard = () => {
         };
     }, [classId]);
 
-    const fetchClassroomDetails = useCallback(async () => {
+    // Only the first load of a class shows the skeleton; later reloads refresh in place so Chat and open modals stay mounted
+    useEffect(() => {
+        setClassroom(null);
         setIsLoading(true);
+    }, [classId]);
+
+    const fetchClassroomDetails = useCallback(async () => {
         try {
             const res = await client.get(`/api/admin/classrooms/${classId}`);
             setClassroom(res.data.classroom);
