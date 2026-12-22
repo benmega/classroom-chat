@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     Inbox,
     User,
@@ -43,14 +43,17 @@ const AdminSubmissions = () => {
     const [isLoading, setIsLoading] = useState(() => !cached);
     const [isProcessing, setIsProcessing] = useState(null);
     const [noteDrafts, setNoteDrafts] = useState({});
+    const latestRequest = useRef(0);
 
     const fetchSubmissions = useCallback(async (status) => {
+        const requestId = ++latestRequest.current;
         const currentCacheKey = `admin_submissions_${status}`;
         const cachedSubmissions = adminCache.get(currentCacheKey);
         if (cachedSubmissions) {
             setSubmissions(cachedSubmissions);
             setIsLoading(false);
         } else {
+            setSubmissions([]);
             setIsLoading(true);
         }
 
@@ -58,15 +61,17 @@ const AdminSubmissions = () => {
             const response = await client.get('/api/admin/submissions', {
                 params: status === 'all' ? {} : { status }
             });
+            if (requestId !== latestRequest.current) return;
             if (response.data.status === 'success') {
                 const fetchedList = response.data.data.submissions || [];
                 setSubmissions(fetchedList);
                 adminCache.set(currentCacheKey, fetchedList);
             }
         } catch {
+            if (requestId !== latestRequest.current) return;
             toast.error('Failed to load student file submissions.');
         } finally {
-            setIsLoading(false);
+            if (requestId === latestRequest.current) setIsLoading(false);
         }
     }, []);
 
