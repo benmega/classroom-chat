@@ -374,7 +374,7 @@ def ingest_games_csv(file_content_or_stream, replace_all=True):
         # Step 4 — Discard (No Course)
         if course_id is None:
             logger.info(f"Row {row_idx}: Skipped game '{game_name}' - no associated course resolved.")
-            unresolved = chapter_name or course_str or chapter_str or "none given"
+            unresolved = chapter_name or course_str or chapter_str or f"'{game_name}'"
             errors.append(f"Row {row_idx}: No course found ({unresolved}).")
             continue
 

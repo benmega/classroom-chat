@@ -149,14 +149,6 @@ def test_gunicorn_binds_to_loopback_only():
     assert "0.0.0.0" not in unit
 
 
-@pytest.mark.skipif(not GUNICORN_UNIT.exists(), reason="gunicorn unit is not present")
-def test_gunicorn_unit_is_hardened():
-    unit = _text(GUNICORN_UNIT)
-
-    for setting in ("NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=full"):
-        assert setting in unit
-
-
 @pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
 def test_deploy_workflow_updates_the_code_before_it_runs_deploy_sh():
     """Otherwise deploy.sh would run the previous deploy's copy of itself."""

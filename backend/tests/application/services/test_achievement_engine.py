@@ -1104,6 +1104,7 @@ def test_shared_stats_keep_progress_and_certificate_queries_flat(init_db, test_u
         for n in range(6)
     ]
     db.session.add_all(achievements)
+    db.session.add(Challenge(slug="a", name="a", domain="codecombat.com"))
     db.session.add(ChallengeLog(user_id=test_user.id, domain="codecombat.com", challenge_slug="a"))
     db.session.commit()
     db.session.add(

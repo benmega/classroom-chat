@@ -69,7 +69,7 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
-| `POST /duck_trade/submit_trade` | login | Bit Shift trade. JSON only: `digital_ducks`, `bit_ducks` and `byte_ducks` (each a list of 8 non-negative integers); anything else is 400 |
+| `POST /duck_trade/submit_trade` | login | Bit Shift trade. JSON only: `digital_ducks`, `bit_ducks` and `byte_ducks` (each a list of 8 places holding 0 or 1; the bit places plus 128 times the byte places must equal `digital_ducks`); anything else is 400 |
 | `GET /api/shop/items`, `POST /api/shop/purchase/<item_id>`, `PUT /api/shop/configure` | login | Store items, purchases, perk settings. A perk is owned while the user's `has_*` flag is set. An admin revoking it removes the purchase, and refunds the item's current price only if asked (the price paid is not recorded) |
 
 ## Classrooms, courses, challenges

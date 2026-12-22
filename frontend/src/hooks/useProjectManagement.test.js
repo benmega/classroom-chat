@@ -1,4 +1,4 @@
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useProjectManagement } from './useProjectManagement';
 import client from '../api/client';
@@ -487,6 +487,21 @@ describe('useProjectManagement', () => {
 
             expect(showConfirm).toHaveBeenCalledWith('Discard your changes?', expect.objectContaining({ destructive: true }));
             expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('does not count an opened and cancelled file picker as an edit', async () => {
+            serveProject();
+            const { result } = await mountProject();
+            await act(async () => {
+                await result.current.handleFileChange({ target: { name: 'project_image', files: [] } });
+            });
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalled();
         });
 
         it('leaves after edits once the student confirms', async () => {

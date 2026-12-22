@@ -322,9 +322,9 @@ export const useProjectManagement = () => {
     };
 
     const handleFileChange = async (e) => {
-        isDirtyRef.current = true;
         const { name, files } = e.target;
         if (files && files[0]) {
+            isDirtyRef.current = true;
             if (name === 'project_image') {
                 setProjectImage(files[0]);
                 setPreviewFromFile(files[0]);

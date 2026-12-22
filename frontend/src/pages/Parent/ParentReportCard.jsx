@@ -133,6 +133,7 @@ const ParentReportCard = () => {
     useEffect(() => {
         if (!studentId) return;
         let cancelled = false;
+        setTestAttempts([]);
         setTestsFailed(false);
         listStudentAttempts(studentId)
             .then((data) => {

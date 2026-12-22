@@ -361,6 +361,26 @@ describe('useAdminDashboard', () => {
             expect(result.current.isChartStale).toBe(false);
         });
 
+        it('falls back to the last loaded timeframe when the new range fails, so the chart is not left blank', async () => {
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const month = deferred();
+            client.get.mockResolvedValueOnce(answer(7)).mockReturnValueOnce(month.promise);
+            const { result } = renderHook(() => useAdminDashboard());
+            await act(async () => {});
+            expect(result.current.dashboardData).toEqual({ users: 7 });
+            act(() => result.current.setTimeframe(30));
+            expect(result.current.isChartStale).toBe(true);
+            client.get.mockResolvedValue(answer(7));
+
+            await act(async () => { month.reject(new Error('boom')); });
+
+            expect(toast.error).toHaveBeenCalledWith('Failed to load dashboard data.');
+            expect(result.current.timeframe).toBe(7);
+            expect(result.current.isChartStale).toBe(false);
+            expect(result.current.dashboardData).toEqual({ users: 7 });
+            consoleError.mockRestore();
+        });
+
         it('ignores an older answer that arrives first and waits for the latest one', async () => {
             const { result, week, month } = startTwoRequests();
 

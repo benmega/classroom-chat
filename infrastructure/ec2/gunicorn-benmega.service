@@ -15,10 +15,6 @@ ExecStart=/home/ubuntu/classroom-chat/venv/bin/gunicorn \
     main:app \
     --timeout 300
 Restart=always
-# Hardening: gunicorn never calls sudo and writes only under its app directory and /tmp
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target

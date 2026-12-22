@@ -38,7 +38,7 @@ def _payload(*text_fields, allow_empty=()):
     # A silent video transcribes to "": that is a result, not a missing field
     if not project_id or any(
         text is None or (text == "" and name not in allow_empty)
-        for name, text in zip(text_fields, texts)
+        for name, text in zip(text_fields, texts, strict=True)
     ):
         missing = " or ".join(["project_id", *text_fields])
         return None, (jsonify({"success": False, "error": f"Missing {missing}"}), 400)

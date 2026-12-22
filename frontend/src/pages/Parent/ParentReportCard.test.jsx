@@ -194,6 +194,37 @@ describe('ParentReportCard Component', () => {
             expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument();
         });
 
+        it('drops the previous child\'s tests while the next child\'s load', async () => {
+            client.get.mockImplementation((url) => {
+                if (url.includes('/report')) return Promise.resolve({ data: { data: mockReport } });
+                if (url.includes('/history')) return Promise.resolve({ data: { data: mockHistory } });
+                if (url.includes('/api/quizzes/students/1/')) {
+                    return Promise.resolve({ data: { data: { student: { id: 1 }, attempts: [attempt()] } } });
+                }
+                if (url.includes('/api/quizzes/students/2/')) return new Promise(() => {});
+                return Promise.reject(new Error('Not found'));
+            });
+            const Next = () => {
+                const navigate = useNavigate();
+                return <button onClick={() => navigate('/parent/report/2')}>Next</button>;
+            };
+            render(
+                <MemoryRouter initialEntries={['/parent/report/1']}>
+                    <Next />
+                    <Routes>
+                        <Route path="/parent/report/:studentId" element={<ParentReportCard />} />
+                    </Routes>
+                </MemoryRouter>
+            );
+            expect(await screen.findByRole('link', { name: /Olympiad 3-5/ })).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+            await waitFor(() => expect(client.get).toHaveBeenCalledWith('/api/quizzes/students/2/attempts'));
+            expect(await screen.findByText('Bob')).toBeInTheDocument();
+            expect(screen.queryByRole('link', { name: /Olympiad 3-5/ })).not.toBeInTheDocument();
+        });
+
         it('shows a failed history, not the welcome state', async () => {
             client.get.mockImplementation((url) => {
                 if (url.includes('/report')) return Promise.resolve({ data: { data: { ...mockReport, course_progress: {} } } });

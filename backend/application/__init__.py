@@ -656,7 +656,7 @@ def seed_global_data():
                     template.image_url = template_data["image_url"]
                     logger.info(f"Backfilled image for project template '{template_data['name']}'.")
                 # Rows seeded before the stray closing quote was removed from the Group Roblox Game text.
-                if template.description and "\u201d" in template.description:
+                if template.name == "Group Roblox Game" and template.description and "\u201d" in template.description:
                     template.description = template.description.replace(" '\u201d ", ": ").replace(" \u201d ", ": ")
 
         # 5. Rows saved before the large PNGs became WebP still point at the deleted files; a project

@@ -29,6 +29,7 @@
 
     /* Error — darkened from #EF4444 (3.76:1 FAIL) */
     --error-color: #DC2626;         /* AA red — on white: 4.83:1 ✓ */
+    --error-text: #B91C1C;          /* Red 700 — text on a red tint: 6.47:1 on white */
     --error-light: #FECACA;
     --error-subtle: #FEF2F2;
     --warning-color: #D97706;       /* Amber 600 — fills, borders and strokes only (3.19:1 on white, not text) */

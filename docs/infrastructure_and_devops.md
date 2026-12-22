@@ -154,8 +154,6 @@ not the host copy.
 
 - `User=ubuntu`, `WorkingDirectory=/home/ubuntu/classroom-chat/backend` (so gunicorn finds `main.py`
   and `application/`), `Restart=always`.
-- Hardened with `NoNewPrivileges=true`, `PrivateTmp=true` and `ProtectSystem=full` (`/usr` and `/etc` read-only
-  to gunicorn); it writes only under the app directory.
 - `ExecStart`: the root `venv`'s gunicorn with
   `-k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 -b 127.0.0.1:8000 main:app --timeout 300`.
   The gevent-websocket worker class is required for Socket.IO.
