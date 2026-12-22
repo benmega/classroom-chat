@@ -222,7 +222,7 @@ const Chat = ({ filterClassroomId = null }) => {
           data-testid="feed-messages" className="feed-messages"
           onScroll={handleScroll}
         >
-          <div className="feed-messages-inner">
+          <div className="feed-messages-inner" role="feed" aria-label="Messages" aria-busy={isLoadingMore}>
             {!hasMore && messages.length > 0 && (
               <div className="feed-end-msg">
                 You've reached the end of the feed.
@@ -294,7 +294,7 @@ const Chat = ({ filterClassroomId = null }) => {
                   aria-label="Write a message"
                   rows={2}
                   maxLength={user?.role === 'admin' ? 4000 : 500}
-                  disabled={cooldown > 0}
+                  readOnly={cooldown > 0}
                 />
                 
                 <div className="feed-toolbar">
@@ -408,12 +408,13 @@ const Chat = ({ filterClassroomId = null }) => {
                     </div>
                     <button
                       type="submit"
-                      disabled={(!newMessage.trim() && !file) || cooldown > 0 || isSending}
+                      disabled={(!newMessage.trim() && !file) || isSending}
+                      aria-disabled={cooldown > 0 || undefined}
                       className="chat-send-btn"
-                      aria-label="Post message"
                     >
                       <Send size={18} /> <span className={cooldown > 0 ? 'send-wait' : 'send-label'}>{cooldown > 0 ? `Wait (${cooldown}s)` : 'Post'}</span>
                     </button>
+                    <span className="sr-only" role="status">{cooldown > 0 ? 'Wait to post again' : ''}</span>
                   </div>
                 </div>
             </div>
