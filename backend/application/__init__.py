@@ -367,7 +367,7 @@ def seed_global_data():
 
     import application.constants as _constants
     from application.models.classroom import Classroom
-    from application.models.store_item import StoreItem
+    from application.models.store_item import DEFAULT_PERK_KEYS, StoreItem
 
     logger = logging.getLogger(__name__)
     # Guard: skip seeding if the schema hasn't been migrated yet.
@@ -434,10 +434,17 @@ def seed_global_data():
         ]
 
         for item_data in default_store_items:
-            item = StoreItem.query.filter_by(name=item_data["name"]).first()
+            perk_key = DEFAULT_PERK_KEYS[item_data["name"]]
+            # The key finds an item an admin renamed; the name finds one from before keys
+            item = (
+                StoreItem.query.filter_by(perk_key=perk_key).first()
+                or StoreItem.query.filter_by(name=item_data["name"]).first()
+            )
             if not item:
-                db.session.add(StoreItem(**item_data))
+                db.session.add(StoreItem(perk_key=perk_key, **item_data))
                 logger.info(f"Seeded store item '{item_data['name']}'.")
+            elif not item.perk_key:
+                item.perk_key = perk_key
 
         # 4. Ensure default project templates exist
         from application.models.project_template import ProjectTemplate

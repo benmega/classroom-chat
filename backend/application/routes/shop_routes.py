@@ -25,7 +25,7 @@ def get_store_items():
 
     result = []
     for item in items:
-        flag = PERK_FLAGS.get(item.name)
+        flag = PERK_FLAGS.get(item.perk_key)
         owned = (
             bool(getattr(current_user, flag))
             if flag
@@ -54,12 +54,16 @@ def purchase_item(item_id):
     if not item:
         return jsonify({"message": "Item not found"}), 404
 
+    # An item without a known perk would charge for nothing
+    flag = PERK_FLAGS.get(item.perk_key)
+    if not flag:
+        return jsonify({"message": "This item cannot be bought."}), 400
+
     # Check if already owned
-    flag = PERK_FLAGS.get(item.name)
     existing_purchase = UserItemPurchase.query.filter_by(
         user_id=user_id, item_id=item.id
     ).first()
-    if getattr(current_user, flag) if flag else existing_purchase:
+    if getattr(current_user, flag):
         return jsonify({"message": "You already own this item!"}), 400
 
     item_price = float(item.base_price)
@@ -73,7 +77,7 @@ def purchase_item(item_id):
 
     # Apply the perk immediately, claiming it so that a concurrent purchase of
     # the same item cannot charge twice.
-    if flag and not _claim_perk(user_id, flag):
+    if not _claim_perk(user_id, flag):
         db.session.rollback()
         return jsonify({"message": "You already own this item!"}), 400
 

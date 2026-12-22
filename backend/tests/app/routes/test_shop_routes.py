@@ -381,3 +381,59 @@ def test_purchase_left_behind_by_an_old_revoke_does_not_block_the_shop(
     db.session.expire_all()
     assert db.session.get(User, uid).has_auto_claimer is True
     assert db.session.get(User, uid).packets == 90.0
+
+
+def test_renamed_perk_item_still_applies_its_perk(client, init_db):
+    user = _shopper(client, "rename_buyer", 100.0)
+    item = StoreItem.query.filter_by(perk_key="chat_font").one()
+    item.name = "Chat Font"
+    db.session.commit()
+
+    resp = client.post(f"/api/shop/purchase/{item.id}")
+
+    assert resp.status_code == 200
+    db.session.refresh(user)
+    assert user.has_chat_font is True
+
+    resp = client.post(f"/api/shop/purchase/{item.id}")
+    assert resp.status_code == 400
+
+
+def test_item_without_a_perk_key_is_not_sold(client, init_db):
+    user = _shopper(client, "keyless_buyer", 100.0)
+    item = StoreItem(name="Keyless", description="t", base_price=1.0)
+    db.session.add(item)
+    db.session.commit()
+    uid = user.id
+
+    resp = client.post(f"/api/shop/purchase/{item.id}")
+
+    assert resp.status_code == 400
+    assert UserItemPurchase.query.filter_by(user_id=uid).count() == 0
+    db.session.expire_all()
+    assert db.session.get(User, uid).packets == 100.0
+
+
+def test_seed_keys_a_renamed_item_without_duplicating_it(init_db):
+    from application import seed_global_data
+
+    item = StoreItem.query.filter_by(perk_key="auto_bitshift").one()
+    item.name = "Auto Bit Shift"
+    db.session.commit()
+
+    seed_global_data()
+
+    assert StoreItem.query.filter_by(perk_key="auto_bitshift").count() == 1
+    assert StoreItem.query.filter_by(name="Auto Bitshift").count() == 0
+
+
+def test_seed_gives_a_perk_key_to_an_item_without_one(init_db):
+    from application import seed_global_data
+
+    item = StoreItem.query.filter_by(name="Auto Bitshift").one()
+    item.perk_key = None
+    db.session.commit()
+
+    seed_global_data()
+
+    assert db.session.get(StoreItem, item.id).perk_key == "auto_bitshift"

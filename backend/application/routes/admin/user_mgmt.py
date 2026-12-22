@@ -585,17 +585,17 @@ def _perk_refunds(user_id):
     admin granted has no purchase and is not listed.
     """
     rows = (
-        db.session.query(StoreItem.name, StoreItem.base_price)
+        db.session.query(StoreItem.perk_key, StoreItem.base_price)
         .join(UserItemPurchase, UserItemPurchase.item_id == StoreItem.id)
         .filter(UserItemPurchase.user_id == user_id)
         .all()
     )
-    return {PERK_FLAGS[name]: price for name, price in rows if name in PERK_FLAGS}
+    return {PERK_FLAGS[key]: price for key, price in rows if key in PERK_FLAGS}
 
 
-def _remove_perk_purchase(user_obj, item_name, refund):
+def _remove_perk_purchase(user_obj, perk_key, refund):
     """Drop the purchase behind a revoked perk, refunding its packets if asked."""
-    item = StoreItem.query.filter_by(name=item_name).first()
+    item = StoreItem.query.filter_by(perk_key=perk_key).first()
     if item is None:
         return
     removed = UserItemPurchase.query.filter_by(
@@ -755,9 +755,9 @@ def update_user_details(user_id):
     refund = str(refund_value).lower() == "true"
 
     try:
-        for item_name, flag in PERK_FLAGS.items():
+        for perk_key, flag in PERK_FLAGS.items():
             if flag in data and not getattr(user_obj, flag):
-                _remove_perk_purchase(user_obj, item_name, refund)
+                _remove_perk_purchase(user_obj, perk_key, refund)
         db.session.commit()
         if user_obj.role != previous_role:
             # Promoted/demoted: their open sockets gain or lose the admin rooms
