@@ -2,12 +2,18 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+if os.getenv("FLASK_ENV", "development").lower() == "production":
+    sys.exit("Refusing to seed test users with FLASK_ENV=production.")
+
 from application import create_app
 from application.commands.quiz_seed import seed_quizzes
 from application.extensions import db
 from application.models.user import User
 
 app = create_app()
+if "prod_users" in app.config["SQLALCHEMY_DATABASE_URI"]:
+    sys.exit("Refusing to seed test users into the production database.")
 
 with app.app_context():
     users_to_create = [
