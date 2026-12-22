@@ -857,6 +857,65 @@ def test_submit_challenge_triggers_achievement(client, init_db):
     assert ua is not None
 
 
+def test_submit_challenge_awards_despite_recent_evaluation(client, init_db):
+    """A claim evaluates achievements even when the user was evaluated a minute ago."""
+    from datetime import timedelta
+
+    from application.models.achievements import Achievement
+    from application.utilities.helper_functions import utcnow_naive
+
+    sample_user = UserFactory()
+    sample_user.last_achievement_evaluation = utcnow_naive() - timedelta(minutes=1)
+    ConfigurationFactory()
+    course = CourseFactory(name="CS1")
+    course_instance = CourseInstanceFactory(course_id=course.id, classroom_id="cls1")
+    ChallengeFactory(
+        slug="first-steps",
+        domain="codecombat.com",
+        difficulty="medium",
+        value=10,
+        course_id=course.id,
+        is_active=True,
+    )
+    db.session.add(
+        Achievement(name="Duck Lover", slug="duck-lover", type="ducks", requirement_value="5", reward=1)
+    )
+    db.session.commit()
+
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    url = f"https://codecombat.com/play/level/first-steps?course={course.id}&course-instance={course_instance.id}"
+    response = client.post("/challenge/submit", json={"url": url, "helpers": ""})
+
+    assert response.status_code == 200
+    assert any(a["slug"] == "duck-lover" for a in response.get_json()["new_awards"])
+
+
+def test_claim_from_www_host_logs_canonical_domain(init_db):
+    """A claim from a www host is logged under the challenge's domain, so progress counts it."""
+    from application.routes.challenge_routes import detect_and_handle_challenge_url
+
+    sample_user = UserFactory()
+    course = CourseFactory()
+    course_instance = CourseInstanceFactory(course_id=course.id, classroom_id="cls1")
+    ChallengeFactory(
+        slug="www-level",
+        domain="codecombat.com",
+        difficulty="medium",
+        value=10,
+        course_id=course.id,
+        is_active=True,
+    )
+
+    url = f"https://www.codecombat.com/play/level/www-level?course={course.id}&course-instance={course_instance.id}"
+    result = detect_and_handle_challenge_url(url, sample_user, duck_multiplier=1)
+
+    assert result["details"]["success"] is True
+    log = ChallengeLog.query.filter_by(user_id=sample_user.id).one()
+    assert log.domain == "codecombat.com"
+
+
 # ---------------------------------------------------------------------------
 # Atomic claim (log + track + reward in one transaction), double submits,
 # slug matching, input handling and error reporting
