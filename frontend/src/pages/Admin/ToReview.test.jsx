@@ -1011,6 +1011,20 @@ describe('ToReview Component', () => {
       await waitFor(() => expect(screen.queryByText('Name Tag Model')).not.toBeInTheDocument());
     });
 
+    it('warns when the approval could not complete its linked challenge', async () => {
+      mockOneProject();
+      client.post.mockResolvedValueOnce({
+        data: { status: 'success', message: 'ok', challenge_completed: false, challenge_failed: true },
+      });
+
+      await approveProject();
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Project approved, but its challenge could not be completed.')
+      );
+      await waitFor(() => expect(screen.queryByText('Name Tag Model')).not.toBeInTheDocument());
+    });
+
     it('shows no toast for an ordinary approval (no linked challenge or already completed)', async () => {
       mockOneProject();
       client.post.mockResolvedValueOnce({
