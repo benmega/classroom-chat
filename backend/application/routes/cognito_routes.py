@@ -19,6 +19,10 @@ from flask_limiter.util import get_remote_address
 
 cognito_bp = Blueprint("cognito", __name__)
 
+# Cognito errors that tell an anonymous caller whether an address has an account.
+_ACCOUNT_LOOKUP_ERRORS = {"UserNotFoundException", "UserNotConfirmedException"}
+_GENERIC_CODE_ERROR = "Invalid verification code"
+
 
 def get_unverified_claims(token):
     """Return the claims in a JWT's payload segment without verifying its signature.
@@ -151,6 +155,8 @@ def verify():
             }
         )
     except ClientError as e:
+        if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
+            return jsonify({"error": _GENERIC_CODE_ERROR}), 400
         return jsonify({"error": e.response["Error"]["Message"]}), 400
 
 
@@ -224,6 +230,8 @@ def forgot_password():
         client.forgot_password(**kwargs)
         return jsonify({"success": True, "message": "Verification code sent to email"})
     except ClientError as e:
+        if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
+            return jsonify({"success": True, "message": "Verification code sent to email"})
         return jsonify({"error": e.response["Error"]["Message"]}), 400
 
 
@@ -255,4 +263,6 @@ def confirm_forgot_password():
         client.confirm_forgot_password(**kwargs)
         return jsonify({"success": True, "message": "Password reset successfully"})
     except ClientError as e:
+        if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
+            return jsonify({"error": _GENERIC_CODE_ERROR}), 400
         return jsonify({"error": e.response["Error"]["Message"]}), 400

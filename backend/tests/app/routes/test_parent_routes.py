@@ -21,7 +21,7 @@ def test_parent_get_children_access_denied(client, app):
 def test_parent_get_children_success(client, app):
     with app.app_context():
         parent = UserFactory(role="parent")
-        child1 = UserFactory(username="child_1_test", role="student", nickname="Child One", connection_code="CODE1_PTEST")
+        child1 = UserFactory(username="child_1_test", role="student", nickname="Child One", connection_code="CODE1_PT")
 
         parent.children.append(child1)
         db.session.commit()
@@ -64,10 +64,42 @@ def test_connect_via_code_invalid_code(client, app):
     assert res.status_code == 404
 
 
+def test_connect_via_code_rejects_a_code_held_by_a_non_student(client, app):
+    with app.app_context():
+        parent = UserFactory(role="parent")
+        UserFactory(username="admin_with_code", role="admin", connection_code="ADMIN_CODE1")
+        p_id = parent.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = p_id
+
+    res = client.post("/api/parents/connect/code", json={"code": "ADMIN_CODE1"})
+    assert res.status_code == 404
+    with app.app_context():
+        assert db.session.get(User, p_id).children == []
+
+
+def test_connect_via_code_overlong_code_is_not_logged(client, app):
+    from application.models.connection_attempt import ConnectionAttempt
+
+    with app.app_context():
+        parent = UserFactory(role="parent")
+        p_id = parent.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = p_id
+
+    res = client.post("/api/parents/connect/code", json={"code": "A" * 5000})
+
+    assert res.status_code == 404
+    with app.app_context():
+        assert ConnectionAttempt.query.count() == 0
+
+
 def test_connect_via_code_success_and_already_linked(client, app):
     with app.app_context():
         parent = UserFactory(role="parent")
-        UserFactory(username="child_4_test", role="student", nickname="Child Four", connection_code="LINK4_PTEST")
+        UserFactory(username="child_4_test", role="student", nickname="Child Four", connection_code="LINK4_PT")
 
         db.session.commit()
         p_id = parent.id
@@ -75,12 +107,12 @@ def test_connect_via_code_success_and_already_linked(client, app):
     with client.session_transaction() as sess:
         sess["user"] = p_id
 
-    res = client.post("/api/parents/connect/code", json={"code": "LINK4_PTEST"})
+    res = client.post("/api/parents/connect/code", json={"code": "LINK4_PT"})
     assert res.status_code == 200
     data = res.get_json()
     assert data["data"]["student"]["nickname"] == "Child Four"
 
-    res2 = client.post("/api/parents/connect/code", json={"code": "LINK4_PTEST"})
+    res2 = client.post("/api/parents/connect/code", json={"code": "LINK4_PT"})
     assert res2.status_code == 200
     data2 = res2.get_json()["data"]
     assert data2["already_linked"] is True
@@ -122,7 +154,7 @@ def test_connect_via_code_race_integrity_error_is_success(client, app, monkeypat
 def test_disconnect_student(client, app):
     with app.app_context():
         parent = UserFactory(role="parent")
-        child = UserFactory(role="student", nickname="Child Five", connection_code="LINK5_PTEST")
+        child = UserFactory(role="student", nickname="Child Five", connection_code="LINK5_PT")
 
         parent.children.append(child)
         db.session.commit()

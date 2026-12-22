@@ -674,3 +674,14 @@ def test_delete_s3_note_keeps_the_row_when_s3_fails(mock_get_s3_client, logged_i
 
     assert response.status_code == 500
     assert db.session.get(Note, note_id) is not None
+
+
+def test_delete_note_signed_out_answers_the_same_for_every_id(client, init_db, sample_user):
+    note = Note(user_id=sample_user.id, filename="mine.png")
+    db.session.add(note)
+    db.session.commit()
+
+    existing = client.post(f"/notes/delete/{note.id}")
+    missing = client.post("/notes/delete/999999")
+
+    assert existing.status_code == missing.status_code == 401

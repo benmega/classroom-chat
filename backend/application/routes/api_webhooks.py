@@ -1,3 +1,4 @@
+import hmac
 import os
 
 from application.extensions import csrf, db
@@ -11,7 +12,9 @@ def validate_secret():
     """Validates the incoming request against the WEBHOOK_SECRET environment variable."""
     expected_secret = os.environ.get("WEBHOOK_SECRET")
     incoming_secret = request.headers.get("X-API-KEY")
-    return expected_secret and incoming_secret == expected_secret
+    if not expected_secret or not incoming_secret:
+        return False
+    return hmac.compare_digest(incoming_secret.encode(), expected_secret.encode())
 
 
 @webhooks_api.route("/youtube", methods=["POST"])
