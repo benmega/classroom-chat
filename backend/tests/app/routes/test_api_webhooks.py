@@ -89,3 +89,19 @@ def test_webhook_transcribe_success(client, mock_webhook_secret, sample_user):
 
     db.session.refresh(p)
     assert p.video_transcript == "hello world transcript"
+
+
+def test_webhook_transcribe_accepts_an_empty_transcript(client, mock_webhook_secret, sample_user):
+    p = Project(name="Silent", user_id=sample_user.id)
+    db.session.add(p)
+    db.session.commit()
+
+    resp = client.post(
+        "/api/webhooks/transcribe",
+        json={"project_id": p.id, "transcript": ""},
+        headers={"X-API-KEY": mock_webhook_secret},
+    )
+
+    assert resp.status_code == 200
+    db.session.refresh(p)
+    assert p.video_transcript == ""

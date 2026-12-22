@@ -54,7 +54,8 @@ def transcribe_callback():
     project_id = data.get("project_id")
     transcript = data.get("transcript")
 
-    if not project_id or not transcript:
+    # A silent video transcribes to "": that is a result, not a missing field
+    if not project_id or not isinstance(transcript, str):
         return (
             jsonify({"success": False, "error": "Missing project_id or transcript"}),
             400,
