@@ -30,8 +30,10 @@ def submit_request():
     if not course_instance_id or not url:
         return jsonify({"success": False, "message": "Missing required fields"}), 400
 
-    existing = CourseInstanceRequest.query.filter_by(
-        course_instance_id=course_instance_id
+    # A rejected request does not block asking again
+    existing = CourseInstanceRequest.query.filter(
+        CourseInstanceRequest.course_instance_id == course_instance_id,
+        CourseInstanceRequest.status.in_(("pending", "approved")),
     ).first()
 
     if existing:

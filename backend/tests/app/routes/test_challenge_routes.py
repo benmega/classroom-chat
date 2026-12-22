@@ -1664,3 +1664,35 @@ def test_enrollment_failure_is_logged_through_the_module_logger(init_db, caplog)
     failures = [r for r in _enrollment_records(caplog) if r.levelno == logging.ERROR]
     assert [r.name for r in failures] == [CHALLENGE_LOGGER]
     assert failures[0].exc_info
+
+
+def test_submit_challenge_unknown_instance_requests_again_after_rejection(client, init_db):
+    from application.models.course_instance_request import CourseInstanceRequest
+
+    user = UserFactory()
+    ConfigurationFactory()
+    course = CourseFactory()
+    db.session.add(
+        CourseInstanceRequest(
+            student_id=user.id,
+            course_instance_id="missing-instance",
+            url="https://codecombat.com/old",
+            status="rejected",
+        )
+    )
+    db.session.commit()
+    _login(client, user)
+
+    url = (
+        "https://codecombat.com/play/level/does-not-exist"
+        f"?course={course.id}&course-instance=missing-instance"
+    )
+    response = client.post("/challenge/submit", json={"url": url})
+
+    assert response.status_code == 400
+    assert "automatically requested" in response.get_json()["message"]
+    statuses = [
+        r.status
+        for r in CourseInstanceRequest.query.filter_by(course_instance_id="missing-instance")
+    ]
+    assert sorted(statuses) == ["pending", "rejected"]
