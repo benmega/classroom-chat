@@ -232,7 +232,7 @@ describe('ModelViewer', () => {
             expect(onError).toHaveBeenCalledWith(error);
         });
 
-        it('describes the image with the fallback message', async () => {
+        it('describes the viewer with the fallback message', async () => {
             render(<ModelViewer src="/m/robot.stl" filename="robot.stl" />);
             await fail(await started(), viewerError('The model file could not be found. It may have been removed.'));
 
@@ -671,11 +671,30 @@ describe('ModelViewer', () => {
             await started();
         });
 
-        it('keeps the image role and name in the fallback state', async () => {
-            render(<ModelViewer src="/m/robot.stl" filename="robot.stl" />);
+        it('is a named group in the fallback state, so the download link stays reachable', async () => {
+            render(<ModelViewer src="/m/robot.stl" filename="robot.stl" downloadUrl="/d/robot.stl" />);
             await fail(await started(), viewerError('This browser cannot show 3D models because WebGL is turned off or not supported.'));
 
-            expect(screen.getByRole('img', { name: '3D model: robot.stl' })).toHaveClass('model-viewer--error');
+            const group = screen.getByRole('group', { name: '3D model: robot.stl' });
+            expect(group).toHaveClass('model-viewer--error');
+            expect(screen.queryByRole('img', { name: '3D model: robot.stl' })).not.toBeInTheDocument();
+            expect(group).toContainElement(screen.getByRole('link', { name: /Download the model/ }));
+        });
+
+        it('is a focusable group described by the key hint once it can be turned', async () => {
+            render(<ModelViewer src="/m/robot.stl" filename="robot.stl" />);
+            await finish(await started());
+
+            const group = screen.getByRole('group', { name: '3D model: robot.stl' });
+            expect(group).toBe(viewerRoot());
+            expect(group).toHaveAccessibleDescription('Arrow keys rotate, + and - zoom, Home resets');
+        });
+
+        it('stays an image when it cannot be turned', async () => {
+            render(<ModelViewer src="/m/robot.stl" filename="robot.stl" interactive={false} />);
+            await finish(await started());
+
+            expect(screen.getByRole('img', { name: '3D model: robot.stl' })).toBe(viewerRoot());
         });
 
         it('adds the compact variant, the caller class and the caller style', async () => {
