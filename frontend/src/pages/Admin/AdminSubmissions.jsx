@@ -251,6 +251,8 @@ const AdminSubmissions = () => {
                             <div className="submission-actions">
                                 <a
                                     href={getApiUrl(`/api/admin/submissions/${submission.id}/download`)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
                                     className="btn-secondary"
                                     title="Download"
                                     aria-label={`Download ${submission.original_filename}`}

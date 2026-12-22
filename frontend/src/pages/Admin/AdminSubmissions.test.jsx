@@ -252,6 +252,7 @@ describe('AdminSubmissions Component', () => {
 
       expect(await screen.findByRole('textbox', { name: 'Note back to Test User' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Download test.pdf' })).toHaveAttribute('href', expect.stringContaining('/api/admin/submissions/1/download'));
+      expect(screen.getByRole('link', { name: 'Download test.pdf' })).toHaveAttribute('target', '_blank');
       expect(screen.getByRole('button', { name: 'Mark test.pdf as reviewed' })).toHaveAttribute('type', 'button');
       expect(screen.getByRole('button', { name: 'Delete test.pdf' })).toHaveAttribute('type', 'button');
     });
