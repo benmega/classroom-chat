@@ -39,10 +39,15 @@ const AdminLibrary = () => {
             <AdminPageHeader title="Content Library" icon={Library} />
             
             <div className="library-tabs-container">
-                <div className="library-tabs">
+                <div className="library-tabs" role="tablist" aria-label="Content library">
                     {tabs.map((tab) => (
                         <button
                             key={tab.id}
+                            id={`library-tab-${tab.id}`}
+                            role="tab"
+                            aria-selected={activeTab === tab.id}
+                            aria-controls="library-panel"
+                            title={tab.label}
                             className={`library-tab ${activeTab === tab.id ? 'active' : ''}`}
                             onClick={() => setActiveTab(tab.id)}
                         >
@@ -53,7 +58,7 @@ const AdminLibrary = () => {
                 </div>
             </div>
 
-            <div className="library-content-container">
+            <div className="library-content-container" id="library-panel" role="tabpanel" aria-labelledby={`library-tab-${activeTab}`}>
                 {renderContent()}
             </div>
         </div>

@@ -13,6 +13,9 @@ import { getErrorMessage } from '../../utils/apiError';
 import GameRewardsCsvModal from '../../components/admin/GameRewardsCsvModal';
 import './AdminGameCatalog.css';
 
+// A row uploaded without a URL, or with another scheme, gets no Play link
+const isHttpUrl = (value) => /^https?:\/\/\S+$/i.test((value || '').trim());
+
 const AdminGameCatalog = () => {
   const [games, setGames] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -206,16 +209,20 @@ const AdminGameCatalog = () => {
                       )}
                     </td>
                     <td>
-                      <a
-                        href={game.game_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="game-launch-link"
-                        title={game.game_url}
-                      >
-                        <span>Play</span>
-                        <ExternalLink size={13} />
-                      </a>
+                      {isHttpUrl(game.game_url) ? (
+                        <a
+                          href={game.game_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="game-launch-link"
+                          title={game.game_url}
+                        >
+                          <span>Play</span>
+                          <ExternalLink size={13} />
+                        </a>
+                      ) : (
+                        <span className="cell-muted">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

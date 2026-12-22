@@ -108,6 +108,25 @@ describe('AdminGameCatalog Component', () => {
     expect(rows[2].querySelector('.badge-account-inline')).toBeNull();
   });
 
+  it('links Play only for http and https URLs', async () => {
+    client.get.mockResolvedValueOnce({
+      data: {
+        games: [
+          { id: 1, game_name: 'Good', game_url: 'https://a.example/' },
+          { id: 2, game_name: 'Blank', game_url: '' },
+          { id: 3, game_name: 'Script', game_url: 'javascript:alert(1)' },
+        ],
+      },
+    });
+
+    render(<AdminGameCatalog />);
+
+    await screen.findByText('Good');
+    const links = screen.getAllByRole('link', { name: /Play/ });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', 'https://a.example/');
+  });
+
   it('falls back to a generic message when the failure has no body', async () => {
     client.get.mockRejectedValueOnce(new Error('Network Error'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
