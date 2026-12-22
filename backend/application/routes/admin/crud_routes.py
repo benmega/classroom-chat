@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 
+from application.constants import RESERVED_CLASSROOM_IDS
 from application.decorators.admin_required import admin_only
 from application.extensions import db
 from application.models.banned_words import BannedWords
@@ -355,6 +356,8 @@ def create(resource):
         raise _ApiError(f"Unknown field(s): {', '.join(unknown)}")
 
     item = model(**_coerce_values(columns, filtered_params))
+    if isinstance(item, Classroom) and item.id in RESERVED_CLASSROOM_IDS:
+        raise _ApiError("Reserved classroom id", 400)
     if isinstance(item, BannedWords) and banned_word_exists(item.word):
         raise _ApiError("Word already banned", 409)
     db.session.add(item)
@@ -439,6 +442,9 @@ def delete(resource, id):
     item = db.session.get(model, id)
     if not item:
         return jsonify({"error": "Item not found"}), 404
+
+    if isinstance(item, Classroom) and item.id in RESERVED_CLASSROOM_IDS:
+        raise _ApiError("Reserved classroom cannot be deleted", 403)
 
     removed_user = None
     if isinstance(item, User):

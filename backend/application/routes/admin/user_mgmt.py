@@ -1,6 +1,7 @@
 import math
 import re
 
+from application.constants import RESERVED_CLASSROOM_IDS
 from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
@@ -550,7 +551,11 @@ def get_connection_card(user_id):
 def get_classrooms_list():
     from application.models.classroom import Classroom
 
-    classrooms = Classroom.query.order_by(Classroom.name).all()
+    classrooms = (
+        Classroom.query.filter(Classroom.id.notin_(RESERVED_CLASSROOM_IDS))
+        .order_by(Classroom.name)
+        .all()
+    )
     return {"classrooms": Classroom.to_dicts(classrooms)}
 
 
@@ -923,6 +928,9 @@ def regenerate_classroom_join_code(classroom_id):
 def update_classroom(classroom_id):
     from application.models.classroom import Classroom
 
+    if classroom_id in RESERVED_CLASSROOM_IDS:
+        return jsonify({"error": "Reserved classroom cannot be changed"}), 403
+
     classroom = Classroom.query.get(classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
@@ -941,6 +949,9 @@ def update_classroom(classroom_id):
 @admin_only
 def delete_classroom(classroom_id):
     from application.models.classroom import Classroom
+
+    if classroom_id in RESERVED_CLASSROOM_IDS:
+        return jsonify({"error": "Reserved classroom cannot be deleted"}), 403
 
     classroom = Classroom.query.get(classroom_id)
     if not classroom:

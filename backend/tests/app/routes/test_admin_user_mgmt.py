@@ -1068,3 +1068,24 @@ def test_regenerated_join_code_link_opens_the_join_page_on_the_frontend(
     data = resp.get_json()["data"]
     assert data["join_code"] != "JOIN1"
     assert data["join_url"] == f"https://spa.example.test/join-class?code={data['join_code']}"
+
+
+def test_reserved_classrooms_hidden_and_protected(client, sample_admin, init_db):
+    login_as_admin(client, sample_admin)
+    for cid in ("global", "archive"):
+        if not db.session.get(Classroom, cid):
+            db.session.add(Classroom(id=cid, name=cid.title(), language="python"))
+    db.session.commit()
+
+    listed = client.get("/api/admin/classrooms").get_json()["data"]["classrooms"]
+    assert not {"global", "archive"} & {c["id"] for c in listed}
+
+    for cid in ("global", "archive"):
+        assert client.delete(f"/api/admin/classrooms/{cid}").status_code == 403
+        assert client.delete(f"/api/admin/crud/classroom/{cid}").status_code == 403
+        assert client.put(f"/api/admin/classrooms/{cid}", json={"name": "x"}).status_code == 403
+        assert db.session.get(Classroom, cid).name != "x"
+
+    resp = client.post("/api/admin/crud/classroom", json={"id": "all", "name": "All", "language": "python"})
+    assert resp.status_code == 400
+    assert db.session.get(Classroom, "all") is None
