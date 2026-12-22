@@ -46,7 +46,7 @@ const AdminUserDashboard = () => {
     const navigate = useNavigate();
 
     const {
-        user, isLoading, formLoading, parentChildren, connectionCode, allUsers,
+        user, isLoading, formLoading, parentChildren, connectionCode, allUsers, allUsersFailed,
         showNewPassword, setShowNewPassword, showConfirmPassword, setShowConfirmPassword,
         childSearchQuery, setChildSearchQuery, studentParents, parentSearchQuery, setParentSearchQuery,
         templates, selectedTemplateName, setSelectedTemplateName, templatesSaving,
@@ -451,7 +451,7 @@ const AdminUserDashboard = () => {
                                         const linkedIds = new Set((user.role === 'parent' ? parentChildren : studentParents).map(c => c.id));
 
                                         if (filtered.length === 0) {
-                                            return <div className="link-empty">No accounts match query</div>;
+                                            return <div className="link-empty">{allUsersFailed ? 'Accounts failed to load' : 'No accounts match query'}</div>;
                                         }
 
                                         return filtered.map(t => {
