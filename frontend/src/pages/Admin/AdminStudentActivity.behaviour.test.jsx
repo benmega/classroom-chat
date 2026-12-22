@@ -135,4 +135,39 @@ describe('AdminStudentActivity', () => {
     expect(await screen.findByText('Amy B')).toBeInTheDocument();
     expect(screen.queryByText('Failed to fetch student activity')).not.toBeInTheDocument();
   });
+  it('ignores a slower earlier response after the filter changes again', async () => {
+    let resolveFirst;
+    client.get.mockReset();
+    client.get.mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));
+    client.get.mockResolvedValueOnce({ data: { data: { students: [students[0]] } } });
+    client.get.mockResolvedValueOnce({ data: { data: { students } } });
+    render(<AdminStudentActivity />);
+
+    fireEvent.click(screen.getByLabelText('Show Online Only'));
+    await screen.findByText('@amy');
+    resolveFirst({ data: { data: { students: [students[1]] } } });
+
+    await waitFor(() => expect(screen.getByText('@amy')).toBeInTheDocument());
+    expect(screen.queryByText('@bob')).not.toBeInTheDocument();
+  });
+
+  it('drops the old list when a refresh fails', async () => {
+    render(<AdminStudentActivity />);
+    await screen.findByText('Amy B');
+    client.get.mockRejectedValue(new Error('Network Error'));
+
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+
+    expect(await screen.findByText('Failed to fetch student activity')).toBeInTheDocument();
+    expect(screen.queryByText('Amy B')).not.toBeInTheDocument();
+  });
+
+  it('reloads the list from the refresh button', async () => {
+    render(<AdminStudentActivity />);
+    await screen.findByText('Amy B');
+
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+
+    await waitFor(() => expect(client.get).toHaveBeenCalledTimes(2));
+  });
 });
