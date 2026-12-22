@@ -13,7 +13,8 @@ import boto3
 from application.extensions import db, limiter
 from application.models.user import User
 from application.utilities.db_helpers import is_reserved_username
-from botocore.exceptions import ClientError
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import Blueprint, current_app, jsonify, request, session
 from flask_limiter.util import get_remote_address
 
@@ -40,9 +41,19 @@ def get_unverified_claims(token):
     return claims
 
 
+# A Cognito outage must fail a request in seconds, not hold the worker for the 60 s default
+_BOTO_CONFIG = Config(connect_timeout=5, read_timeout=10, retries={"max_attempts": 2})
+
+
 def get_boto_client():
     region = current_app.config.get("COGNITO_REGION", "us-east-1")
-    return boto3.client("cognito-idp", region_name=region)
+    return boto3.client("cognito-idp", region_name=region, config=_BOTO_CONFIG)
+
+
+def _service_unavailable():
+    """The answer when Cognito cannot be reached (connection failure, timeout)."""
+    current_app.logger.exception("Cognito request failed")
+    return jsonify({"error": "Sign-in service unavailable, try again shortly"}), 503
 
 
 def get_secret_hash(username):
@@ -119,6 +130,8 @@ def register():
         return jsonify({"success": True, "message": "Verification code sent to email"})
     except ClientError as e:
         return jsonify({"error": e.response["Error"]["Message"]}), 400
+    except BotoCoreError:
+        return _service_unavailable()
 
 
 @cognito_bp.route("/verify", methods=["POST"])
@@ -152,6 +165,8 @@ def verify():
         )
     except ClientError as e:
         return jsonify({"error": e.response["Error"]["Message"]}), 400
+    except BotoCoreError:
+        return _service_unavailable()
 
 
 @cognito_bp.route("/login", methods=["POST"])
@@ -201,6 +216,8 @@ def login():
 
     except ClientError as e:
         return jsonify({"error": e.response["Error"]["Message"]}), 401
+    except BotoCoreError:
+        return _service_unavailable()
 
 
 @cognito_bp.route("/forgot-password", methods=["POST"])
@@ -225,6 +242,8 @@ def forgot_password():
         return jsonify({"success": True, "message": "Verification code sent to email"})
     except ClientError as e:
         return jsonify({"error": e.response["Error"]["Message"]}), 400
+    except BotoCoreError:
+        return _service_unavailable()
 
 
 @cognito_bp.route("/confirm-forgot-password", methods=["POST"])
@@ -256,3 +275,5 @@ def confirm_forgot_password():
         return jsonify({"success": True, "message": "Password reset successfully"})
     except ClientError as e:
         return jsonify({"error": e.response["Error"]["Message"]}), 400
+    except BotoCoreError:
+        return _service_unavailable()
