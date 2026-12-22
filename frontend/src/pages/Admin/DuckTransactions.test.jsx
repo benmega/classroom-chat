@@ -182,6 +182,43 @@ describe('DuckTransactions', () => {
     });
   });
 
+  it('ignores a slow answer for a filter that is no longer selected', async () => {
+    const reply = (reason) => ({
+      data: { status: 'success', data: { transactions: [{ ...mockTransactions[0], reason }], total: 1, pages: 1 } },
+    });
+    let releaseAll;
+    client.get.mockImplementation((url, { params }) => {
+      if (params.type === 'earned') {
+        return new Promise((resolve) => { releaseAll = () => resolve(reply('Earned row')); });
+      }
+      return Promise.resolve(reply(params.type === 'spent' ? 'Spent row' : 'All row'));
+    });
+    renderComponent();
+    await screen.findByText('All row');
+
+    fireEvent.click(screen.getByText('Ducks Earned (+)'));
+    fireEvent.click(screen.getByText('Ducks Spent (-)'));
+    await screen.findByText('Spent row');
+
+    releaseAll();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.getByText('Spent row')).toBeInTheDocument();
+    expect(screen.queryByText('Earned row')).not.toBeInTheDocument();
+  });
+
+  it('shows the loading state again while a changed filter loads', async () => {
+    client.get.mockResolvedValueOnce(successResponse).mockImplementation(() => new Promise(() => {}));
+    renderComponent();
+    await screen.findByText('Alice');
+
+    fireEvent.click(screen.getByText('Ducks Earned (+)'));
+
+    expect(await screen.findByText(/Loading transactions/i)).toBeInTheDocument();
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument();
+  });
+
   it('renders search input', async () => {
     client.get.mockResolvedValue(successResponse);
     renderComponent();
