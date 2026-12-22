@@ -325,4 +325,24 @@ describe('admin stylesheets', () => {
       expect(contrast(resolveToken(value), consoleBg), `${what} (${value})`).toBeGreaterThanOrEqual(4.5)
     }
   })
+
+  it("keeps the admin rail's Logout reachable on short windows", () => {
+    // Desktop-only short-window blocks: the rail tightens below 700px and scrolls below 520px, so the bottom Logout
+    // block is never pushed past the bottom edge of the window (where .admin-app-container would clip it).
+    const layout = '/src/components/Layout/AdminLayout.css'
+    const shortWindowBlock = (maxHeight) => {
+      const re = new RegExp(`@media\\s*\\(min-width:\\s*801px\\)\\s*and\\s*\\(max-height:\\s*${maxHeight}px\\)\\s*\\{([\\s\\S]*?)\\n\\}`)
+      const match = sheet(layout).match(re)
+      if (!match) throw new Error(`no (min-width: 801px) and (max-height: ${maxHeight}px) block`)
+      return match[1]
+    }
+
+    const tight = shortWindowBlock(700)
+    // `.admin-rail-item-container, .admin-rail-item` is one rule, so both items share its 40px height
+    expect(declaration(ruleBody(tight, '.admin-rail-item'), 'height')).toBe('40px')
+    expect(declaration(ruleBody(tight, '.admin-rail-center'), 'margin-top')).toBe('0.75rem')
+
+    const scrolling = shortWindowBlock(520)
+    expect(declaration(ruleBody(scrolling, '.admin-sidebar'), 'overflow-y')).toBe('auto')
+  })
 })

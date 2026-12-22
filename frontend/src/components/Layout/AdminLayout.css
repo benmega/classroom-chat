@@ -369,6 +369,32 @@
 }
 
 /* ==========================================================================
+   Short desktop windows (mirrors the student rail in Layout.css)
+   At full size the nine 48px items, gaps, logo and the bottom Logout need about 625px. Tightened, they need
+   about 510px, so Logout stays on screen down to there. Below 520px the rail scrolls so Logout stays reachable.
+   ========================================================================== */
+@media (min-width: 801px) and (max-height: 700px) {
+    .admin-sidebar {
+        padding: 0.5rem 0;
+    }
+
+    .admin-rail-center {
+        margin-top: 0.75rem;
+    }
+
+    .admin-rail-item-container,
+    .admin-rail-item {
+        height: 40px;
+    }
+}
+
+@media (min-width: 801px) and (max-height: 520px) {
+    .admin-sidebar {
+        overflow-y: auto;
+    }
+}
+
+/* ==========================================================================
    Main content column
    ========================================================================== */
 .admin-body {
