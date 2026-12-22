@@ -574,6 +574,16 @@
     color: var(--text-muted);
 }
 
+.feed-retry-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--primary-color);
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+}
+
 .feed-loading-more {
     text-align: center;
     padding: 1rem;

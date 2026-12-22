@@ -161,6 +161,25 @@ describe('useFeedLogic', () => {
       expect(toast.error).toHaveBeenCalledWith('Failed to load feed');
       expect(result.current.messages).toEqual([]);
       expect(result.current.loading).toBe(false);
+      expect(result.current.feedError).toBe(true);
+    });
+
+    it('retries the first page and clears the error once it loads', async () => {
+      let failing = true;
+      client.get.mockImplementation((url) => {
+        if (url === CONTEXT_URL) return Promise.resolve({ data: {} });
+        return failing ? Promise.reject(new Error('500')) : Promise.resolve({ data: { messages: [msg(1)] } });
+      });
+      const { result } = await mountFeed();
+      expect(result.current.feedError).toBe(true);
+
+      failing = false;
+      await act(async () => {
+        await result.current.retryFeed();
+      });
+
+      expect(result.current.feedError).toBe(false);
+      expect(result.current.messages.map((m) => m.id)).toEqual([1]);
     });
 
     it('asks only for the feed of the classroom being viewed', async () => {
@@ -284,6 +303,7 @@ describe('useFeedLogic', () => {
       });
 
       expect(toast.error).toHaveBeenCalledWith('Failed to load feed');
+      expect(result.current.feedError).toBe(false);
       expect(result.current.messages).toHaveLength(20);
       expect(result.current.isLoadingMore).toBe(false);
     });

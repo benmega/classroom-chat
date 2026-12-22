@@ -31,6 +31,8 @@ const Chat = ({ filterClassroomId = null }) => {
     messages,
     newMessage,
     loading,
+    feedError,
+    retryFeed,
     isLoadingMore,
     hasMore,
     showEmojiPicker,
@@ -233,7 +235,12 @@ const Chat = ({ filterClassroomId = null }) => {
               </div>
             )}
 
-            {messages.length === 0 ? (
+            {messages.length === 0 && feedError ? (
+              <div className="feed-empty-msg" role="alert">
+                Failed to load the feed.{' '}
+                <button type="button" className="feed-retry-btn" onClick={retryFeed}>Retry</button>
+              </div>
+            ) : messages.length === 0 ? (
               <div className="feed-empty-msg">
                 No messages to display. Be the first to post!
               </div>
@@ -303,7 +310,7 @@ const Chat = ({ filterClassroomId = null }) => {
                       <>
                         <span className="targeting-label-for">For</span>
 
-                        {classrooms.filter(c => c.id !== 'global').length > 0 && (
+                        {!filterClassroomId && classrooms.filter(c => c.id !== 'global').length > 0 && (
                           <MultiSelectDropdown
                             icon={Users}
                             defaultLabel="Classes"

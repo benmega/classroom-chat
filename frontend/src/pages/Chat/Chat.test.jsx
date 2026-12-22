@@ -423,6 +423,26 @@ describe('Chat Component', () => {
     expect(screen.getByText(/classes/i)).toBeInTheDocument();
   });
 
+  it('hides the Classes dropdown when the feed is locked to one class', () => {
+    useFeedLogic.mockReturnValue(buildFeedLogic({
+      classrooms: [{ id: 1, name: 'Math 101' }],
+    }));
+    renderWithProviders(<Chat filterClassroomId="1" />);
+
+    expect(screen.queryByText(/classes/i)).not.toBeInTheDocument();
+  });
+
+  it('says the feed failed to load and retries, instead of showing the empty copy', async () => {
+    const retryFeed = vi.fn();
+    useFeedLogic.mockReturnValue(buildFeedLogic({ feedError: true, retryFeed }));
+    renderWithProviders(<Chat />);
+
+    expect(screen.queryByText(/no messages to display/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /retry/i }));
+
+    expect(retryFeed).toHaveBeenCalledTimes(1);
+  });
+
   it('does not render "global" classroom in the dropdown', () => {
     useFeedLogic.mockReturnValue(buildFeedLogic({
       classrooms: [

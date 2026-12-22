@@ -31,6 +31,8 @@ export const useFeedLogic = (filterClassroomId = null) => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  // The first page of the feed could not be loaded, so an empty list is not an empty class
+  const [feedError, setFeedError] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -151,6 +153,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
     }
     try {
       const response = await client.get(feedUrl(filterClassroomId, beforeId));
+      setFeedError(false);
       const feedData = response.data.messages || [];
       
       setMessages(prev => {
@@ -167,6 +170,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
       setHasMore(feedData.length === FEED_PAGE_SIZE);
     } catch (err) {
       console.error('Failed to load feed', err);
+      if (!beforeId) setFeedError(true);
       toast.error('Failed to load feed');
     } finally {
       setLoading(false);
@@ -266,6 +270,8 @@ export const useFeedLogic = (filterClassroomId = null) => {
 
     initFeed();
   }, [userId, fetchFeed, filterClassroomId]);
+
+  const retryFeed = useCallback(() => fetchFeed(null, true), [fetchFeed]);
 
   // The text in the box right now, for an acknowledgement that arrives after the user typed on
   const draftRef = useRef('');
@@ -440,6 +446,8 @@ export const useFeedLogic = (filterClassroomId = null) => {
     messages,
     newMessage,
     loading,
+    feedError,
+    retryFeed,
     isLoadingMore,
     hasMore,
     showEmojiPicker,
