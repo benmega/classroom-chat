@@ -608,7 +608,7 @@ const ToReview = () => {
 
     const calculateDecimal = (bits) => {
         if (!bits || !Array.isArray(bits)) return 0;
-        return bits.reduce((acc, bit, idx) => acc + (bit === 1 ? Math.pow(2, idx) : 0), 0);
+        return bits.reduce((acc, bit, idx) => acc + (Number(bit) || 0) * Math.pow(2, idx), 0);
     };
 
     const hasBytes = (bytes) => {
@@ -667,7 +667,7 @@ const ToReview = () => {
         const linkHref = safeUrl(p.link);
         const githubHref = safeUrl(p.github_link);
         const videoHref = safeUrl(p.video_url)
-            || (p.video_url?.startsWith('/') && !p.video_url.startsWith('//') ? p.video_url : null);
+            || (/^\/(?![/\\])/.test(p.video_url || '') ? p.video_url : null);
         // A payload without project_type (an older cached one) is a code project.
         const is3d = p.project_type === '3d';
         const files = p.files || [];
@@ -1125,6 +1125,10 @@ const ToReview = () => {
                             <span className="info-label">Trade Request ID</span>
                             <span className="info-val monospace"><Hash size={12} /> {t.id}</span>
                         </div>
+                        <div className="trade-meta-item">
+                            <span className="info-label">Ducks Debited</span>
+                            <span className="info-val monospace">{t.digital_ducks}</span>
+                        </div>
                     </div>
 
                     <div className="trade-binary-details">
@@ -1199,9 +1203,13 @@ const ToReview = () => {
                         </div>
                         <div className="info-row">
                             <span className="info-label">CodeCombat / Ozaria URL</span>
-                            <a href={c.url} target="_blank" rel="noopener noreferrer" className="url-link flex-center gap-6">
-                                View URL <ExternalLink size={12} />
-                            </a>
+                            {safeUrl(c.url) ? (
+                                <a href={safeUrl(c.url)} target="_blank" rel="noopener noreferrer" className="url-link flex-center gap-6">
+                                    View URL <ExternalLink size={12} />
+                                </a>
+                            ) : (
+                                <span className="info-value">{c.url}</span>
+                            )}
                         </div>
                     </div>
 

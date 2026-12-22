@@ -1513,6 +1513,62 @@ describe('ToReview Component', () => {
     });
   });
 
+  describe('student-supplied links and trade figures', () => {
+    const load = async (items, tabLabel) => {
+      client.get.mockImplementation((url) => {
+        if (url.includes('manage-projects')) return Promise.resolve({ data: { data: { projects: items.projects || [] } } });
+        if (url.includes('pending_trades')) return Promise.resolve({ data: { data: { trades: items.trades || [] } } });
+        if (url.includes('course-requests')) return Promise.resolve({ data: { requests: items.courseRequests || [] } });
+        if (url.includes('/api/admin/crud/classroom')) return Promise.resolve({ data: { data: [{ id: 'cl1', name: 'Class 1' }] } });
+        if (url.includes('/api/admin/crud/course')) return Promise.resolve({ data: { data: [{ id: 'co1', name: 'Course 1' }] } });
+        return Promise.resolve({ data: { data: [] } });
+      });
+      render(<ToReview />);
+      await screen.findByText('All Items');
+      if (tabLabel) fireEvent.click(screen.getByText(tabLabel));
+    };
+
+    const project = (video_url) => ({
+      id: 5, name: 'Linked', submitted_at: '2023-01-01', user_nickname: 'Ann', user_username: 'ann',
+      project_type: 'code', code_snippet: 'x', files: [], video_url,
+    });
+
+    it.each(['/\\attacker.example', '//attacker.example', 'javascript:alert(1)'])('does not link the video path %s', async (video_url) => {
+      await load({ projects: [project(video_url)] }, 'Projects');
+
+      expect(screen.getByText('Linked')).toBeInTheDocument();
+      expect(screen.queryByText('Watch Recording')).not.toBeInTheDocument();
+    });
+
+    it('links a site-relative video path', async () => {
+      await load({ projects: [project('/static/demo.mp4')] }, 'Projects');
+
+      expect(screen.getByText('Watch Recording').closest('a')).toHaveAttribute('href', '/static/demo.mp4');
+    });
+
+    const request = (url) => ({ id: 51, student_username: 'fay', requested_course_id: 'co1', course_instance_id: 'inst-1', url, created_at: '2023-01-03T10:00:00' });
+
+    it('links a course request URL only when it is http(s)', async () => {
+      await load({ courseRequests: [request('https://example.com/c')] }, 'Course Requests');
+
+      expect(screen.getByText('View URL').closest('a')).toHaveAttribute('href', 'https://example.com/c');
+    });
+
+    it('shows an unsafe course request URL as plain text', async () => {
+      await load({ courseRequests: [request('javascript:alert(1)')] }, 'Course Requests');
+
+      expect(screen.queryByText('View URL')).not.toBeInTheDocument();
+      expect(screen.getByText('javascript:alert(1)').closest('a')).toBeNull();
+    });
+
+    it('shows the ducks a trade debits and a decimal for every place value', async () => {
+      await load({ trades: [{ id: 41, username: 'dee', nickname: 'Dee', timestamp: '2023-01-01T10:00:00', digital_ducks: 9, bit_ducks: [1, 2, 0, 5], byte_ducks: [] }] }, 'Duck Trades');
+
+      expect(screen.getByText('Ducks Debited').nextElementSibling).toHaveTextContent('9');
+      expect(screen.getByText('(45 in decimal)')).toBeInTheDocument();
+    });
+  });
+
   describe('failed list requests', () => {
     const respond = (failUrl) => (url) => {
       if (url.includes(failUrl)) return Promise.reject(new Error('500'));
