@@ -139,6 +139,70 @@ describe('AdminChallenges', () => {
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Course already exists'));
     });
 
+    it('moves a challenge down with its button and saves the new order', async () => {
+        client.put.mockResolvedValueOnce({ data: {} });
+        await openCourse();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Move challenge Loops down' }));
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/challenges/reorder', {
+            updates: [{ id: 2, sequence: 1 }, { id: 1, sequence: 2 }],
+        }));
+        const rows = document.querySelectorAll('.challenge-list-item');
+        expect(rows[0]).toHaveTextContent('Arrays');
+    });
+
+    it('cannot move the first challenge up or the last one down', async () => {
+        await openCourse();
+
+        expect(screen.getByRole('button', { name: 'Move challenge Loops up' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Move challenge Arrays down' })).toBeDisabled();
+    });
+
+    it('names the open course', async () => {
+        await openCourse();
+
+        expect(screen.getByRole('heading', { name: 'CS One' })).toBeInTheDocument();
+    });
+
+    it('sends no sequence for a challenge added without one', async () => {
+        client.post.mockResolvedValueOnce({ data: { message: 'Challenge added.' } });
+        await openCourse();
+
+        fireEvent.click(screen.getByRole('button', { name: /Add Challenge/ }));
+        fireEvent.change(screen.getByLabelText(/Challenge Name/), { target: { value: 'Functions' } });
+        fireEvent.change(screen.getByLabelText(/Slug/), { target: { value: 'functions' } });
+        fireEvent.submit(screen.getByRole('button', { name: 'Save Challenge' }).closest('form'));
+
+        await waitFor(() => expect(client.post).toHaveBeenCalledWith(
+            '/api/admin/challenges/add',
+            expect.objectContaining({ slug: 'functions', sequence: null })
+        ));
+    });
+
+    it('offers a retry instead of bare course ids when the courses fail to load', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        let coursesCalls = 0;
+        client.get.mockImplementation((url) => {
+            if (url.includes('/api/admin/crud/courses')) {
+                coursesCalls += 1;
+                return coursesCalls === 1
+                    ? Promise.reject(new Error('down'))
+                    : Promise.resolve({ data: { data: [{ id: 'cs1', name: 'CS One', domain: 'codecombat.com' }] } });
+            }
+            return Promise.resolve({ data: { data: { challenges: { cs1: challenges } } } });
+        });
+        render(<AdminChallenges />);
+
+        expect(await screen.findByText(/Failed to load courses\./)).toBeInTheDocument();
+        expect(screen.queryByText('cs1')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        expect(await screen.findByText('CS One')).toBeInTheDocument();
+        consoleError.mockRestore();
+    });
+
     it('shows the reason the server gives when a new order cannot be saved', async () => {
         client.put.mockRejectedValueOnce(rejection({ status: 'error', data: null, error: 'Admin access required' }, 403));
         await openCourse();
@@ -271,13 +335,16 @@ describe('AdminChallenges', () => {
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
 
-        it('tabs from one row straight to its delete button, with nothing inert in between', async () => {
+        it('tabs from one row to its move buttons and then its delete button, with nothing inert in between', async () => {
             const user = userEvent.setup();
             await openCourse();
             const row = document.querySelector('.challenge-list-item');
             expect(row.querySelector('.drag-handle')).toHaveAttribute('aria-hidden', 'true');
 
             row.focus();
+            await user.tab();
+            // The first row cannot move up, so that button is skipped
+            expect(screen.getByRole('button', { name: 'Move challenge Loops down' })).toHaveFocus();
             await user.tab();
 
             expect(screen.getByRole('button', { name: 'Delete challenge Loops' })).toHaveFocus();
