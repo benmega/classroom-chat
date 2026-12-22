@@ -216,6 +216,8 @@ def submit_challenge():
             )
 
         if is_get_submission:
+            # The popup is a separate window: tell the open app to reload the balance
+            socketio.emit("user_updated", {"duck_balance": user.duck_balance}, room=f"user:{user.id}")
             return _popup_page(message)
 
         return jsonify(

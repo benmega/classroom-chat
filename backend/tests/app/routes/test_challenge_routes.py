@@ -697,6 +697,22 @@ def test_submit_challenge_get_success_page_escapes_the_challenge_name(
     assert body.endswith(f"{html.escape(alert_text)}</body></html>")
 
 
+def test_submit_challenge_get_success_tells_the_open_app_to_reload_the_user(client, init_db):
+    user, _, _, _, url = _seed_claim()
+    user.has_auto_claimer = True
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.routes.challenge_routes.socketio.emit") as emit:
+        response = client.get("/challenge/submit", query_string={"url": url})
+
+    assert response.status_code == 200
+    updated = [call for call in emit.call_args_list if call.args[0] == "user_updated"]
+    assert len(updated) == 1
+    assert updated[0].kwargs["room"] == f"user:{user.id}"
+    assert updated[0].args[1]["duck_balance"] == db.session.get(type(user), user.id).duck_balance
+
+
 def test_submit_challenge_get_without_auto_claimer_claims_nothing(client, init_db):
     user, _, _, _, url = _seed_claim()
     user.has_auto_claimer = False

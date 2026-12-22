@@ -61,7 +61,7 @@ Project form fields, next to the project's other fields:
 | `GET /message/api/me/context` | login | The user's classrooms (with sandbox state); for admins also the messageable users |
 | `DELETE /message/delete_message/<id>` | author or admin | Marks the message struck and emits `message_deleted` |
 
-Chat runs over Socket.IO (`backend/application/socket_events.py`): the client emits `send_message`, the server emits `message_received` to the target rooms. Other server events: `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `message_deleted`, `sandbox_status_changed`. There is no HTTP send route and no typing event.
+Chat runs over Socket.IO (`backend/application/socket_events.py`): the client emits `send_message`, the server emits `message_received` to the target rooms. Other server events: `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `user_updated`, `message_deleted`, `sandbox_status_changed`. There is no HTTP send route and no typing event.
 
 `send_message` takes an optional `reply_to_id`. The server then ignores the targeting sent with it and addresses the reply so that nobody who could not see the original receives it (`application/services/reply_service.py`), which is why `reply_to` (`{id, user_name, content, is_deleted}`) can be shown to every viewer of the reply.
 

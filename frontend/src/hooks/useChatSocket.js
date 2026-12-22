@@ -117,6 +117,9 @@ const useChatSocket = (onMessageReceived, onClassroomEnrolled, lifecycleCallback
       }
     };
 
+    // The balance changed outside this window (a bookmarklet claim): reload the user
+    const onUserUpdated = () => useAuthStore.getState().refreshUser();
+
     const listeners = {
       [SOCKET_EVENTS.CONNECT]: onConnect,
       [SOCKET_EVENTS.DISCONNECT]: onDisconnect,
@@ -126,6 +129,7 @@ const useChatSocket = (onMessageReceived, onClassroomEnrolled, lifecycleCallback
       [SOCKET_EVENTS.MESSAGE_DELETED]: onMsgDeleted,
       [SOCKET_EVENTS.ACTIVITY_RESOLVED]: onActivityResolvedEvent,
       [SOCKET_EVENTS.ACHIEVEMENT_UNLOCKED]: onAchievementUnlocked,
+      [SOCKET_EVENTS.USER_UPDATED]: onUserUpdated,
     };
     Object.entries(listeners).forEach(([event, handler]) => socket.on(event, handler));
 

@@ -251,6 +251,20 @@ describe('useChatSocket Hook', () => {
     });
   });
 
+  describe('user_updated', () => {
+    it('reloads the signed-in user', () => {
+      const original = useAuthStore.getState().refreshUser;
+      const refreshUser = vi.fn();
+      useAuthStore.setState({ refreshUser });
+      renderHook(() => useChatSocket());
+
+      getSocket().trigger('user_updated', { duck_balance: 12 });
+
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+      useAuthStore.setState({ refreshUser: original });
+    });
+  });
+
   describe('connection and reconnection', () => {
     it('opens one socket against the API origin, with credentials, retrying forever', () => {
       renderHook(() => useChatSocket());

@@ -16,6 +16,7 @@ export const SOCKET_EVENTS = Object.freeze({
   CLASSROOM_ENROLLED: 'classroom_enrolled',
   ACTIVITY_RESOLVED: 'activity_resolved',
   ACHIEVEMENT_UNLOCKED: 'achievement_unlocked',
+  USER_UPDATED: 'user_updated',
   SANDBOX_STATUS_CHANGED: 'sandbox_status_changed',
 });
 
