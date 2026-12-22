@@ -10,13 +10,14 @@ import {
     ShoppingCart,
     RefreshCw,
     Map,
+    History,
     Settings,
     ClipboardCheck
 } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
 
 const DesktopNavRail = ({ user, location, handleLogout }) => {
-    const { unreadCount } = useAuthStore();
+    const { unreadCount, activityUnreadCount } = useAuthStore();
 
     return (
         <aside className="desktop-nav-rail">
@@ -105,6 +106,25 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                             aria-label="Reward Shop"
                         >
                             <ShoppingCart size={20} />
+                        </Link>
+                    </div>
+                )}
+
+                {user?.has_activity && (
+                    <div className={`nav-rail-item-container ${location.pathname === '/activity' ? 'active' : ''}`}>
+                        <div className="nav-rail-indicator" />
+                        <Link 
+                            to="/activity" 
+                            className={`nav-rail-item ${location.pathname === '/activity' ? 'active' : ''}`}
+                            data-tooltip="Activity"
+                            aria-label={activityUnreadCount > 0 ? `Activity, ${activityUnreadCount} unread` : 'Activity'}
+                        >
+                            <div className="nav-badge-container">
+                                <History size={20} />
+                                {activityUnreadCount > 0 && (
+                                    <span className="nav-unread-badge">{activityUnreadCount}</span>
+                                )}
+                            </div>
                         </Link>
                     </div>
                 )}

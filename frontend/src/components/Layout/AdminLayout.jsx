@@ -172,6 +172,11 @@ const AdminLayout = ({ children }) => {
                     {navItems.map((item) => {
                         const active = isItemActive(item);
                         const tooltipText = item.tooltip || item.label;
+                        const pending = {
+                            '/admin/to-review': reviewCounts.total_incomplete,
+                            '/admin/users': reviewCounts.pending_users,
+                            '/admin/submissions': reviewCounts.pending_submissions,
+                        }[item.path] || 0;
                         return (
                             <div
                                 key={item.path}
@@ -186,7 +191,7 @@ const AdminLayout = ({ children }) => {
                                     }
                                     data-tooltip={tooltipText}
                                     title={tooltipText}
-                                    aria-label={tooltipText}
+                                    aria-label={pending > 0 ? `${item.label}, ${pending}` : item.label}
                                 >
                                     <span className="admin-rail-icon-wrap">
                                         <item.icon size={20} />
