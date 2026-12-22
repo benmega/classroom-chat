@@ -82,7 +82,7 @@ const Signup = () => {
                 try {
                     await client.post('/user/login', { username, password });
                     toast.success('Account found! Logging you in...');
-                    window.location.href = '/';
+                    window.location.href = location.state?.from || '/';
                     return;
                 } catch {
                     toast.error('Account exists, but password was incorrect. Please log in.');
@@ -144,7 +144,7 @@ const Signup = () => {
                         <CheckCircle size={48} className="success-icon" />
                         <h2>Request Submitted!</h2>
                         <p>Your account is now awaiting administrator approval. You'll be able to log in once an admin has reviewed your registration.</p>
-                        <Link to="/login" className="auth-button success">
+                        <Link to="/login" state={location.state} className="auth-button success">
                             Back to Login
                         </Link>
                     </div>
@@ -310,7 +310,7 @@ const Signup = () => {
                 
                 <div className="auth-footer mt-1-5rem">
                     <span className="auth-footer-text">Already have an account?</span>
-                    <Link to="/login" className="auth-link ml-sm">Log In</Link>
+                    <Link to="/login" state={location.state} className="auth-link ml-sm">Log In</Link>
                 </div>
             </div>
         </div>
