@@ -879,6 +879,38 @@ def test_project_approval_email_links_the_profile_on_the_frontend(
     assert "blossom.benmega.com" not in body
 
 
+def test_project_approval_survives_failing_side_effects(client, sample_admin, sample_user):
+    from application.models.project import Project
+
+    project = Project(name="Side Effects", description="desc", user_id=sample_user.id)
+    db.session.add(project)
+    db.session.commit()
+    project_id = project.id
+    login_as_admin(client, sample_admin)
+
+    with patch("application.services.achievement_engine.evaluate_user", side_effect=RuntimeError("locked")), \
+         patch("application.routes.admin.project_routes.send_admin_email", side_effect=RuntimeError("smtp")):
+        response = client.post(f"/api/admin/handle-project-review/{project_id}", json={"action": "approve"})
+
+    assert response.status_code == 200
+    db.session.expire_all()
+    assert db.session.get(Project, project_id).status == "approved"
+
+
+def test_project_reapproval_evaluates_achievements_again(client, sample_admin, sample_user):
+    from application.models.project import Project
+
+    project = Project(name="Again", description="desc", user_id=sample_user.id, status="approved")
+    db.session.add(project)
+    db.session.commit()
+    login_as_admin(client, sample_admin)
+
+    with patch("application.services.achievement_engine.evaluate_user", return_value=[]) as evaluate:
+        client.post(f"/api/admin/handle-project-review/{project.id}", json={"action": "approve"})
+
+    evaluate.assert_called_once()
+
+
 def test_project_approve_twice_sends_one_email(client, sample_admin, sample_user):
     from application.models.project import Project
 

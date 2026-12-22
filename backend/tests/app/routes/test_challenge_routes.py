@@ -1740,3 +1740,52 @@ def test_enrollment_failure_is_logged_through_the_module_logger(init_db, caplog)
     failures = [r for r in _enrollment_records(caplog) if r.levelno == logging.ERROR]
     assert [r.name for r in failures] == [CHALLENGE_LOGGER]
     assert failures[0].exc_info
+
+
+def test_submit_challenge_claim_survives_a_failing_achievement_check(client, init_db):
+    user, _, _, _, url = _seed_claim()
+    _login(client, user)
+
+    with patch(
+        "application.services.achievement_engine.evaluate_user",
+        side_effect=OperationalError("x", {}, Exception("database is locked")),
+    ):
+        response = client.post("/challenge/submit", json={"url": url})
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["success"] is True
+    assert body["new_awards"] == []
+    assert _claim_rows(user)[0] == 1
+
+
+def _unknown_instance_url(instance_id):
+    return f"https://codecombat.com/play/level/{CLAIM_SLUG}?course-instance={instance_id}"
+
+
+def test_unknown_course_instance_requests_are_capped_per_student(client, init_db):
+    from application.models.course_instance_request import CourseInstanceRequest
+    from application.routes.challenge_routes import _MAX_PENDING_COURSE_REQUESTS
+
+    user = UserFactory()
+    ConfigurationFactory()
+    _login(client, user)
+
+    for i in range(_MAX_PENDING_COURSE_REQUESTS + 3):
+        response = client.post("/challenge/submit", json={"url": _unknown_instance_url(f"missing{i}")})
+        assert response.status_code == 400
+
+    assert CourseInstanceRequest.query.filter_by(student_id=user.id).count() == _MAX_PENDING_COURSE_REQUESTS
+
+
+def test_unknown_course_instance_with_a_long_id_creates_no_request(client, init_db):
+    from application.models.course_instance_request import CourseInstanceRequest
+
+    user = UserFactory()
+    ConfigurationFactory()
+    _login(client, user)
+
+    response = client.post("/challenge/submit", json={"url": _unknown_instance_url("x" * 200)})
+
+    assert response.status_code == 400
+    assert CourseInstanceRequest.query.count() == 0

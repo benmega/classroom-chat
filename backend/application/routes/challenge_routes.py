@@ -34,6 +34,10 @@ _MAX_HELPER_LENGTH = 100
 _ALREADY_CLAIMED_MESSAGE = (
     "You already claimed this level for this specific course instance!"
 )
+# CourseInstanceRequest limits: its id columns are String(64), its url is free text
+_MAX_COURSE_ID_LENGTH = 64
+_MAX_REQUEST_URL_LENGTH = 2000
+_MAX_PENDING_COURSE_REQUESTS = 10
 _CLAIM_FAILED_MESSAGE = "Could not log your challenge right now. Please try again."
 
 # Hosts a claim may come from: the same sites the bookmarklet runs on
@@ -204,9 +208,10 @@ def submit_challenge():
         if classroom_id:
             _enroll_user_in_classroom(user, classroom_id)
 
-        from application.services.achievement_engine import evaluate_user
+        from application.services.achievement_engine import evaluate_user_safely
 
-        new_awards = evaluate_user(user, force=True)
+        # The claim is already committed: nothing after it may turn it into an error
+        new_awards = evaluate_user_safely(user, force=True)
         awards_payload = []
         if new_awards:
             awards_payload = [
@@ -218,11 +223,14 @@ def submit_challenge():
                 }
                 for a in new_awards
             ]
-            socketio.emit(
-                "achievement_unlocked",
-                {"new_awards": awards_payload},
-                room=f"user:{user.id}",
-            )
+            try:
+                socketio.emit(
+                    "achievement_unlocked",
+                    {"new_awards": awards_payload},
+                    room=f"user:{user.id}",
+                )
+            except Exception:
+                logger.exception("Could not announce achievements to user %s", user.id)
 
         if is_get_submission:
             return _popup_page(message)
@@ -250,17 +258,23 @@ def submit_challenge():
         course_instance_id = details.get("course_instance_id")
         requested_course_id = details.get("requested_course_id")
 
-        if course_instance_id:
+        if course_instance_id and len(course_instance_id) <= _MAX_COURSE_ID_LENGTH:
             existing_request = CourseInstanceRequest.query.filter_by(
                 course_instance_id=course_instance_id
             ).first()
+            pending_requests = CourseInstanceRequest.query.filter_by(
+                student_id=user.id, status="pending"
+            ).count()
 
-            if not existing_request:
+            if not existing_request and pending_requests >= _MAX_PENDING_COURSE_REQUESTS:
+                msg = "Too many course requests are waiting for your teacher."
+            elif not existing_request:
                 new_request = CourseInstanceRequest(
                     student_id=user.id,
                     course_instance_id=course_instance_id,
-                    requested_course_id=requested_course_id,
-                    url=url,
+                    requested_course_id=(requested_course_id or "")[:_MAX_COURSE_ID_LENGTH]
+                    or None,
+                    url=url[:_MAX_REQUEST_URL_LENGTH],
                     status="pending",
                 )
                 db.session.add(new_request)

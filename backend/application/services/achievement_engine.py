@@ -230,6 +230,21 @@ def evaluate_user(user, force=False):
     return []
 
 
+def evaluate_user_safely(user, force=False):
+    """``evaluate_user`` for callers whose own work is already committed.
+
+    A failure (a locked database, say) is logged and answered with no awards, so
+    it cannot turn a saved action into an error response; a later evaluation
+    awards what was missed.
+    """
+    try:
+        return evaluate_user(user, force=force)
+    except Exception:
+        db.session.rollback()
+        logger.exception("Achievement evaluation failed for user %s", user.id)
+        return []
+
+
 def _award_new_achievements(user, all_achievements, stats):
     """Add every achievement the user newly qualifies for (does not commit)."""
     earned_ids = {ua.achievement_id for ua in user.achievements}
