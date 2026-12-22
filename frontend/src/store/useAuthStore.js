@@ -145,7 +145,8 @@ const useAuthStore = create((set, get) => ({
     } catch (error) {
       return { 
         success: false, 
-        error: getErrorMessage(error, 'Login failed') 
+        error: getErrorMessage(error, 'Login failed'),
+        ...(error?.response?.data?.code === 'UserNotConfirmed' && { unconfirmed: true })
       };
     }
   },

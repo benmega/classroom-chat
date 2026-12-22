@@ -122,6 +122,41 @@ def test_login_reads_the_sub_and_email_from_the_real_id_token(client, mock_boto_
     assert User.query.filter_by(email="typed@example.com").first() is None
 
 
+def test_resend_missing_email(client):
+    resp = client.post("/api/auth/cognito/resend", json={})
+    assert resp.status_code == 400
+
+
+def test_resend_success(client, mock_boto_client):
+    mock_boto_client.resend_confirmation_code.return_value = {}
+    resp = client.post("/api/auth/cognito/resend", json={"email": "parent@example.com"})
+    assert resp.status_code == 200
+    assert resp.json["success"] is True
+    kwargs = mock_boto_client.resend_confirmation_code.call_args.kwargs
+    assert kwargs["Username"] == "parent@example.com"
+
+
+def test_resend_client_error(client, mock_boto_client):
+    error_response = {"Error": {"Code": "LimitExceededException", "Message": "Too many requests"}}
+    mock_boto_client.resend_confirmation_code.side_effect = ClientError(
+        error_response, "resend_confirmation_code"
+    )
+    resp = client.post("/api/auth/cognito/resend", json={"email": "parent@example.com"})
+    assert resp.status_code == 400
+    assert "Too many requests" in resp.json["error"]
+
+
+def test_login_flags_an_unconfirmed_account(client, mock_boto_client):
+    error_response = {"Error": {"Code": "UserNotConfirmedException", "Message": "User is not confirmed."}}
+    mock_boto_client.initiate_auth.side_effect = ClientError(error_response, "initiate_auth")
+    resp = client.post(
+        "/api/auth/cognito/login",
+        json={"email": "parent@example.com", "password": "Password123!"},
+    )
+    assert resp.status_code == 401
+    assert resp.json["code"] == "UserNotConfirmed"
+
+
 def test_login_failure(client, mock_boto_client):
     error_response = {
         "Error": {
@@ -138,6 +173,7 @@ def test_login_failure(client, mock_boto_client):
     )
     assert resp.status_code == 401
     assert "Incorrect username or password" in resp.json["error"]
+    assert "code" not in resp.json
 
 
 def test_forgot_password_success(client, mock_boto_client):

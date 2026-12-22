@@ -263,6 +263,60 @@ describe('Login Component', () => {
       expect(useAuthStore.getState().isAuthenticated).toBe(true);
     });
 
+    it('confirms an unconfirmed parent with the emailed code, then signs in', async () => {
+      let loginCalls = 0;
+      let resendBody;
+      let verifyBody;
+      server.use(
+        http.post('*/api/auth/cognito/login', () => {
+          loginCalls += 1;
+          return loginCalls === 1
+            ? HttpResponse.json({ error: 'User is not confirmed.', code: 'UserNotConfirmed' }, { status: 401 })
+            : HttpResponse.json({ success: true, role: 'parent' });
+        }),
+        http.post('*/api/auth/cognito/resend', async ({ request }) => {
+          resendBody = await request.json();
+          return HttpResponse.json({ success: true });
+        }),
+        http.post('*/api/auth/cognito/verify', async ({ request }) => {
+          verifyBody = await request.json();
+          return HttpResponse.json({ success: true });
+        })
+      );
+      renderWithProviders(<Login />);
+
+      signInAs('mum@example.com', 'password123');
+
+      const codeInput = await screen.findByPlaceholderText('6-Digit Code');
+      expect(resendBody).toEqual({ email: 'mum@example.com' });
+      expect(toast.error).not.toHaveBeenCalled();
+      fireEvent.change(codeInput, { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Verify/ }));
+
+      await waitFor(() => expect(window.location.pathname).toBe('/parent/dashboard'));
+      expect(verifyBody).toEqual({ email: 'mum@example.com', code: '123456' });
+    });
+
+    it('shows the reason when the confirmation code is refused', async () => {
+      server.use(
+        http.post('*/api/auth/cognito/login', () =>
+          HttpResponse.json({ error: 'User is not confirmed.', code: 'UserNotConfirmed' }, { status: 401 })
+        ),
+        http.post('*/api/auth/cognito/resend', () => HttpResponse.json({ success: true })),
+        http.post('*/api/auth/cognito/verify', () =>
+          HttpResponse.json({ error: 'Invalid verification code provided, please try again.' }, { status: 400 })
+        )
+      );
+      renderWithProviders(<Login />);
+
+      signInAs('mum@example.com', 'password123');
+      fireEvent.change(await screen.findByPlaceholderText('6-Digit Code'), { target: { value: '000000' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Verify/ }));
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Invalid verification code provided, please try again.'));
+      expect(screen.getByPlaceholderText('6-Digit Code')).toBeInTheDocument();
+    });
+
     it('shows the reason when the parent login is refused', async () => {
       server.use(
         http.post('*/api/auth/cognito/login', () =>

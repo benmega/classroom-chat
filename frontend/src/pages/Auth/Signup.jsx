@@ -35,6 +35,15 @@ const Signup = () => {
         }
     }, [searchParams]);
 
+    const resendCode = async () => {
+        try {
+            await client.post('/api/auth/cognito/resend', { email });
+            toast.success('Verification code sent to your email!');
+        } catch (error) {
+            toast.error(getErrorMessage(error, 'Could not send the code.'));
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (password !== confirmPassword) {
@@ -74,9 +83,15 @@ const Signup = () => {
                         window.location.href = fromPath || '/parent/dashboard';
                         return;
                     }
-                } catch {
-                    toast.error('Account exists, but password was incorrect. Please log in.');
-                    setTimeout(() => window.location.href = '/login', 1500);
+                } catch (loginError) {
+                    if (loginError?.response?.data?.code === 'UserNotConfirmed') {
+                        await resendCode();
+                        setCode('');
+                        setMode('verify');
+                    } else {
+                        toast.error(getErrorMessage(loginError, 'Account exists. Please log in.'));
+                        setTimeout(() => window.location.href = '/login', 1500);
+                    }
                 }
             } else if (selectedRole !== 'parent' && error.response?.status === 409 && errorMsg === 'Username already exists.') {
                 try {
@@ -175,6 +190,12 @@ const Signup = () => {
                             ) : (
                                 <>Verify Code <ArrowRight size={20} /></>
                             )}
+                        </button>
+                        <button type="button" className="auth-link auth-link-no-margin" onClick={resendCode} disabled={isLoading}>
+                            Resend code
+                        </button>
+                        <button type="button" className="auth-link auth-link-no-margin" onClick={() => { setCode(''); setMode('signup'); }}>
+                            Change email
                         </button>
                     </form>
                 ) : (

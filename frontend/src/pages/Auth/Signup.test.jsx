@@ -315,6 +315,70 @@ describe('Signup Component', () => {
     });
   });
 
+  describe('parent verification step', () => {
+    const fillParent = () => {
+      fireEvent.click(screen.getByText('Parent'));
+      fireEvent.change(screen.getByPlaceholderText(/email address/i), { target: { value: 'p@ex.com' } });
+      fireEvent.change(screen.getByPlaceholderText(/^Password/i), { target: { value: 'password123' } });
+      fireEvent.change(screen.getByPlaceholderText(/^Confirm Password/i), { target: { value: 'password123' } });
+    };
+    const submit = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Request Access/i }));
+      });
+    };
+
+    it('resends the code to the typed email', async () => {
+      client.post.mockResolvedValueOnce({ data: { success: true } });
+      renderWithProviders(<Signup />);
+      fillParent();
+      await submit();
+      await waitFor(() => expect(screen.getByPlaceholderText('6-Digit Code')).toBeInTheDocument());
+
+      client.post.mockResolvedValueOnce({ data: { success: true } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Resend code' }));
+      });
+
+      expect(client.post).toHaveBeenLastCalledWith('/api/auth/cognito/resend', { email: 'p@ex.com' });
+    });
+
+    it('goes back to the form with the email kept', async () => {
+      client.post.mockResolvedValueOnce({ data: { success: true } });
+      renderWithProviders(<Signup />);
+      fillParent();
+      await submit();
+      await waitFor(() => expect(screen.getByPlaceholderText('6-Digit Code')).toBeInTheDocument());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+
+      expect(screen.getByPlaceholderText(/email address/i)).toHaveValue('p@ex.com');
+      expect(screen.queryByPlaceholderText('6-Digit Code')).not.toBeInTheDocument();
+    });
+
+    it('opens the verify step for an account that was never confirmed', async () => {
+      client.post.mockRejectedValueOnce({ response: { data: { error: 'User already exists' } } });
+      client.post.mockRejectedValueOnce({ response: { status: 401, data: { error: 'User is not confirmed.', code: 'UserNotConfirmed' } } });
+      client.post.mockResolvedValueOnce({ data: { success: true } });
+      renderWithProviders(<Signup />);
+      fillParent();
+      await submit();
+
+      await waitFor(() => expect(screen.getByPlaceholderText('6-Digit Code')).toBeInTheDocument());
+      expect(client.post).toHaveBeenCalledWith('/api/auth/cognito/resend', { email: 'p@ex.com' });
+    });
+
+    it('shows the reason when the existing account rejects the password', async () => {
+      client.post.mockRejectedValueOnce({ response: { data: { error: 'User already exists' } } });
+      client.post.mockRejectedValueOnce({ response: { status: 401, data: { error: 'Incorrect username or password.' } } });
+      renderWithProviders(<Signup />);
+      fillParent();
+      await submit();
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Incorrect username or password.'));
+    });
+  });
+
   describe('labels and keyboard use', () => {
     it('names the student fields independently of their placeholders', () => {
       renderWithProviders(<Signup />);
