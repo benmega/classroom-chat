@@ -23,7 +23,7 @@ from application.models.skill import Skill
 from application.models.user import User
 from application.utilities.db_helpers import RESERVED_USERNAMES
 from PIL import Image
-from tests.factories import AdminFactory, UserFactory
+from tests.factories import AdminFactory, ParentFactory, UserFactory
 from tests.image_helpers import animated_gif_bytes, jpeg_bytes, png_bytes, png_header_only
 
 # --- Authentication Tests ---
@@ -673,6 +673,46 @@ def test_search_users(client, init_db):
     resp = client.get(f"/user/api/users/search?q={sample_user.username}")
     assert resp.status_code == 200
     assert resp.json["data"]["users"][0]["username"] == sample_user.username
+
+
+def _search(client, caller, query):
+    with client.session_transaction() as sess:
+        sess["user"] = caller.id
+    resp = client.get("/user/api/users/search", query_string={"q": query})
+    assert resp.status_code == 200
+    return [u["username"] for u in resp.json["data"]["users"]]
+
+
+def test_search_users_students_only_for_students(client, init_db):
+    caller = UserFactory()
+    student = UserFactory(_username="findme_student")
+    parent = ParentFactory(_username="findme_parent")
+    pending = UserFactory(_username="findme_pending", is_approved=False)
+    names = _search(client, caller, "findme")
+    assert names == [student.username]
+    assert parent.username not in names
+    assert pending.username not in names
+
+
+def test_search_users_admin_sees_other_roles(client, init_db):
+    admin = AdminFactory()
+    parent = ParentFactory(_username="findme_parent")
+    assert parent.username in _search(client, admin, "findme")
+
+
+def test_search_users_needs_two_characters(client, init_db):
+    caller = UserFactory()
+    UserFactory(_username="qzx")
+    assert _search(client, caller, "q") == []
+    assert _search(client, caller, "qz") == ["qzx"]
+
+
+def test_search_users_wildcards_are_literal(client, init_db):
+    caller = UserFactory()
+    UserFactory(_username="abc_def")
+    UserFactory(_username="abcxdef")
+    assert _search(client, caller, "c_d") == ["abc_def"]
+    assert _search(client, caller, "%%") == []
 
 
 def test_profile_wallpaper_upload(client, init_db):

@@ -899,24 +899,35 @@ def project_file(file_id, filename):
     return response
 
 
+SEARCH_MIN_CHARS = 2
+
+
+def _like_escape(text):
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @user.route("/api/users/search", methods=["GET"])
 @require_login
+@limiter.limit("60 per minute")
 @api_response
 def search_users():
     query = request.args.get("q", "").strip()
-    if not query:
+    if len(query) < SEARCH_MIN_CHARS:
         return {"users": []}
 
-    # Search by username or nickname (case-insensitive)
-    users = (
-        User.query.filter(
-            db.or_(
-                User._username.ilike(f"%{query}%"), User.nickname.ilike(f"%{query}%")
-            )
+    pattern = f"%{_like_escape(query)}%"
+    filters = [
+        db.or_(
+            User._username.ilike(pattern, escape="\\"),
+            User.nickname.ilike(pattern, escape="\\"),
         )
-        .limit(10)
-        .all()
-    )
+    ]
+    # Parents and observers are named after their email address, so only
+    # the teacher may look them up.
+    caller = db.session.get(User, session.get("user"))
+    if not caller or caller.role != "admin":
+        filters += [User.role == "student", User.is_approved.is_(True)]
+    users = User.query.filter(*filters).limit(10).all()
 
     return {
         "users": [
