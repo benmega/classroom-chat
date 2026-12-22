@@ -65,9 +65,9 @@ def test_deploy_sh_checks_the_migrated_schema_before_it_restarts_the_service():
     # A failed check ends the database block, and a failed block undoes the deploy (code
     # and database) instead of leaving it half done
     failure_branch = script[check : script.index("    fi", check)]
-    assert "exit 1" in failure_branch
+    assert re.search(r"^\s+exit 1$", failure_branch, re.MULTILINE)
     after_block = script[script.index('DB_STATUS=$?') : service_restart]
-    assert 'rollback "Database update failed' in after_block
+    assert re.search(r'^\s+rollback "Database update failed', after_block, re.MULTILINE)
 
 
 def test_deploy_sh_rolls_back_when_any_database_step_fails():

@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 from application.utilities.db_helpers import get_canonical_course_slug, resolve_course_id, save_message_to_db
+from tests.factories import UserFactory
 
 
 def test_resolve_course_id_none():
@@ -21,31 +22,25 @@ def test_save_message_to_db_no_user(mock_get):
     result = save_message_to_db(1, "Hello")
     assert result == {"success": False, "error": "User not found"}
 
-@patch('application.utilities.db_helpers.db.session.get')
-@patch('application.utilities.db_helpers.User.query')
-@patch('application.utilities.db_helpers.db.session.add')
-@patch('application.utilities.db_helpers.db.session.commit')
-@patch('application.services.moderation_service.is_appropriate')
-def test_save_message_to_db_success(mock_is_appropriate, mock_commit, mock_add, mock_query, mock_get):
-    mock_user = MagicMock()
-    mock_user.role = "admin"
-    mock_user.has_animated_border = False
-    mock_user.animated_border_speed = "slow"
-    mock_user.chat_font_color = "red"
+def test_save_message_to_db_success(app, init_db, sample_user):
+    from application.extensions import db
+    from application.models.message import Message
 
-    mock_get.return_value = mock_user
-
-    mock_online_user = MagicMock()
-    mock_query.filter_by.return_value.all.return_value = [mock_online_user]
+    online = UserFactory(is_online=True)
 
     result = save_message_to_db(
-        user_id=1,
+        user_id=sample_user.id,
         message="Test message",
         target_live=True,
-        target_user_ids=[2]
+        target_user_ids=[sample_user.id],
     )
 
     assert result["success"] is True
+    stored = db.session.get(Message, result["message_id"])
+    assert stored.content == "Test message"
+    assert stored.user_id == sample_user.id
+    assert stored.target_live is True
+    assert {u.id for u in stored.target_users} == {sample_user.id, online.id}
 
 @patch('application.utilities.db_helpers.db.session.get')
 @patch('application.utilities.db_helpers.db.session.rollback')

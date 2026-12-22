@@ -17,6 +17,8 @@ def test_socket_flow(app, sample_user, init_db):
 
     socket_client = socketio.test_client(app, flask_test_client=flask_client)
     assert socket_client.is_connected()
+    # Drop what the connect itself sent (user_status_change)
+    socket_client.get_received()
 
     socket_client.emit(
         "send_message", {"content": "Hello Socket World!", "is_global": True}
@@ -24,8 +26,9 @@ def test_socket_flow(app, sample_user, init_db):
 
     # Read received messages
     received = socket_client.get_received()
-    event_names = [event["name"] for event in received]
-    assert "user_status_change" in event_names or "message_received" in event_names
+    delivered = [event for event in received if event["name"] == "message_received"]
+    assert len(delivered) == 1
+    assert delivered[0]["args"][0]["content"] == "Hello Socket World!"
 
     with app.app_context():
         msg = Message.query.filter_by(content="Hello Socket World!").first()

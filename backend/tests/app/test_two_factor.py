@@ -353,6 +353,9 @@ def test_the_admin_crud_neither_shows_nor_sets_the_secret(client, enrolled_admin
     names = {field["name"] for field in client.get(ADMIN_PAGE).get_json()["fields"]}
     assert not names & {"totp_secret", "totp_last_step"}
 
-    client.put(f"/api/admin/crud/user/{enrolled_admin.id}", json={**record, "totp_secret": "A" * 32})
+    response = client.put(
+        f"/api/admin/crud/user/{enrolled_admin.id}", json={**record, "totp_secret": "A" * 32}
+    )
+    assert response.status_code == 200
     db.session.refresh(enrolled_admin)
     assert enrolled_admin.totp_secret == secret
