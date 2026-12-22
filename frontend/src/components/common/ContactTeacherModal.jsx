@@ -16,14 +16,19 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
     const sendInFlightRef = useRef(false);
     const isPhone = useMediaQuery("(max-width: 800px)");
 
+    // Closing keeps the draft; it is cleared on send or by Cancel.
     const handleClose = () => {
-        setSubject("");
-        setBody("");
         setSent(false);
         onClose();
     };
 
-    // Escape closes (and clears the draft like the buttons do), Tab stays inside, and focus goes back to the opener.
+    const handleDiscard = () => {
+        setSubject("");
+        setBody("");
+        handleClose();
+    };
+
+    // Escape closes and keeps the draft, Tab stays inside, and focus goes back to the opener.
     useModalA11y({ isOpen, onClose: handleClose, containerRef: dialogRef });
 
     if (!isOpen) return null;
@@ -36,6 +41,8 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
         setIsSending(true);
         try {
             await client.post("/api/parents/contact-teacher", { subject: subject.trim(), body: body.trim() });
+            setSubject("");
+            setBody("");
             setSent(true);
             toast.success("Message sent to teacher!");
         } catch (err) {
@@ -171,7 +178,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
                             <button
                                 type="button"
                                 className="btn-secondary"
-                                onClick={handleClose}
+                                onClick={handleDiscard}
                                 style={{ flex: 1, justifyContent: "center", fontSize: "0.875rem" }}
                             >
                                 Cancel

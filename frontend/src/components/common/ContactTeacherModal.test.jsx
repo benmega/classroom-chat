@@ -124,7 +124,7 @@ describe('ContactTeacherModal', () => {
             expect(screen.getByRole('dialog', { name: 'Contact Teacher' })).toHaveAttribute('aria-modal', 'true');
         });
 
-        it('closes on Escape and discards the draft like Cancel does', async () => {
+        it('closes on Escape and keeps the draft', async () => {
             const user = userEvent.setup();
             const onClose = vi.fn();
             render(<ContactTeacherModal isOpen={true} onClose={onClose} />);
@@ -133,7 +133,59 @@ describe('ContactTeacherModal', () => {
             await user.keyboard('{Escape}');
 
             expect(onClose).toHaveBeenCalledTimes(1);
+            expect(screen.getByLabelText(/Message/i)).toHaveValue('Half-written note');
+        });
+
+        it('keeps the draft when the backdrop is clicked', async () => {
+            const user = userEvent.setup();
+            const onClose = vi.fn();
+            render(<ContactTeacherModal isOpen={true} onClose={onClose} />);
+            await user.type(screen.getByLabelText(/Message/i), 'Half-written note');
+
+            fireEvent.click(screen.getByRole('dialog'));
+
+            expect(onClose).toHaveBeenCalledTimes(1);
+            expect(screen.getByLabelText(/Message/i)).toHaveValue('Half-written note');
+        });
+
+        it('discards the draft on Cancel', async () => {
+            const user = userEvent.setup();
+            const onClose = vi.fn();
+            render(<ContactTeacherModal isOpen={true} onClose={onClose} />);
+            await user.type(screen.getByLabelText(/Subject/i), 'Hi');
+            await user.type(screen.getByLabelText(/Message/i), 'Half-written note');
+
+            await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+            expect(onClose).toHaveBeenCalledTimes(1);
+            expect(screen.getByLabelText(/Subject/i)).toHaveValue('');
             expect(screen.getByLabelText(/Message/i)).toHaveValue('');
+        });
+
+        it('clears the draft after a send and reopens on the form', async () => {
+            const user = userEvent.setup();
+            client.post.mockResolvedValueOnce({ data: { status: 'success' } });
+            const { rerender } = render(<ContactTeacherModal isOpen={true} onClose={vi.fn()} />);
+            await user.type(screen.getByLabelText(/Message/i), 'Hello');
+            await user.click(screen.getByRole('button', { name: /Send Message/i }));
+            expect(await screen.findByText('Message Sent!')).toBeInTheDocument();
+
+            await user.keyboard('{Escape}');
+            rerender(<ContactTeacherModal isOpen={false} onClose={vi.fn()} />);
+            rerender(<ContactTeacherModal isOpen={true} onClose={vi.fn()} />);
+
+            expect(screen.getByLabelText(/Message/i)).toHaveValue('');
+        });
+
+        it('keeps the draft after a failed send', async () => {
+            const user = userEvent.setup();
+            client.post.mockRejectedValueOnce(new Error('Network Error'));
+            render(<ContactTeacherModal isOpen={true} onClose={vi.fn()} />);
+            await user.type(screen.getByLabelText(/Message/i), 'Hello');
+            await user.click(screen.getByRole('button', { name: /Send Message/i }));
+            await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+            expect(screen.getByLabelText(/Message/i)).toHaveValue('Hello');
         });
 
         it('closes on Escape from the confirmation too', async () => {
