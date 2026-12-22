@@ -5,6 +5,7 @@ import { useUsersManagement, buildUsersCacheKey } from './useUsersManagement';
 import { server } from '../test/mocks/server';
 import { http, HttpResponse } from 'msw';
 import toast from 'react-hot-toast';
+import client from '../api/client';
 
 const RealFormData = window.FormData;
 
@@ -21,9 +22,22 @@ vi.mock('../utils/confirm', () => ({
     showConfirm: vi.fn()
 }));
 
+// A real form, so the hook reads the same FormData it gets from a browser submit.
+const makeForm = (fields) => {
+  const form = document.createElement('form');
+  Object.entries(fields).forEach(([name, value]) => {
+    const input = document.createElement('input');
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  });
+  return { preventDefault: vi.fn(), target: form };
+};
+
 describe('useUsersManagement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.FormData = RealFormData;
     adminCache.clear();
     showConfirm.mockResolvedValue(true);
 
@@ -90,28 +104,21 @@ describe('useUsersManagement', () => {
   });
 
   it('handles user creation', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-    
-    const fakeEvent = {
-      preventDefault: vi.fn(),
-      target: {
-        elements: { username: { value: 'newuser' }, password: { value: 'pass' } }
-      }
-    };
-    
-    // Polyfill FormData for the test
-    window.FormData = class {
-      constructor() { this.data = new Map(); }
-      append(k, v) { this.data.set(k, v); }
-      get(k) { return this.data.get(k) || (fakeEvent.target.elements[k] ? fakeEvent.target.elements[k].value : null); }
-      set(k, v) { this.data.set(k, v); }
-    };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => { result.current.setActiveModal('create'); });
 
     await act(async () => {
-      await result.current.handleCreateUser(fakeEvent);
+      await result.current.handleCreateUser(makeForm({ username: ' NewUser ', password: 'pass', role: 'parent' }));
     });
-    
-    
+
+    const [, body] = postSpy.mock.calls.find(([target]) => target === '/api/admin/create_user');
+    expect(body.get('username')).toBe('NewUser');
+    expect(body.get('password')).toBe('pass');
+    expect(body.get('role')).toBe('parent');
+    expect(result.current.formErrors).toEqual({});
+    expect(result.current.activeModal).toBeNull();
   });
 
   it('validates user creation fields', async () => {
@@ -135,16 +142,19 @@ describe('useUsersManagement', () => {
   });
 
   it('handles adjust ducks', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-    
-    const fakeEvent = { preventDefault: vi.fn(), target: {} };
-    window.FormData = class { get() { return '10'; } };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => { result.current.setActiveModal('ducks'); });
 
     await act(async () => {
-      await result.current.handleAdjustDucks(fakeEvent);
+      await result.current.handleAdjustDucks(makeForm({ username: 'testuser', amount: '10' }));
     });
-    
-    
+
+    const [, body] = postSpy.mock.calls.find(([target]) => target === '/api/admin/adjust_ducks');
+    expect(body.get('username')).toBe('testuser');
+    expect(body.get('amount')).toBe('10');
+    expect(result.current.activeModal).toBeNull();
   });
 
   it('validates adjust ducks amount', async () => {
@@ -161,16 +171,19 @@ describe('useUsersManagement', () => {
   });
 
   it('handles adjust packets', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-    
-    const fakeEvent = { preventDefault: vi.fn(), target: {} };
-    window.FormData = class { get() { return '10'; } };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => { result.current.setActiveModal('packets'); });
 
     await act(async () => {
-      await result.current.handleAdjustPackets(fakeEvent);
+      await result.current.handleAdjustPackets(makeForm({ username: 'testuser', amount: '3' }));
     });
-    
-    
+
+    const [, body] = postSpy.mock.calls.find(([target]) => target === '/api/admin/adjust_packets');
+    expect(body.get('username')).toBe('testuser');
+    expect(body.get('amount')).toBe('3');
+    expect(result.current.activeModal).toBeNull();
   });
 
   it('validates reset password - passwords do not match', async () => {
@@ -193,38 +206,37 @@ describe('useUsersManagement', () => {
   });
 
   it('handles reset password success - passwords match', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-
-    const makeFormData = (entries) => ({
-      [Symbol.iterator]: function* () { for (const e of entries) yield e; }
-    });
-    const fakeFormData = makeFormData([
-      ['username', 'testuser'],
-      ['new_password', 'secret123'],
-      ['confirm_password', 'secret123'],
-    ]);
-    window.FormData = vi.fn(function () { return fakeFormData; });
-
-    const fakeEvent = { preventDefault: vi.fn(), target: {} };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => { result.current.setActiveModal('reset'); });
 
     await act(async () => {
-      await result.current.handleResetPassword(fakeEvent);
+      await result.current.handleResetPassword(makeForm({
+        username: 'testuser',
+        new_password: 'secret123',
+        confirm_password: 'secret123',
+      }));
     });
 
-    
+    expect(postSpy).toHaveBeenCalledWith('/api/admin/reset_password', { username: 'testuser', new_password: 'secret123' });
+    expect(result.current.formErrors).toEqual({});
+    expect(result.current.activeModal).toBeNull();
   });
 
-
   it('handles remove user', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-    
-    window.FormData = class { append() {} };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    const getSpy = vi.spyOn(client, 'get');
 
     await act(async () => {
       await result.current.handleRemoveUser('testuser');
     });
-    
-    
+
+    const [, body] = postSpy.mock.calls.find(([target]) => target === '/api/admin/remove_user');
+    expect(body.get('username')).toBe('testuser');
+    await waitFor(() => expect(getSpy).toHaveBeenCalledWith(expect.stringContaining('/api/admin/users')));
   });
 
   it('fetches parent children', async () => {
@@ -239,13 +251,16 @@ describe('useUsersManagement', () => {
   });
 
   it('toggles child link', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-    
+
     await act(async () => {
       await result.current.handleToggleChildLink(1, 2, false);
     });
-    
-    
+
+    expect(postSpy).toHaveBeenCalledWith('/api/admin/parents/1/link/2');
+    expect(result.current.parentChildren).toEqual([{ id: 2, username: 'child' }]);
+    expect(result.current.formLoading).toBe(false);
   });
 
   it('fetches connection card', async () => {

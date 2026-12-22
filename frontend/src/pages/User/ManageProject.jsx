@@ -7,6 +7,7 @@ import './ManageProject.css';
 import SmartImage from '../../components/common/SmartImage';
 import ScreenRecorder from '../../components/common/ScreenRecorder';
 import Skeleton from '../../components/common/Skeleton';
+import EmptyState from '../../components/common/EmptyState';
 import ModelViewer from '../../components/common/ModelViewer';
 import ProjectFileList from './ProjectFileList';
 import { formatStaticUrl } from '../../utils/formatters';
@@ -50,6 +51,7 @@ const ManageProject = () => {
         clearProjectVideo,
         isCustomImage,
         error,
+        retryLoad,
         projectType,
         existingFiles,
         pendingFiles,
@@ -155,6 +157,15 @@ const ManageProject = () => {
 
     if (error === 'forbidden') return <AccessDenied />;
     if (error === 'not_found') return <NotFound message="The project you are looking for does not exist or you do not have permission to view it." />;
+
+    if (error === 'load_failed') return (
+        <EmptyState
+            icon={AlertCircle}
+            title="Failed to load project"
+            titleAs="h1"
+            action={<button type="button" className="btn-primary" onClick={retryLoad}>Try again</button>}
+        />
+    );
 
     const feedback = getFeedbackStyle(projectData.status);
     const is3d = projectType === '3d';
@@ -391,7 +402,7 @@ const ManageProject = () => {
                                     <div className="media-input-card">
                                         <div className="media-card-header">
                                             <h4><FileCode size={16} /> Source Files</h4>
-                                            <InfoTooltip text="Add your code files, or a whole project folder to keep its folders. Hidden folders, node_modules, venv and __pycache__ are left out." />
+                                            <InfoTooltip text="Add your code files, or a whole project folder to keep its folders. Hidden files and folders, node_modules, venv and __pycache__ are left out." />
                                         </div>
                                         <div className="upload-actions-row">
                                             <label className="file-upload-btn secondary-upload">

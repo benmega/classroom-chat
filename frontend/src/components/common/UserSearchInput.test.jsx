@@ -310,7 +310,7 @@ describe('UserSearchInput', () => {
         expect(onSelect).toHaveBeenCalledWith(alice);
     });
 
-    it('logs search failures and leaves an empty, idle input', async () => {
+    it('logs search failures and says the search failed', async () => {
         client.get.mockRejectedValue(new Error('boom'));
         renderInput();
 
@@ -318,7 +318,21 @@ describe('UserSearchInput', () => {
 
         await waitFor(() => expect(console.error).toHaveBeenCalled());
         await waitFor(() => expect(spinner()).toBeNull());
-        expect(dropdown()).toBeNull();
+        expect(screen.getByRole('status')).toHaveTextContent('Could not search, try again');
+        expect(screen.queryByRole('listbox')).toBeNull();
+    });
+
+    it('says when nothing matches, and drops the previous matches while typing', async () => {
+        client.get.mockResolvedValueOnce({ data: { data: { users: [alice] } } });
+        client.get.mockResolvedValueOnce({ data: { data: { users: [] } } });
+        renderInput();
+
+        type('al');
+        await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument());
+
+        type('alx');
+        expect(screen.queryByRole('option')).toBeNull();
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No users found'));
     });
 
     it('aborts the in-flight search on unmount without touching state afterwards', async () => {

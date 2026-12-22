@@ -28,6 +28,8 @@ const UserSearchInput = ({
     const [isLoading, setIsLoading] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(-1);
+    // Why the list is empty after a search: no match, or the request failed
+    const [notice, setNotice] = useState('');
     const containerRef = useRef(null);
     // Ties the input to the listbox (aria-controls) and its options (aria-activedescendant).
     const listId = useId();
@@ -55,6 +57,7 @@ const UserSearchInput = ({
             // Only fetch if query is long enough
             if (query.trim().length < minChars) {
                 setResults([]);
+                setNotice('');
                 setIsOpen(false);
                 setIsLoading(false);
                 return;
@@ -70,12 +73,15 @@ const UserSearchInput = ({
                 if (cancelled) return;
                 const data = response.data.data?.users || response.data.users || [];
                 setResults(data);
-                setIsOpen(!dismissedRef.current && data.length > 0);
+                setNotice(data.length === 0 ? 'No users found' : '');
+                setIsOpen(!dismissedRef.current);
                 setSelectedIndex(-1);
             } catch (error) {
                 if (cancelled) return;
                 console.error('Error fetching search results:', error);
                 setResults([]);
+                setNotice('Could not search, try again');
+                setIsOpen(!dismissedRef.current);
             } finally {
                 // A newer run is responsible for the loading state once this one is stale.
                 if (!cancelled) setIsLoading(false);
@@ -160,6 +166,9 @@ const UserSearchInput = ({
         setQuery(newVal);
         if (onChange) onChange(newVal);
         setSelectedIndex(-1);
+        // Matches of the previous text must not stay pickable while the new search runs
+        setResults([]);
+        setNotice('');
         dismissedRef.current = false;
         if (newVal.trim().length >= minChars) {
             setIsOpen(true);
@@ -171,6 +180,7 @@ const UserSearchInput = ({
         setQuery('');
         if (onChange) onChange('');
         setResults([]);
+        setNotice('');
         setIsOpen(false);
     };
 
@@ -206,6 +216,12 @@ const UserSearchInput = ({
                     ) : null}
                 </div>
             </div>
+
+            {isOpen && !isLoading && notice && results.length === 0 && (
+                <div role="status" className={`search-results-dropdown-common ${dropdownClassName}`}>
+                    <p className="search-notice-common">{notice}</p>
+                </div>
+            )}
 
             {isListOpen && (
                 <div id={listId} role="listbox" aria-label={placeholder} className={`search-results-dropdown-common ${dropdownClassName}`}>

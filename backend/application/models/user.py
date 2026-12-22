@@ -28,6 +28,7 @@ PRONOUN_FORMS = {
     "they/them": ("they", "them", "their"),
 }
 DEFAULT_PRONOUNS = "they/them"
+RESERVED_SLUGS = frozenset({"edit", "settings"})
 
 
 def default_nickname(context):
@@ -457,7 +458,8 @@ class User(db.Model):
         counter = 1
         # The user's own current slug is not a collision (no id yet on a new user)
         taken = User.query.filter(User.id != self.id) if self.id else User.query
-        while taken.filter_by(slug=slug).first() is not None:
+        # /profile/edit and /profile/settings are redirects, so those slugs can never be shown.
+        while slug in RESERVED_SLUGS or taken.filter_by(slug=slug).first() is not None:
             slug = f"{base_slug}-{counter}"
             counter += 1
 

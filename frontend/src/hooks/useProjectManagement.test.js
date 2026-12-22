@@ -160,8 +160,42 @@ describe('useProjectManagement', () => {
 
         client.get.mockRejectedValue(new Error('Network Error'));
         const broken = await mountProject();
-        expect(broken.result.current.error).toBeNull();
-        expect(toast.error).toHaveBeenCalledWith('Failed to load project details.');
+        expect(broken.result.current.error).toBe('load_failed');
+        consoleError.mockRestore();
+    });
+
+    it('retries a failed load and shows the project once it arrives', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        client.get.mockRejectedValue(new Error('Network Error'));
+        const { result } = await mountProject();
+        expect(result.current.error).toBe('load_failed');
+
+        serveProject();
+        await act(async () => {
+            result.current.retryLoad();
+            await new Promise(r => setTimeout(r, 10));
+        });
+
+        expect(result.current.error).toBeNull();
+        expect(result.current.projectData.name).toBe('Proj 1');
+        consoleError.mockRestore();
+    });
+
+    it('still loads the project when only the templates fail', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        client.get.mockImplementation((url) => {
+            if (url === '/api/project-templates') return Promise.reject(new Error('down'));
+            if (url === '/user/project/edit/1') {
+                return Promise.resolve({ data: { status: 'success', data: { project: { name: 'Proj 1', user_id: '2' } } } });
+            }
+            return Promise.resolve({ data: { data: { students: [] } } });
+        });
+
+        const { result } = await mountProject();
+
+        expect(result.current.error).toBeNull();
+        expect(result.current.projectData.name).toBe('Proj 1');
+        expect(toast.error).toHaveBeenCalledWith('Failed to load project templates.');
         consoleError.mockRestore();
     });
 
@@ -257,6 +291,41 @@ describe('useProjectManagement', () => {
 
         expect(extractVideoThumbnail).toHaveBeenCalledWith(file);
         expect(toast.success).toHaveBeenCalledWith('Generated thumbnail from video!');
+    });
+
+    it('drops the cover made from a video when the video is removed', async () => {
+        client.get.mockResolvedValue(null);
+        const { result } = renderHook(() => useProjectManagement());
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        const file = new File([''], 'vid.mp4', { type: 'video/mp4' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_video', files: [file] } });
+        });
+        expect(result.current.imagePreview).toBe('blob:url');
+
+        act(() => { result.current.clearProjectVideo(); });
+
+        expect(result.current.projectVideo).toBeNull();
+        expect(result.current.imagePreview).toBeNull();
+    });
+
+    it('keeps a cover the student picked when the video is removed', async () => {
+        client.get.mockResolvedValue(null);
+        const { result } = renderHook(() => useProjectManagement());
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        const image = new File([''], 'cover.png', { type: 'image/png' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_image', files: [image] } });
+        });
+        const video = new File([''], 'vid.mp4', { type: 'video/mp4' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_video', files: [video] } });
+        });
+        act(() => { result.current.clearProjectVideo(); });
+
+        expect(result.current.imagePreview).toBe('blob:url');
     });
 
     it('handles recorded video and triggers immediate download', async () => {
@@ -1183,6 +1252,29 @@ describe('useProjectManagement', () => {
 
             const sent = client.post.mock.calls[0][1];
             expect(sent.get('template_id')).toBe('77');
+        });
+
+        it('keeps what the student typed when the name matches a template, and fills the empty fields', async () => {
+            serveProject({
+                project: { id: 1, name: 'My Own', user_id: '2', code_snippet: 'mine()' },
+                templates: {
+                    'Full Template': {
+                        id: 15,
+                        link: 'https://demo.example.com',
+                        github_link: 'https://github.com/example/repo',
+                        code_snippet: 'print("hi")',
+                    },
+                },
+            });
+            const { result } = await mountProject();
+
+            act(() => {
+                result.current.handleInputChange({ target: { name: 'name', value: 'full template' } });
+            });
+
+            expect(result.current.projectData.code_snippet).toBe('mine()');
+            expect(result.current.projectData.link).toBe('https://demo.example.com');
+            expect(result.current.projectData.github_link).toBe('https://github.com/example/repo');
         });
 
         it('copies link, github_link, code_snippet, and image_url from template and clears video via clearProjectVideo', async () => {

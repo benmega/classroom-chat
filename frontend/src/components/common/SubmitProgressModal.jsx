@@ -163,10 +163,12 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
             } else {
                 toast.error(getErrorMessage(error, 'An error occurred during submission.'));
                 // A certificate the server turned away (bad link, no matching course, wrong
-                // file type) keeps the form filled in so only that part needs fixing.
+                // file type) keeps the form filled in so only that part needs fixing. A challenge
+                // link is cleared only when the server rejected it: a dropped connection or a
+                // 5xx says nothing about the link, so it stays to be sent again.
                 const status = error.response?.status;
-                const rejectedCertificate = isCertificate && status >= 400 && status < 500;
-                if (!rejectedCertificate) setUrl('');
+                const rejectedByServer = status >= 400 && status < 500;
+                if (!isCertificate && rejectedByServer) setUrl('');
             }
         } finally {
             setIsSubmitting(false);
@@ -249,6 +251,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                                     <input 
                                         type="url" 
                                         id="url"
+                                        aria-label="Link"
                                         value={url}
                                         onChange={(e) => setUrl(e.target.value)}
                                         placeholder="Paste link here..." 
@@ -268,6 +271,8 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                                         <input 
                                             type="file" 
                                             id="certificate-file"
+                                            aria-label="Certificate PDF"
+                                            aria-describedby="certificate-file-note"
                                             accept=".pdf"
                                             required
                                             onChange={(e) => setFile(e.target.files[0])}
@@ -275,7 +280,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                                             style={{ fontSize: '1rem', padding: '0.75rem', borderRadius: 'var(--radius-md)' }}
                                         />
                                     </div>
-                                    <span className="submit-cert-note" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.25rem', display: 'block' }}>
+                                    <span id="certificate-file-note" className="submit-cert-note" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.25rem', display: 'block' }}>
                                         Please upload the certificate PDF
                                     </span>
                                 </div>

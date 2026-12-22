@@ -106,6 +106,7 @@ const ModelViewer = forwardRef(function ModelViewer({
     const stageRef = useRef(null);
     const viewerRef = useRef(null);
     const messageId = useId();
+    const keysId = useId();
     const prefersReducedMotion = useMediaQuery(REDUCED_MOTION);
     const coarsePointer = useMediaQuery(COARSE_POINTER);
     const rotates = Boolean(autoRotate) && !prefersReducedMotion;
@@ -224,17 +225,16 @@ const ModelViewer = forwardRef(function ModelViewer({
     ].filter(Boolean).join(' ');
 
     return (
-        // role="img" (the contract) keeps a screen reader on the label; the element itself takes keyboard
-        // focus once the model can be turned, so the arrow keys work without a pointer.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+        // The element takes keyboard focus once the model can be turned, so the arrow keys work without a
+        // pointer. An image hides its children from a screen reader, so it is a labelled group whenever it
+        // holds the download link or the key hints, and an image otherwise.
         <div
             className={classes}
             style={style}
-            role="img"
+            role={canInteract || status === 'error' ? 'group' : 'img'}
             aria-label={label}
             aria-busy={status === 'loading' || undefined}
-            aria-describedby={status === 'error' ? messageId : undefined}
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            aria-describedby={status === 'error' ? messageId : (canInteract ? keysId : undefined)}
             tabIndex={canInteract ? 0 : undefined}
             onKeyDown={canInteract ? handleKeyDown : undefined}
         >
@@ -253,7 +253,7 @@ const ModelViewer = forwardRef(function ModelViewer({
                         <Rotate3d size={14} aria-hidden="true" />
                         {coarsePointer ? 'Drag to rotate, pinch to zoom' : 'Drag to rotate, scroll to zoom'}
                     </p>
-                    <p className="model-viewer__hint model-viewer__hint--keys">
+                    <p id={keysId} className="model-viewer__hint model-viewer__hint--keys">
                         Arrow keys rotate, + and - zoom, Home resets
                     </p>
                 </>

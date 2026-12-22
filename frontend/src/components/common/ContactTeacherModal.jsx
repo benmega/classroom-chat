@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events */
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { X, Send, MessageSquare } from "lucide-react";
 import client from "../../api/client";
 import { getErrorMessage } from "../../utils/apiError";
@@ -14,17 +14,28 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
     const [sent, setSent] = useState(false);
     const dialogRef = useRef(null);
     const sendInFlightRef = useRef(false);
+    const sentCloseRef = useRef(null);
     const isPhone = useMediaQuery("(max-width: 800px)");
 
+    // Closing keeps the draft; it is cleared on send or by Cancel.
     const handleClose = () => {
-        setSubject("");
-        setBody("");
         setSent(false);
         onClose();
     };
 
-    // Escape closes (and clears the draft like the buttons do), Tab stays inside, and focus goes back to the opener.
+    const handleDiscard = () => {
+        setSubject("");
+        setBody("");
+        handleClose();
+    };
+
+    // Escape closes and keeps the draft, Tab stays inside, and focus goes back to the opener.
     useModalA11y({ isOpen, onClose: handleClose, containerRef: dialogRef });
+
+    // The form (and the focused Send button) is replaced on success: keep focus inside the dialog.
+    useEffect(() => {
+        if (sent) sentCloseRef.current?.focus();
+    }, [sent]);
 
     if (!isOpen) return null;
 
@@ -36,6 +47,8 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
         setIsSending(true);
         try {
             await client.post("/api/parents/contact-teacher", { subject: subject.trim(), body: body.trim() });
+            setSubject("");
+            setBody("");
             setSent(true);
             toast.success("Message sent to teacher!");
         } catch (err) {
@@ -95,13 +108,13 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
                 </div>
 
                 {sent ? (
-                    <div className="ct-sent" style={{ textAlign: "center", padding: "1.5rem 0" }}>
-                        <div style={{ fontSize: "2.5rem", marginBottom: "0.75rem" }}>✅</div>
+                    <div className="ct-sent" role="status" style={{ textAlign: "center", padding: "1.5rem 0" }}>
+                        <div aria-hidden="true" style={{ fontSize: "2.5rem", marginBottom: "0.75rem" }}>✅</div>
                         <h4 style={{ margin: "0 0 0.5rem", color: "var(--text-primary)" }}>Message Sent!</h4>
                         <p className="ct-sentmsg" style={{ margin: "0 0 1.5rem", color: "var(--text-muted)", fontSize: "0.875rem", lineHeight: 1.5 }}>
                             The teacher has received your message and will follow up with you.
                         </p>
-                        <button className="btn-secondary" onClick={handleClose} style={{ justifyContent: "center" }}>
+                        <button ref={sentCloseRef} className="btn-secondary" onClick={handleClose} style={{ justifyContent: "center" }}>
                             Close
                         </button>
                     </div>
@@ -171,7 +184,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
                             <button
                                 type="button"
                                 className="btn-secondary"
-                                onClick={handleClose}
+                                onClick={handleDiscard}
                                 style={{ flex: 1, justifyContent: "center", fontSize: "0.875rem" }}
                             >
                                 Cancel

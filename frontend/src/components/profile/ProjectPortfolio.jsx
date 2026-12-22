@@ -89,7 +89,7 @@ const ProjectPortfolio = ({ projects, isOwner, setSelectedProject, studentId }) 
                                         </span>
                                     ) : project.status === 'pending' ? (
                                         <span className="in-progress-badge" title="Pending Admin Approval">
-                                            <Clock size={12} /> In Progress
+                                            <Clock size={12} /> Awaiting review
                                         </span>
                                     ) : null}
                                     <ThumbFileHints project={project} />

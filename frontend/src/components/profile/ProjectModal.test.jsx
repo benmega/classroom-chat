@@ -104,11 +104,12 @@ describe('ProjectModal Component', () => {
     expect(screen.getByTitle('Project Video Presentation')).toHaveAttribute('src', 'https://player.vimeo.com/video/76979871');
   });
 
-  it('plays a Vimeo link without a video id in the plain video player', () => {
+  it('links a video page that cannot be embedded or played', () => {
     render(<ProjectModal project={{ ...mockProject, video_url: 'https://vimeo.com/channels/staffpicks' }} onClose={mockOnClose} />);
 
     expect(screen.queryByTitle('Project Video Presentation')).not.toBeInTheDocument();
-    expect(document.querySelector('video')).toHaveAttribute('src', 'https://vimeo.com/channels/staffpicks');
+    expect(document.querySelector('video')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /open video/i })).toHaveAttribute('href', 'https://vimeo.com/channels/staffpicks');
   });
 
   it('renders SmartImage fallback when video_url is absent', () => {

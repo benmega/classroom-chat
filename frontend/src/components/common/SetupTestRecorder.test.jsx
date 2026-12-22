@@ -169,6 +169,25 @@ describe('SetupTestRecorder', () => {
         expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
     });
 
+    it('announces the phases and reads the microphone level as a word', async () => {
+        const { container } = render(<SetupTestRecorder includeMicrophone onBack={vi.fn()} durationMs={50} />);
+
+        expect(screen.getByRole('status')).toHaveTextContent('Starting camera');
+        expect(screen.getByRole('meter', { name: 'Microphone level' })).toHaveAttribute('aria-valuetext', 'quiet');
+
+        await screen.findByLabelText('Test clip playback');
+        expect(container.querySelector('[role="status"]')).toHaveTextContent('Test finished');
+    });
+
+    it('keeps focus on the page when Test Again replaces its own button', async () => {
+        const { container } = render(<SetupTestRecorder includeMicrophone onBack={vi.fn()} durationMs={50} />);
+        await screen.findByLabelText('Test clip playback');
+
+        fireEvent.click(screen.getByRole('button', { name: /Test Again/ }));
+
+        expect(container.querySelector('.setup-test')).toHaveFocus();
+    });
+
     it('stops the camera when the student leaves mid-test', async () => {
         const { unmount } = render(<SetupTestRecorder includeMicrophone onBack={vi.fn()} durationMs={60000} />);
         await waitFor(() => expect(FakeMediaRecorder.instances).toHaveLength(1));

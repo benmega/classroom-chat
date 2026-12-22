@@ -37,6 +37,12 @@ const isSkippedInFolder = (file) => {
     return name.startsWith('.') || folders.slice(1).some((folder) => folder.startsWith('.') || SKIPPED_FOLDERS.has(folder));
 };
 
+// A template's value for a text field replaces the current one only when the student has typed nothing
+// there, or still has the previous template's own value
+const fillUnlessTyped = (current, fromTemplate, fromPrevTemplate) => (
+    fromTemplate != null && (!current || current === fromPrevTemplate) ? fromTemplate : current
+);
+
 const SNAPSHOT_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
 export const useProjectManagement = () => {
@@ -69,6 +75,7 @@ export const useProjectManagement = () => {
     const [projectVideo, setProjectVideo] = useState(null);
     const [isCustomImage, setIsCustomImage] = useState(false);
     const [error, setError] = useState(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [projectType, setProjectTypeState] = useState('code');
     const [existingFiles, setExistingFiles] = useState([]);
     const [pendingFiles, setPendingFiles] = useState(NO_PENDING_FILES);
@@ -86,6 +93,8 @@ export const useProjectManagement = () => {
     const modelPreviewRef = useRef({ file: null, url: null });
     // isCustomImage for a model snapshot that resolves after the student picked a cover of their own
     const customCoverRef = useRef(false);
+    // The cover made from the picked video, and the preview it replaced, so Remove can undo it
+    const videoCoverRef = useRef(null);
     const nextLocalFileIdRef = useRef(1);
     const submitInFlightRef = useRef(false);
     const initialTemplateIdRef = useRef(null);
@@ -133,11 +142,17 @@ export const useProjectManagement = () => {
     useEffect(() => {
         const fetchData = async () => {
             setIsLoading(true);
+            setError(null);
             try {
                 const [studentRes, projectRes, templatesRes] = await Promise.all([
                     isAdmin ? client.get('/user/project/new') : Promise.resolve(null),
                     projectId ? client.get(`/user/project/edit/${projectId}`) : Promise.resolve(null),
-                    client.get('/api/project-templates')
+                    // Templates only fill in defaults: without them the project still loads
+                    client.get('/api/project-templates').catch((err) => {
+                        console.error('Error fetching project templates:', err);
+                        toast.error('Failed to load project templates.');
+                        return null;
+                    })
                 ]);
 
                 const fetchedTemplates = templatesRes?.data?.data?.templates || {};
@@ -194,7 +209,7 @@ export const useProjectManagement = () => {
                 } else if (error.response?.status === 404) {
                     setError('not_found');
                 } else {
-                    toast.error('Failed to load project details.');
+                    setError('load_failed');
                 }
             } finally {
                 setIsLoading(false);
@@ -202,7 +217,9 @@ export const useProjectManagement = () => {
         };
 
         fetchData();
-    }, [projectId, isAdmin, revokePreviewBlob]);
+    }, [projectId, isAdmin, revokePreviewBlob, loadAttempt]);
+
+    const retryLoad = useCallback(() => setLoadAttempt(n => n + 1), []);
 
     const adjustTextareaHeight = (target) => {
         if (!target) return;
@@ -229,9 +246,9 @@ export const useProjectManagement = () => {
                     description: (!prev.description || prev.description === prevTmpl?.description)
                         ? (tmpl.description || '')
                         : prev.description,
-                    link: tmpl.link ?? prev.link,
-                    github_link: tmpl.github_link ?? prev.github_link,
-                    code_snippet: tmpl.code_snippet ?? prev.code_snippet,
+                    link: fillUnlessTyped(prev.link, tmpl.link, prevTmpl?.link),
+                    github_link: fillUnlessTyped(prev.github_link, tmpl.github_link, prevTmpl?.github_link),
+                    code_snippet: fillUnlessTyped(prev.code_snippet, tmpl.code_snippet, prevTmpl?.code_snippet),
                 }));
                 if (!isCustomImage && tmpl.image_url) {
                     setImagePreview(formatStaticUrl(tmpl.image_url));
@@ -284,6 +301,13 @@ export const useProjectManagement = () => {
         if (type) setProjectTypeState(type);
     };
 
+    // Only the first video cover remembers what it replaced; a later one replaces a cover made by the last
+    const keepPreviousPreview = (previous) => {
+        if (!videoCoverRef.current) {
+            videoCoverRef.current = { previous: previous === previewBlobRef.current ? null : previous };
+        }
+    };
+
     const handleFileChange = async (e) => {
         const { name, files } = e.target;
         if (files && files[0]) {
@@ -292,14 +316,18 @@ export const useProjectManagement = () => {
                 setPreviewFromFile(files[0]);
                 setIsCustomImage(true);
                 customCoverRef.current = true;
+                videoCoverRef.current = null;
             } else if (name === 'project_video') {
                 setProjectVideo(files[0]);
                 
                 if (!isCustomImage) {
                     try {
+                        const previousPreview = imagePreview;
                         const thumbnailBlob = await extractVideoThumbnail(files[0]);
                         const thumbnailFile = new File([thumbnailBlob], "video_thumbnail.jpg", { type: "image/jpeg" });
+                        if (customCoverRef.current) return;
                         setProjectImage(thumbnailFile);
+                        keepPreviousPreview(previousPreview);
                         setPreviewFromFile(thumbnailFile);
                         toast.success('Generated thumbnail from video!');
                     } catch (err) {
@@ -327,9 +355,12 @@ export const useProjectManagement = () => {
         
         if (!isCustomImage) {
             try {
+                const previousPreview = imagePreview;
                 const thumbnailBlob = await extractVideoThumbnail(file);
                 const thumbnailFile = new File([thumbnailBlob], "video_thumbnail.jpg", { type: "image/jpeg" });
+                if (customCoverRef.current) return;
                 setProjectImage(thumbnailFile);
+                keepPreviousPreview(previousPreview);
                 setPreviewFromFile(thumbnailFile);
                 toast.success('Generated thumbnail from recording!');
             } catch (err) {
@@ -429,6 +460,7 @@ export const useProjectManagement = () => {
         const cover = new File([blob], `model_cover.${extension}`, { type: blob.type || 'image/png' });
         setProjectImage(cover);
         setPreviewFromFile(cover);
+        videoCoverRef.current = null;
         toast.success('Made a cover image from your 3D model!');
         return true;
     }, [setPreviewFromFile]);
@@ -532,6 +564,13 @@ export const useProjectManagement = () => {
 
     const clearProjectVideo = () => {
         setProjectVideo(null);
+        // A cover made from that video goes with it; one the student picked stays
+        if (videoCoverRef.current && !customCoverRef.current) {
+            setProjectImage(null);
+            revokePreviewBlob();
+            setImagePreview(videoCoverRef.current.previous);
+        }
+        videoCoverRef.current = null;
     };
 
     const handleDelete = async () => {
@@ -574,6 +613,7 @@ export const useProjectManagement = () => {
         projectVideo,
         isCustomImage,
         error,
+        retryLoad,
         projectType: effectiveProjectType,
         setProjectType,
         existingFiles,
