@@ -228,14 +228,15 @@ const AdminClassDashboard = () => {
     };
 
     const handleUpdateName = async () => {
-        if (!editNameValue.trim() || editNameValue === classroom.name) {
+        const name = editNameValue.trim();
+        if (!name || name === classroom.name) {
             setIsEditingName(false);
             return;
         }
         setFormLoading(true);
         try {
             const res = await client.put(`/api/admin/classrooms/${classId}`, { 
-                name: editNameValue,
+                name,
                 language: classroom.language
             });
             if (res.data.status === 'success' || res.data.success) {

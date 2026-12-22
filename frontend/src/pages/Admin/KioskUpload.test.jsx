@@ -102,6 +102,25 @@ describe('KioskUpload Component', () => {
         });
     });
 
+    it('keeps the next student picked while an earlier upload finishes', async () => {
+        let finishFirst;
+        client.post.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
+        client.post.mockResolvedValueOnce({ data: { success: true } });
+
+        render(<KioskUpload />);
+        fireEvent.click(await screen.findByText('Alice'));
+        fireEvent.click(await screen.findByText('Mock Capture'));
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
+
+        fireEvent.click(screen.getByText('Bob'));
+        finishFirst({ data: { success: true } });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        fireEvent.click(screen.getByText('Mock Capture'));
+
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(2));
+        expect(client.post.mock.calls[1][1].get('student_id')).toBe('2');
+    });
+
     it('shows the reason the server gives when the classroom cannot be loaded', async () => {
         client.get.mockRejectedValue({ response: { status: 404, data: { error: 'Classroom not found' } } });
         vi.spyOn(console, 'error').mockImplementation(() => {});

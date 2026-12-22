@@ -204,13 +204,11 @@ describe('AdminClassDashboard', () => {
         });
     });
 
-    it.skip('updates classroom settings', async () => {
+    it('saves the classroom name without leading or trailing spaces', async () => {
         mockClassroomApi({
             id: 'cls123',
             name: 'Python Level 1',
             language: 'python',
-            url: 'http://example.com',
-            course_id: '',
             students: [],
             course_assignments: []
         });
@@ -221,16 +219,11 @@ describe('AdminClassDashboard', () => {
             expect(screen.getByText('Python Level 1')).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Edit classroom name' }));
+        fireEvent.change(screen.getByLabelText('Classroom name'), { target: { value: '  New Name  ' } });
 
-        const nameInput = screen.getByDisplayValue('Python Level 1');
-        fireEvent.change(nameInput, { target: { value: 'New Name' } });
-
-        client.put.mockResolvedValueOnce({
-            data: { success: true, message: 'Updated' }
-        });
-
-        fireEvent.click(screen.getByRole('button', { name: /Save Settings/i }));
+        client.put.mockResolvedValueOnce({ data: { success: true, message: 'Updated' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save classroom name' }));
 
         await waitFor(() => {
             expect(client.put).toHaveBeenCalledWith('/api/admin/classrooms/cls123', expect.objectContaining({
@@ -238,13 +231,13 @@ describe('AdminClassDashboard', () => {
                 language: 'python'
             }));
         });
-        
     });
 
-    it.skip('deletes the classroom when confirmed', async () => {
+    it('does not save a name that only differs by surrounding spaces', async () => {
         mockClassroomApi({
             id: 'cls123',
             name: 'Python Level 1',
+            language: 'python',
             students: [],
             course_assignments: []
         });
@@ -255,52 +248,11 @@ describe('AdminClassDashboard', () => {
             expect(screen.getByText('Python Level 1')).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Edit classroom name' }));
+        fireEvent.change(screen.getByLabelText('Classroom name'), { target: { value: ' Python Level 1 ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save classroom name' }));
 
-        const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => true);
-
-        client.delete.mockResolvedValueOnce({
-            data: { success: true, message: 'Deleted' }
-        });
-
-        fireEvent.click(screen.getByRole('button', { name: /Delete Classroom/i }));
-
-        expect(confirmSpy).toHaveBeenCalled();
-        await waitFor(() => {
-            expect(client.delete).toHaveBeenCalledWith('/api/admin/classrooms/cls123');
-        });
-        
-        expect(mockNavigate).toHaveBeenCalledWith('/admin/classes');
-
-        confirmSpy.mockRestore();
-    });
-
-    it.skip('cancels classroom deletion when confirmation is rejected', async () => {
-        mockClassroomApi({
-            id: 'cls123',
-            name: 'Python Level 1',
-            students: [],
-            course_assignments: []
-        });
-
-        renderWithRouter(<AdminClassDashboard />);
-
-        await waitFor(() => {
-            expect(screen.getByText('Python Level 1')).toBeInTheDocument();
-        });
-
-        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
-
-        const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => false);
-
-        fireEvent.click(screen.getByRole('button', { name: /Delete Classroom/i }));
-
-        expect(confirmSpy).toHaveBeenCalled();
-        expect(client.delete).not.toHaveBeenCalled();
-        
-        expect(mockNavigate).not.toHaveBeenCalled();
-
-        confirmSpy.mockRestore();
+        expect(client.put).not.toHaveBeenCalled();
     });
 
     it('renders connected courses in the classwork tab', async () => {
