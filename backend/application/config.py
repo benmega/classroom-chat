@@ -126,7 +126,10 @@ class Config:
     ALLOWED_EXTENSIONS: ClassVar[set[str]] = {"png", "jpg", "jpeg", "gif", "webp"}
     ALLOWED_VIDEO_EXTENSIONS: ClassVar[set[str]] = {"mp4", "mov", "avi", "wmv", "mkv", "webm"}
     SUBMISSION_BLOCKED_EXTENSIONS: ClassVar[set[str]] = {
-        "exe", "bat", "cmd", "sh", "msi", "vbs", "ps1"
+        "exe", "bat", "cmd", "com", "scr", "pif", "msi", "msp", "dll", "cpl",
+        "hta", "lnk", "url", "inf", "reg", "jar", "sh",
+        "js", "jse", "vbs", "vbe", "wsf", "wsh", "wsc",
+        "ps1", "psm1", "ps1xml", "msc", "scf", "gadget", "appx", "msix",
     }
     SUBMISSION_MAX_BYTES = 20 * 1024 * 1024  # 20MB for ordinary files
     SUBMISSION_VIDEO_MAX_BYTES = 2 * 1024 * 1024 * 1024  # 2GB for video submissions

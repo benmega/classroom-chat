@@ -7,6 +7,7 @@ mark-reviewed endpoint, including the teacher_note field.
 
 from io import BytesIO
 
+import pytest
 from application.extensions import db
 from application.models.submission import Submission
 from tests.factories import UserFactory
@@ -201,3 +202,45 @@ def test_racing_resubmit_removes_its_file(app, client, init_db, monkeypatch):
     assert response.status_code == 200
     assert Submission.query.filter_by(user_id=sample_user.id).count() == 1
     assert _stored_submission_files(app) == files_before
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "setup.exe",
+        "SETUP.EXE",
+        "run.bat",
+        "run.cmd",
+        "run.sh",
+        "setup.msi",
+        "run.vbs",
+        "run.ps1",
+        "payload.scr",
+        "payload.hta",
+        "payload.lnk",
+        "payload.js",
+        "payload.jar",
+        "payload.wsf",
+        "payload.pif",
+        "payload.reg",
+        "payload.com",
+        "payload.exe ",
+        "payload.exe.",
+        "payload.exe. .",
+        "no_extension",
+        "trailing_dot.",
+    ],
+)
+def test_submit_work_rejects_blocked_and_extensionless_names(client, init_db, filename):
+    sample_user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    response = client.post(
+        "/api/submissions",
+        data={"file": (BytesIO(b"payload"), filename)},
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 400
+    assert Submission.query.count() == 0
