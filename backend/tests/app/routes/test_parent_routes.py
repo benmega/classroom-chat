@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+import pytest
 from application.extensions import db
 from application.models.user import User
 from application.utilities.helper_functions import utcnow_naive
@@ -90,6 +91,34 @@ def test_connect_via_code_success_and_already_linked(client, app):
         from application.models.connection_attempt import ConnectionAttempt
 
         assert ConnectionAttempt.query.filter_by(success=False).count() == 0
+
+
+def test_connect_via_code_ignores_case_and_spaces(client, app):
+    with app.app_context():
+        parent = UserFactory(role="parent")
+        UserFactory(role="student", nickname="Cased", connection_code="AB12CD")
+        db.session.commit()
+        p_id = parent.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = p_id
+
+    res = client.post("/api/parents/connect/code", json={"code": " ab12cd "})
+    assert res.status_code == 200
+    assert res.get_json()["data"]["student"]["nickname"] == "Cased"
+
+
+@pytest.mark.parametrize("code", [None, 123, ["AB12CD"], {"a": 1}])
+def test_connect_via_code_non_string_code_is_a_400(client, app, code):
+    with app.app_context():
+        parent = UserFactory(role="parent")
+        p_id = parent.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = p_id
+
+    res = client.post("/api/parents/connect/code", json={"code": code})
+    assert res.status_code == 400
 
 
 def test_connect_via_code_race_integrity_error_is_success(client, app, monkeypatch):

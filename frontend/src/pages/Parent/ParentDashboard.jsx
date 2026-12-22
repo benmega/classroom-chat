@@ -258,7 +258,7 @@ const ParentDashboard = () => {
                                     type="text"
                                     placeholder="Enter code"
                                     value={connectCode}
-                                    onChange={(e) => setConnectCode(e.target.value)}
+                                    onChange={(e) => setConnectCode(e.target.value.toUpperCase())}
                                     maxLength={10}
                                     className="connect-input parent-empty__input"
                                     aria-label="Connection code"
@@ -548,7 +548,7 @@ const ParentDashboard = () => {
                                 type="text"
                                 placeholder="CODE"
                                 value={connectCode}
-                                onChange={(e) => setConnectCode(e.target.value)}
+                                onChange={(e) => setConnectCode(e.target.value.toUpperCase())}
                                 maxLength={10}
                                 className="connect-input"
                                 style={{ padding: '0.75rem', fontSize: '1.1rem', textAlign: 'center', letterSpacing: '2px', textTransform: 'uppercase' }}

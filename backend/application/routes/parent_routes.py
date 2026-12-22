@@ -182,7 +182,9 @@ def get_student_report(student_id):
 def connect_via_code():
     """Instantly links the authenticated parent to a student using their connection code."""
     data = request.json or {}
-    code = data.get("code", "").strip()
+    raw_code = data.get("code", "")
+    # Codes are generated upper case
+    code = raw_code.strip().upper() if isinstance(raw_code, str) else ""
 
     if not code:
         return "Connection code is required.", 400
