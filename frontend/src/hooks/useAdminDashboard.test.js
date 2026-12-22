@@ -351,6 +351,16 @@ describe('useAdminDashboard', () => {
             expect(result.current.isRefreshing).toBe(false);
         });
 
+        it('marks the chart stale from the timeframe change until the new range has loaded', async () => {
+            const { result, week, month } = startTwoRequests();
+            await act(async () => { week.resolve(answer(7)); });
+            expect(result.current.isChartStale).toBe(true);
+
+            await act(async () => { month.resolve(answer(30)); });
+
+            expect(result.current.isChartStale).toBe(false);
+        });
+
         it('ignores an older answer that arrives first and waits for the latest one', async () => {
             const { result, week, month } = startTwoRequests();
 

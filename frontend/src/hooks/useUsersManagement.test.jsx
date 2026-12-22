@@ -449,8 +449,37 @@ describe('useUsersManagement', () => {
     expect(result.current.users).toEqual([{ id: 1, username: 'testuser' }]);
   });
 
+  it('stores the first page it loads, so the next visit paints from the cache', async () => {
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const cached = adminCache.get(buildUsersCacheKey('', 1, '', [], [], '', 'asc'));
+    expect(cached.users).toEqual([{ id: 1, username: 'testuser' }]);
+
+    const again = renderHook(() => useUsersManagement());
+    expect(again.result.current.isLoading).toBe(false);
+    expect(again.result.current.users).toEqual([{ id: 1, username: 'testuser' }]);
+  });
+
+  it('shows no children of the previous parent while the next parent loads', async () => {
+    server.use(
+      http.get('*/api/admin/parents/:id/children', ({ params }) => HttpResponse.json({
+        success: true,
+        children: params.id === '1' ? [{ id: 7, username: 'kid' }] : [],
+      }))
+    );
+    const { result } = renderHook(() => useUsersManagement());
+    await act(async () => { await result.current.fetchParentChildren(1); });
+    expect(result.current.parentChildren).toHaveLength(1);
+
+    let pending;
+    act(() => { pending = result.current.fetchParentChildren(2); });
+    expect(result.current.parentChildren).toEqual([]);
+    await act(async () => { await pending; });
+  });
+
   it('invalidates admin_users cache on mutations', async () => {
-    const key = buildUsersCacheKey('', 1, '', [], [], '', 'asc');
+    const key = buildUsersCacheKey('', 2, 'x', [], [], '', 'asc');
     adminCache.set(key, { users: [{ id: 1, username: 'u1' }], total: 1 });
     const { result } = renderHook(() => useUsersManagement());
 
@@ -752,6 +781,33 @@ describe('useUsersManagement', () => {
       await quiet();
 
       expect(pageParams(urls)).toEqual(['1', '2', '3', '2']);
+    });
+
+    it('steps back to the last page when removing its only row empties it', async () => {
+      const urls = [];
+      let total = 101;
+      server.use(
+        http.get('*/api/admin/users', ({ request }) => {
+          const url = new URL(request.url);
+          urls.push(url);
+          const page = Number(url.searchParams.get('page'));
+          const pages = Math.ceil(total / 50);
+          return HttpResponse.json({ users: page > pages ? [] : [{ id: page, username: `page${page}` }], total, pages });
+        }),
+        http.post('*/api/admin/remove_user', () => {
+          total = 100;
+          return HttpResponse.json({ success: true, message: 'User removed' });
+        })
+      );
+      const { result } = await renderLoaded();
+      act(() => result.current.setPage(3));
+      await waitFor(() => expect(result.current.users[0].username).toBe('page3'));
+
+      await act(async () => { await result.current.handleRemoveUser('page3'); });
+
+      await waitFor(() => expect(result.current.page).toBe(2));
+      await waitFor(() => expect(result.current.users[0].username).toBe('page2'));
+      expect(result.current.totalPages).toBe(2);
     });
 
     it('keeps the role in every page request', async () => {

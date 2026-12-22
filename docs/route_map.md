@@ -15,7 +15,7 @@ HTTP.
 | Parent or observer (others go to `/chat`) | `/observer/dashboard`, `/parent/dashboard`, `/parent/report/:studentId`, `/parent/tests/results/:attemptId`, `/parent/course-progress/:slug`, `/parent/course-progress/:slug/breakdown` |
 | Admin | `/admin/dashboard`, `/admin/to-review`, `/admin/assign-project`, `/admin/library`, `/admin/users`, `/admin/users/:userId`, `/admin/classes`, `/admin/classes/:classId`, `/admin/classes/:classId/kiosk`, `/admin/submissions`, `/admin/advanced`, `/admin/advanced-crud/*`, `/admin/transactions`, `/admin/student-activity`, `/admin/tests`, `/admin/tests/new`, `/admin/tests/results/:attemptId` |
 
-An observer is redirected to `/observer/dashboard` from every route except `/observer/*`, `/parent/*` (not `/parent/dashboard` or `/parent/connect`), `/profile`, `/settings` and `/project-info/:projectId`. A parent who opens `/observer/*` is sent to `/parent/dashboard`.
+An observer is redirected to `/observer/dashboard` from every route except `/observer/*`, `/parent/*` (not `/parent/dashboard`), `/profile`, `/settings` and `/project-info/:projectId`. A parent who opens `/observer/*` is sent to `/parent/dashboard`.
 
 The three test-result routes (`/tests/results/:attemptId`, `/parent/tests/results/:attemptId`,
 `/admin/tests/results/:attemptId`) render the same page; the prefix picks the viewer and the back link.

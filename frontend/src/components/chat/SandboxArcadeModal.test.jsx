@@ -151,4 +151,24 @@ describe('SandboxArcadeModal Component', () => {
     fireEvent.click(closeBtn);
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
+
+  it('moves focus in, closes on Escape and returns focus to the opener', async () => {
+    client.get.mockResolvedValue({ data: mockGamesData });
+    const handleClose = vi.fn();
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+
+    const { rerender } = render(
+      <SandboxArcadeModal isOpen={true} onClose={handleClose} classId="cls123" />
+    );
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(handleClose).toHaveBeenCalledTimes(1);
+
+    rerender(<SandboxArcadeModal isOpen={false} onClose={handleClose} classId="cls123" />);
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
 });

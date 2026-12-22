@@ -104,6 +104,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
                 setUsers(data.users || []);
                 setTotalUsers(data.total || 0);
                 setTotalPages(data.pages || 1);
+                adminCache.set(buildUsersCacheKey(role, targetPage, debouncedSearchTerm, statusFilter, accountTypeFilter, sortBy, sortDir), data);
                 // A page past the end (the last row went, or the list shrank) falls back to the last one.
                 if (data.pages && targetPage > data.pages) setPage(data.pages);
                 // The page is not read back from the response: the server only echoes the one asked for,
@@ -195,7 +196,12 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         return () => { cancelled = true; };
     }, [activeModal]);
 
+    // Whose children parentChildren holds: another parent's must not show while this one loads
+    const parentChildrenOfRef = useRef(null);
+
     const fetchParentChildren = async (parentId) => {
+        if (parentChildrenOfRef.current !== parentId) setParentChildren([]);
+        parentChildrenOfRef.current = parentId;
         try {
             const response = await client.get(`/api/admin/parents/${parentId}/children`);
             if (response.data.success) {

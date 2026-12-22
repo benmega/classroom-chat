@@ -883,8 +883,8 @@ describe('useProjectManagement', () => {
                 pickedFile('site.py', { folderPath: '.game/venv/lib/site.py' }),
             ]));
 
-            // The picked folder's own name never counts against it, even when it starts with a dot
-            expect(pendingPaths(result, 'source')).toEqual(['.game/main.py']);
+            // The picked folder's own name never counts against it, even when it starts with a dot; the path is the one the server keeps
+            expect(pendingPaths(result, 'source')).toEqual(['game/main.py']);
             expect(validateNewFiles).toHaveBeenCalledWith('source', [main], expect.any(Object));
             expect(toast.error).not.toHaveBeenCalled();
         });
@@ -897,7 +897,7 @@ describe('useProjectManagement', () => {
             act(() => result.current.addFiles('source', [config]));
 
             expect(validateNewFiles).toHaveBeenCalledWith('source', [config], expect.any(Object));
-            expect(pendingPaths(result, 'source')).toEqual(['.eslintrc.json']);
+            expect(pendingPaths(result, 'source')).toEqual(['eslintrc.json']);
         });
 
         it('does nothing for an empty pick, a folder of skipped files or an unknown kind', async () => {
@@ -911,6 +911,18 @@ describe('useProjectManagement', () => {
 
             expect(validateNewFiles).not.toHaveBeenCalled();
             expect(result.current.pendingFiles).toEqual({ model: [], source: [], asset: [] });
+        });
+
+        it('keys a pending file by the path the server stores, so it replaces the saved copy', async () => {
+            serveProject({ project: { name: 'Proj 1', user_id: '2', files: [
+                { id: 21, kind: 'source', name: 'Bob_s game.py', path: 'Bob_s game.py', size: 10 },
+            ] } });
+            const { result } = await mountProject();
+
+            act(() => result.current.addFiles('source', [pickedFile("Bob's game.py")]));
+
+            expect(pendingPaths(result, 'source')).toEqual(['Bob_s game.py']);
+            expect(result.current.fileCounts.source).toBe(1);
         });
 
         it('lets a file picked again under the same path take the place of the earlier one', async () => {
@@ -1321,6 +1333,26 @@ describe('useProjectManagement', () => {
             expect(result.current.projectData.code_snippet).toBe('mine()');
             expect(result.current.projectData.link).toBe('https://demo.example.com');
             expect(result.current.projectData.github_link).toBe('https://github.com/example/repo');
+        });
+
+        it('keeps the video thumbnail as the cover preview when a template is chosen', async () => {
+            serveProject({
+                project: { id: 1, name: 'My Custom Name', user_id: '2' },
+                templates: { 'Full Template': { id: 15, description: 'd', image_url: '/static/tmpl.png' } },
+            });
+            const { result } = await mountProject();
+            const videoFile = new File(['v'], 'demo.mp4', { type: 'video/mp4' });
+            await act(async () => {
+                await result.current.handleFileChange({ target: { name: 'project_video', files: [videoFile] } });
+            });
+            const preview = result.current.imagePreview;
+            expect(result.current.projectImage).not.toBeNull();
+
+            act(() => {
+                result.current.handleTemplateChange({ target: { value: 'Full Template' } });
+            });
+
+            expect(result.current.imagePreview).toBe(preview);
         });
 
         it('copies link, github_link, code_snippet, and image_url from template and clears video via clearProjectVideo', async () => {

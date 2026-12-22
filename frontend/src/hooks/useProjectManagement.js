@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 import useAuthStore from '../store/useAuthStore';
 import { formatStaticUrl } from '../utils/formatters';
 import { extractVideoThumbnail } from '../utils/video';
-import { validateNewFiles } from '../utils/projectFiles';
+import { validateNewFiles, normalizeProjectPath } from '../utils/projectFiles';
 
 const PROJECT_TYPES = ['code', '3d'];
 // The type a project or template states, or null when it states none we know (an older server sends none)
@@ -26,8 +26,12 @@ const MAX_REJECTION_TOASTS = 3;
 // as .git are skipped as well). Left in, they would use up the file cap before the student's own files.
 const SKIPPED_FOLDERS = new Set(['node_modules', '__pycache__', 'venv']);
 
-// Where a file sits inside the project: its place in a picked folder, top folder included, else its name
-const relativePathOf = (file) => file.webkitRelativePath || file.name;
+// Where a file sits inside the project: its place in a picked folder, top folder included, else its name,
+// cleaned the way the server stores it so it matches the saved paths
+const relativePathOf = (file, kind) => {
+    const raw = file.webkitRelativePath || file.name;
+    return normalizeProjectPath(kind, raw) || raw;
+};
 
 const isSkippedInFolder = (file) => {
     if (!file.webkitRelativePath) return false;
@@ -255,7 +259,9 @@ export const useProjectManagement = () => {
                     github_link: fillUnlessTyped(prev.github_link, tmpl.github_link, prevTmpl?.github_link),
                     code_snippet: fillUnlessTyped(prev.code_snippet, tmpl.code_snippet, prevTmpl?.code_snippet),
                 }));
-                if (!isCustomImage && tmpl.image_url) {
+                // A cover that will be uploaded (a video thumbnail) keeps its preview
+                if (!isCustomImage && !projectImage && tmpl.image_url) {
+                    revokePreviewBlob();
                     setImagePreview(formatStaticUrl(tmpl.image_url));
                 }
                 setProjectTypeState(knownProjectType(tmpl.project_type) || 'code');
@@ -289,7 +295,8 @@ export const useProjectManagement = () => {
                 github_link: tmpl.github_link ?? prev.github_link,
                 code_snippet: tmpl.code_snippet ?? prev.code_snippet,
             }));
-            if (!isCustomImage && tmpl.image_url) {
+            if (!isCustomImage && !projectImage && tmpl.image_url) {
+                revokePreviewBlob();
                 setImagePreview(formatStaticUrl(tmpl.image_url));
             }
             // A template decides what kind of project it is
@@ -413,7 +420,7 @@ export const useProjectManagement = () => {
         if (picked.length === 0) return;
 
         // A file picked again under a path already pending takes the place of the earlier pick
-        const incoming = new Map(picked.map((file) => [relativePathOf(file), file]));
+        const incoming = new Map(picked.map((file) => [relativePathOf(file, kind), file]));
         const current = pendingFilesRef.current;
         const otherPending = FILE_KIND_LIST.flatMap((k) => current[k].filter((entry) => k !== kind || !incoming.has(entry.path)));
         // The caps count the saved files that survive the save: not marked for removal, and not replaced
@@ -429,7 +436,7 @@ export const useProjectManagement = () => {
         if (accepted.length === 0) return;
 
         const added = accepted
-            .map((file) => ({ id: nextLocalFileIdRef.current++, file, path: relativePathOf(file) }))
+            .map((file) => ({ id: nextLocalFileIdRef.current++, file, path: relativePathOf(file, kind) }))
             .sort((a, b) => a.path.localeCompare(b.path));
         const addedByPath = new Map(added.map((entry) => [entry.path, entry]));
         const earlierPaths = new Set(current[kind].map((entry) => entry.path));

@@ -583,6 +583,28 @@ describe('useAdminUserDashboard', () => {
         expect(toast.error).toHaveBeenCalledWith('Failed to refresh user details.');
     });
 
+    it('confirms a saved profile', async () => {
+        client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student', nickname: 'oldnick' } } });
+        client.put.mockResolvedValueOnce({ data: { message: 'ok', user: { id: 1, nickname: 'newnick' } } });
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        await act(async () => { await result.current.handleUpdateUser({ nickname: 'newnick' }); });
+
+        expect(toast.success).toHaveBeenCalledWith('Saved');
+    });
+
+    it('flags a failed account directory load instead of showing an empty one', async () => {
+        client.get.mockImplementation((url) => (url.includes('/api/admin/users?')
+            ? Promise.reject(new Error('Network Error'))
+            : Promise.resolve({ data: { user: { id: 1, role: 'student' } } })));
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        expect(result.current.allUsersFailed).toBe(true);
+        expect(toast.error).toHaveBeenCalledWith('Failed to load accounts.');
+    });
+
     it.each([
         ['refunds the packets', true, { has_auto_claimer: false, refund_packets: true }],
         ['keeps the packets', 'alt', { has_auto_claimer: false, refund_packets: false }],

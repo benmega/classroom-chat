@@ -64,6 +64,18 @@ describe('ChatMessage', () => {
         });
     });
 
+    describe('semantics', () => {
+        it('names each message by author and time, also for a consecutive one', () => {
+            const time = new Date(baseMsg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const { unmount } = renderMessage();
+            expect(screen.getByRole('article', { name: `Alice, ${time}` })).toBeInTheDocument();
+            unmount();
+
+            renderMessage({}, { isConsecutive: true });
+            expect(screen.getByRole('article', { name: `Alice, ${time}` })).toBeInTheDocument();
+        });
+    });
+
     describe('timestamp', () => {
         const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const shown = (container) => container.querySelector('.chat-message-timestamp').textContent;

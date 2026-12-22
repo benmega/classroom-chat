@@ -437,6 +437,13 @@ describe('AdminDashboard', () => {
     expect(defaultHookReturn.setTimeframe).toHaveBeenCalledWith('all');
   });
 
+  it('hides the chart of the previous timeframe while the new one loads', () => {
+    useAdminDashboard.mockReturnValue({ ...defaultHookReturn, isChartStale: true });
+    renderComponent();
+
+    expect(screen.queryByTestId('line-chart')).not.toBeInTheDocument();
+  });
+
   it('names the chart timeframe select', () => {
     renderComponent();
 

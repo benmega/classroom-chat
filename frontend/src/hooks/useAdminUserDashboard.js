@@ -15,6 +15,7 @@ export const useAdminUserDashboard = (userId, usersPath = '/admin/users') => {
     const [parentChildren, setParentChildren] = useState([]);
     const [connectionCode, setConnectionCode] = useState(null);
     const [allUsers, setAllUsers] = useState([]);
+    const [allUsersFailed, setAllUsersFailed] = useState(false);
 
     // Inline forms/views state
     const [showNewPassword, setShowNewPassword] = useState(false);
@@ -68,8 +69,11 @@ export const useAdminUserDashboard = (userId, usersPath = '/admin/users') => {
         try {
             const res = await client.get(`/api/admin/users?per_page=1000`);
             setAllUsers(res.data.users || []);
+            setAllUsersFailed(false);
         } catch (err) {
             console.error("Failed to fetch all users for parent dropdown", err);
+            setAllUsersFailed(true);
+            toast.error('Failed to load accounts.');
         }
     };
 
@@ -307,6 +311,7 @@ export const useAdminUserDashboard = (userId, usersPath = '/admin/users') => {
             const res = await client.put(`/api/admin/user/${userId}`, updatedFields);
             const responseData = res.data?.data || res.data;
             if (responseData.user || responseData.message) {
+                toast.success('Saved');
                 if (responseData.user) {
                     setUser(responseData.user);
                     return responseData.user;
@@ -367,7 +372,7 @@ export const useAdminUserDashboard = (userId, usersPath = '/admin/users') => {
 
 
     return {
-        user, isLoading, formLoading, parentChildren, connectionCode, allUsers,
+        user, isLoading, formLoading, parentChildren, connectionCode, allUsers, allUsersFailed,
         showNewPassword, setShowNewPassword, showConfirmPassword, setShowConfirmPassword,
         childSearchQuery, setChildSearchQuery, studentParents, parentSearchQuery, setParentSearchQuery,
         templates, selectedTemplateName, setSelectedTemplateName, templatesSaving,

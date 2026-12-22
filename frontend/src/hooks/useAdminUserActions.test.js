@@ -129,7 +129,7 @@ describe('useAdminUserActions', () => {
     });
 
     describe('createUser', () => {
-        it('trims the fields, posts the form and reports success', async () => {
+        it('trims the username, keeps the password as typed, posts the form and reports success', async () => {
             client.post.mockResolvedValueOnce({ data: { success: true } });
             const actions = setup();
             const formData = formWith({ username: '  newkid ', password: ' pw ', ducks: '5' });
@@ -140,7 +140,7 @@ describe('useAdminUserActions', () => {
             expect(ok).toBe(true);
             expect(client.post).toHaveBeenCalledWith('/api/admin/create_user', formData);
             expect(formData.get('username')).toBe('newkid');
-            expect(formData.get('password')).toBe('pw');
+            expect(formData.get('password')).toBe(' pw ');
             expect(formData.get('ducks')).toBe('5');
             expect(formData.get('role')).toBe('student');
             expect(onSuccess).toHaveBeenCalledTimes(1);

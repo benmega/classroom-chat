@@ -241,6 +241,17 @@ describe('useChatSocket Hook', () => {
       expect(toast.success).toHaveBeenCalledWith('Achievement Unlocked: Streak!', expect.any(Object));
     });
 
+    it('gives an award the same toast id whichever hook or channel announces it', () => {
+      renderHook(() => useChatSocket());
+      renderHook(() => useChatSocket());
+
+      getSocket().trigger('achievement_unlocked', { new_awards: [{ id: 7, name: 'First Duck' }] });
+
+      const ids = toast.success.mock.calls.map(([, options]) => options.id);
+      expect(ids.length).toBe(2);
+      expect(new Set(ids).size).toBe(1);
+    });
+
     it('stays quiet when there is nothing new', () => {
       renderHook(() => useChatSocket());
 

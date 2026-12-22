@@ -11,6 +11,8 @@ const ConfirmDialog = () => {
 
     useEffect(() => {
         const handleShow = ({ message, options, resolve }) => {
+            // A question already open is cancelled, not left awaiting forever
+            if (resolveRef.current) resolveRef.current(false);
             setConfig({ message, options });
             resolveRef.current = resolve;
             setIsOpen(true);
