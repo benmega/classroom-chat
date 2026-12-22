@@ -107,6 +107,23 @@ def test_submit_challenge_success(client, init_db):
     assert b"10.0 ducks" in response.data
 
 
+@pytest.mark.parametrize("role", ["parent", "observer"])
+def test_submit_challenge_refuses_parent_and_observer(client, init_db, role):
+    user = UserFactory(role=role)
+    ConfigurationFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    response = client.post(
+        "/challenge/submit",
+        json={"url": "https://codecombat.com/play/level/any-level?course=123&course-instance=456"},
+    )
+
+    assert response.status_code == 403
+    assert response.get_json()["success"] is False
+    assert ChallengeLog.query.count() == 0
+
+
 def test_submit_challenge_failed(client, init_db):
     """Test failed challenge submission."""
     sample_user = UserFactory()

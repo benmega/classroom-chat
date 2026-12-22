@@ -34,8 +34,8 @@ def join_classroom():
     if not user:
         return "User not found.", 401
 
-    if user.role == "parent":
-        return "Parents cannot join classrooms via a join code.", 403
+    if user.role in ("parent", "observer"):
+        return "Parents and observers cannot join classrooms via a join code.", 403
 
     data = request.get_json(silent=True) or {}
     code = (data.get("code") or "").strip().upper()

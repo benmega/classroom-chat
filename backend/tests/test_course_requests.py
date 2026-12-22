@@ -41,6 +41,21 @@ def test_submit_request_authenticated(logged_in_client, sample_user):
     assert "already been submitted" in response2.json["message"]
 
 
+def test_submit_request_refuses_observer(client, init_db):
+    from tests.factories import UserFactory
+
+    observer = UserFactory(role="observer")
+    with client.session_transaction() as sess:
+        sess["user"] = observer.id
+
+    response = client.post(
+        "/api/course-requests/submit",
+        json={"course_instance_id": "test_instance_1", "url": "http://test.url"},
+    )
+    assert response.status_code == 403
+    assert CourseInstanceRequest.query.count() == 0
+
+
 def test_get_pending_requests_non_admin(logged_in_client):
     response = logged_in_client.get("/api/course-requests/pending")
     assert response.status_code == 403

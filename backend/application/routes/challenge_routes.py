@@ -119,6 +119,15 @@ def submit_challenge():
         flash("Unknown user", "error")
         return redirect(url_for("user.login"))
 
+    if user.role in ("parent", "observer"):
+        msg = "Only students can claim levels."
+        if request.method == "GET" and request.args.get("url"):
+            return _popup_page(msg), 403
+        if _wants_json():
+            return jsonify({"success": False, "message": msg}), 403
+        flash(msg, "error")
+        return redirect(url_for("general.index"))
+
     config = Configuration.get_current()
     if not config:
         if _wants_json():
