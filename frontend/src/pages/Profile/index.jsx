@@ -117,7 +117,7 @@ const Profile = () => {
 
                     <CourseProgress target={target} />
                     
-                    <CertificationsList certificates={target.certificates} />
+                    <CertificationsList certificates={target.certificates} isOwner={isOwner} />
 
                     <AchievementsList achievements={target.achievements} isOwner={isOwner} />
 
