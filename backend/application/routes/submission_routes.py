@@ -76,7 +76,8 @@ def submit_work():
             time.sleep(0)
     stored_path = f"submissions/{stored_filename}"
 
-    classroom_id = user.classrooms[0].id if user.classrooms else None
+    # Only a student in exactly one class has an unambiguous classroom
+    classroom_id = user.classrooms[0].id if len(user.classrooms) == 1 else None
 
     original_filename = secure_filename(file.filename)[:255]
     note = request.form.get("note", "")[:500]

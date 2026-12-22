@@ -9,7 +9,7 @@ from io import BytesIO
 
 from application.extensions import db
 from application.models.submission import Submission
-from tests.factories import UserFactory
+from tests.factories import ClassroomFactory, UserFactory
 
 
 def test_submit_work_creates_submission(client, init_db):
@@ -201,3 +201,32 @@ def test_racing_resubmit_removes_its_file(app, client, init_db, monkeypatch):
     assert response.status_code == 200
     assert Submission.query.filter_by(user_id=sample_user.id).count() == 1
     assert _stored_submission_files(app) == files_before
+
+
+def _submit_as(client, user):
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+    response = client.post(
+        "/api/submissions",
+        data={"file": (BytesIO(b"hello"), "homework.txt")},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 201
+    return response.get_json()["data"]["submission"]
+
+
+def test_submission_is_tagged_with_the_only_classroom(client, init_db):
+    classroom = ClassroomFactory()
+    student = UserFactory()
+    student.classrooms.append(classroom)
+    db.session.commit()
+
+    assert _submit_as(client, student)["classroom_id"] == classroom.id
+
+
+def test_submission_has_no_classroom_when_the_student_is_in_several(client, init_db):
+    student = UserFactory()
+    student.classrooms.extend([ClassroomFactory(), ClassroomFactory()])
+    db.session.commit()
+
+    assert _submit_as(client, student)["classroom_id"] is None

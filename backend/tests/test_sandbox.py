@@ -625,6 +625,23 @@ def test_sandbox_toggle_and_status(client, sample_admin, sample_user):
     assert resp_status_off.get_json()["activated_at"] is None
 
 
+def test_sandbox_toggle_rejects_a_non_boolean_value(client, sample_admin):
+    classroom = Classroom(id="class_toggle_bad", name="Sandbox Room", language="python")
+    db.session.add(classroom)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_admin.id
+
+    for value in ("false", "true", 0, None):
+        resp = client.post(
+            f"/api/admin/classrooms/{classroom.id}/sandbox/toggle",
+            json={"sandbox_active": value},
+        )
+        assert resp.status_code == 400
+
+    assert db.session.get(Classroom, classroom.id).sandbox_active is False
+
+
 def test_student_sandbox_games_route(client, sample_user):
     classroom = Classroom(id="class_student_test", name="Room", language="python")
     classroom.sandbox_active = True
