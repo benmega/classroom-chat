@@ -687,3 +687,14 @@ def test_note_file_without_a_row_is_hidden_from_students_and_open_to_admins(
     with client.session_transaction() as sess:
         sess["user"] = sample_admin.id
     assert client.get("/notes/view/orphan-file.png").status_code != 403
+
+
+def test_delete_note_signed_out_answers_the_same_for_every_id(client, init_db, sample_user):
+    note = Note(user_id=sample_user.id, filename="mine.png")
+    db.session.add(note)
+    db.session.commit()
+
+    existing = client.post(f"/notes/delete/{note.id}")
+    missing = client.post("/notes/delete/999999")
+
+    assert existing.status_code == missing.status_code == 401

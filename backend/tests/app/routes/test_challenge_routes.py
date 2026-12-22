@@ -107,6 +107,23 @@ def test_submit_challenge_success(client, init_db):
     assert b"10.0 ducks" in response.data
 
 
+@pytest.mark.parametrize("role", ["parent", "observer"])
+def test_submit_challenge_refuses_parent_and_observer(client, init_db, role):
+    user = UserFactory(role=role)
+    ConfigurationFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    response = client.post(
+        "/challenge/submit",
+        json={"url": "https://codecombat.com/play/level/any-level?course=123&course-instance=456"},
+    )
+
+    assert response.status_code == 403
+    assert response.get_json()["success"] is False
+    assert ChallengeLog.query.count() == 0
+
+
 def test_submit_challenge_failed(client, init_db):
     """Test failed challenge submission."""
     sample_user = UserFactory()
@@ -855,6 +872,65 @@ def test_submit_challenge_triggers_achievement(client, init_db):
     # Verify UserAchievement in DB
     ua = UserAchievement.query.filter_by(user_id=sample_user.id, achievement_id=ach.id).first()
     assert ua is not None
+
+
+def test_submit_challenge_awards_despite_recent_evaluation(client, init_db):
+    """A claim evaluates achievements even when the user was evaluated a minute ago."""
+    from datetime import timedelta
+
+    from application.models.achievements import Achievement
+    from application.utilities.helper_functions import utcnow_naive
+
+    sample_user = UserFactory()
+    sample_user.last_achievement_evaluation = utcnow_naive() - timedelta(minutes=1)
+    ConfigurationFactory()
+    course = CourseFactory(name="CS1")
+    course_instance = CourseInstanceFactory(course_id=course.id, classroom_id="cls1")
+    ChallengeFactory(
+        slug="first-steps",
+        domain="codecombat.com",
+        difficulty="medium",
+        value=10,
+        course_id=course.id,
+        is_active=True,
+    )
+    db.session.add(
+        Achievement(name="Duck Lover", slug="duck-lover", type="ducks", requirement_value="5", reward=1)
+    )
+    db.session.commit()
+
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    url = f"https://codecombat.com/play/level/first-steps?course={course.id}&course-instance={course_instance.id}"
+    response = client.post("/challenge/submit", json={"url": url, "helpers": ""})
+
+    assert response.status_code == 200
+    assert any(a["slug"] == "duck-lover" for a in response.get_json()["new_awards"])
+
+
+def test_claim_from_www_host_logs_canonical_domain(init_db):
+    """A claim from a www host is logged under the challenge's domain, so progress counts it."""
+    from application.routes.challenge_routes import detect_and_handle_challenge_url
+
+    sample_user = UserFactory()
+    course = CourseFactory()
+    course_instance = CourseInstanceFactory(course_id=course.id, classroom_id="cls1")
+    ChallengeFactory(
+        slug="www-level",
+        domain="codecombat.com",
+        difficulty="medium",
+        value=10,
+        course_id=course.id,
+        is_active=True,
+    )
+
+    url = f"https://www.codecombat.com/play/level/www-level?course={course.id}&course-instance={course_instance.id}"
+    result = detect_and_handle_challenge_url(url, sample_user, duck_multiplier=1)
+
+    assert result["details"]["success"] is True
+    log = ChallengeLog.query.filter_by(user_id=sample_user.id).one()
+    assert log.domain == "codecombat.com"
 
 
 # ---------------------------------------------------------------------------
@@ -1698,6 +1774,42 @@ def test_enrollment_failure_is_logged_through_the_module_logger(init_db, caplog)
     assert failures[0].exc_info
 
 
+def test_submit_challenge_claim_survives_a_failing_achievement_check(client, init_db):
+    user, _, _, _, url = _seed_claim()
+    _login(client, user)
+
+    with patch(
+        "application.services.achievement_engine.evaluate_user",
+        side_effect=OperationalError("x", {}, Exception("database is locked")),
+    ):
+        response = client.post("/challenge/submit", json={"url": url})
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["success"] is True
+    assert body["new_awards"] == []
+    assert _claim_rows(user)[0] == 1
+
+
+def _unknown_instance_url(instance_id):
+    return f"https://codecombat.com/play/level/{CLAIM_SLUG}?course-instance={instance_id}"
+
+
+def test_unknown_course_instance_requests_are_capped_per_student(client, init_db):
+    from application.models.course_instance_request import CourseInstanceRequest
+    from application.routes.challenge_routes import _MAX_PENDING_COURSE_REQUESTS
+
+    user = UserFactory()
+    ConfigurationFactory()
+    _login(client, user)
+
+    for i in range(_MAX_PENDING_COURSE_REQUESTS + 3):
+        response = client.post("/challenge/submit", json={"url": _unknown_instance_url(f"missing{i}")})
+        assert response.status_code == 400
+
+    assert CourseInstanceRequest.query.filter_by(student_id=user.id).count() == _MAX_PENDING_COURSE_REQUESTS
+
+
 def test_submit_challenge_unknown_instance_requests_again_after_rejection(client, init_db):
     from application.models.course_instance_request import CourseInstanceRequest
 
@@ -1728,3 +1840,16 @@ def test_submit_challenge_unknown_instance_requests_again_after_rejection(client
         for r in CourseInstanceRequest.query.filter_by(course_instance_id="missing-instance")
     ]
     assert sorted(statuses) == ["pending", "rejected"]
+
+
+def test_unknown_course_instance_with_a_long_id_creates_no_request(client, init_db):
+    from application.models.course_instance_request import CourseInstanceRequest
+
+    user = UserFactory()
+    ConfigurationFactory()
+    _login(client, user)
+
+    response = client.post("/challenge/submit", json={"url": _unknown_instance_url("x" * 200)})
+
+    assert response.status_code == 400
+    assert CourseInstanceRequest.query.count() == 0

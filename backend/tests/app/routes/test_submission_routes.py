@@ -44,6 +44,22 @@ def test_submit_work_creates_submission(client, init_db):
     assert stored.user_id == sample_user.id
 
 
+@pytest.mark.parametrize("role", ["parent", "observer"])
+def test_submit_work_refuses_parent_and_observer(client, init_db, role):
+    user = UserFactory(role=role)
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    response = client.post(
+        "/api/submissions",
+        data={"file": (BytesIO(b"hello"), "homework.txt")},
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 403
+    assert Submission.query.count() == 0
+
+
 def test_submit_work_requires_login(client, init_db):
     """Anonymous requests are rejected."""
     data = {"file": (BytesIO(b"hello"), "homework.txt")}

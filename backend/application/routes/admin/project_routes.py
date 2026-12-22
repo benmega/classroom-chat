@@ -1,3 +1,5 @@
+import logging
+
 from application.decorators.admin_required import admin_only
 from application.extensions import db, limiter
 from application.models.project import (
@@ -17,6 +19,8 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import joinedload
 
 from .blueprint import admin_bp
+
+logger = logging.getLogger(__name__)
 
 # Page size of the filters other than "pending" when ?limit= is not given, and the largest
 # page any filter can be asked for. The review queue ("pending") is returned whole unless
@@ -198,21 +202,26 @@ def handle_project_review(project_id):
                 _complete_linked_challenge(student, project)
             )
 
-        if student and newly_approved:
-            from application.services.achievement_engine import evaluate_user
+        # The approval is committed: these side effects must not fail the request.
+        # Awarding is idempotent, so approving again re-runs it after a failure.
+        if student:
+            from application.services.achievement_engine import evaluate_user_safely
 
-            evaluate_user(student, force=True)
+            evaluate_user_safely(student, force=True)
 
         if newly_approved:
-            student_nickname = student.nickname if student else "A student"
-            student_slug = student.slug if student else ""
-            possessive = student.pronoun_forms[2] if student else "their"
+            try:
+                student_nickname = student.nickname if student else "A student"
+                student_slug = student.slug if student else ""
+                possessive = student.pronoun_forms[2] if student else "their"
 
-            profile_link = frontend_url(f"profile/{student_slug}")
+                profile_link = frontend_url(f"profile/{student_slug}")
 
-            subject = f"Project Approved: {project.name}"
-            body = f"We are pleased to inform you that {student_nickname} has successfully completed a new project: {project.name}.\n\nYou can review {possessive} accomplishment at the link below:\n{profile_link}"
-            send_admin_email(subject, body)
+                subject = f"Project Approved: {project.name}"
+                body = f"We are pleased to inform you that {student_nickname} has successfully completed a new project: {project.name}.\n\nYou can review {possessive} accomplishment at the link below:\n{profile_link}"
+                send_admin_email(subject, body)
+            except Exception:
+                logger.exception("Could not send the approval email for project %s", project_id)
 
         return jsonify(
             {

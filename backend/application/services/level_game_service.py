@@ -420,6 +420,15 @@ def ingest_games_csv(file_content_or_stream, replace_all=True):
         )
         games_to_insert.append(game)
 
+    if not games_to_insert:
+        # Nothing usable: leave the existing games alone
+        return {
+            "success": False,
+            "total_rows": total_rows,
+            "inserted": 0,
+            "errors": errors or ["No valid rows in the CSV."],
+        }
+
     try:
         if replace_all:
             LevelGame.query.delete()

@@ -420,3 +420,48 @@ def test_cognito_client_has_short_timeouts(client):
     config = make.call_args.kwargs["config"]
     assert config.connect_timeout == 5
     assert config.read_timeout == 10
+
+
+def _client_error(code, operation):
+    return ClientError({"Error": {"Code": code, "Message": f"{code} detail"}}, operation)
+
+
+def test_forgot_password_does_not_reveal_a_missing_account(client, mock_boto_client):
+    mock_boto_client.forgot_password.side_effect = _client_error(
+        "UserNotFoundException", "forgot_password"
+    )
+    resp = client.post(
+        "/api/auth/cognito/forgot-password", json={"email": "nobody@example.com"}
+    )
+    assert resp.status_code == 200
+    assert resp.json["success"] is True
+
+
+def test_verify_does_not_reveal_a_missing_account(client, mock_boto_client):
+    mock_boto_client.confirm_sign_up.side_effect = _client_error(
+        "UserNotFoundException", "confirm_sign_up"
+    )
+    resp = client.post(
+        "/api/auth/cognito/verify",
+        json={"email": "nobody@example.com", "code": "123456"},
+    )
+    assert resp.status_code == 400
+    assert resp.json["error"] == "Invalid verification code"
+
+
+def test_confirm_forgot_password_does_not_reveal_a_missing_account(
+    client, mock_boto_client
+):
+    mock_boto_client.confirm_forgot_password.side_effect = _client_error(
+        "UserNotFoundException", "confirm_forgot_password"
+    )
+    resp = client.post(
+        "/api/auth/cognito/confirm-forgot-password",
+        json={
+            "email": "nobody@example.com",
+            "code": "123456",
+            "new_password": "NewPassword123!",
+        },
+    )
+    assert resp.status_code == 400
+    assert resp.json["error"] == "Invalid verification code"

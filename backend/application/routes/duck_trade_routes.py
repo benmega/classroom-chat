@@ -20,6 +20,13 @@ def _is_duck_places(value):
     )
 
 
+def _binary_total(bits, bytes_):
+    """The value of the bit places plus the byte places (each worth 128 bits)."""
+    return sum(v << i for i, v in enumerate(bits)) + 128 * sum(
+        v << i for i, v in enumerate(bytes_)
+    )
+
+
 @duck_trade.route("/submit_trade", methods=["POST"])
 def submit_trade():
     # The React client is the only caller and always posts JSON.
@@ -92,6 +99,21 @@ def submit_trade():
                             "bit_ducks and byte_ducks must each be a list of "
                             f"{DUCK_PLACES} non-negative integers."
                         ),
+                    }
+                ),
+                400,
+            )
+
+        # The admin sees the places and approval debits only the count, so the
+        # two must agree; each place holds at most one duck.
+        if any(v > 1 for v in (*bit_ducks, *byte_ducks)) or _binary_total(
+            bit_ducks, byte_ducks
+        ) != d_ducks:
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "message": "Bits and bytes do not add up to the ducks traded.",
                     }
                 ),
                 400,

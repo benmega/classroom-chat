@@ -14,6 +14,9 @@ classroom_bp = Blueprint("classroom_bp", __name__)
 # Reserved classroom IDs that students must never be able to join directly.
 _RESERVED_IDS = RESERVED_CLASSROOM_IDS
 
+# The code column of the join-attempt log is String(10); no real code is longer
+_MAX_CODE_LENGTH = 10
+
 
 @classroom_bp.route("/join", methods=["POST"])
 @require_login
@@ -35,13 +38,15 @@ def join_classroom():
     if not user:
         return "User not found.", 401
 
-    if user.role == "parent":
-        return "Parents cannot join classrooms via a join code.", 403
+    if user.role in ("parent", "observer"):
+        return "Parents and observers cannot join classrooms via a join code.", 403
 
     data = request.get_json(silent=True) or {}
     code = (data.get("code") or "").strip().upper()
     if not code:
         return "Join code is required.", 400
+    if len(code) > _MAX_CODE_LENGTH:
+        return "Invalid classroom code.", 404  # no code is this long, so nothing is logged
 
     is_allowed, error_msg = ClassroomJoinAttempt.check_rate_limits(user_id)
     if not is_allowed:

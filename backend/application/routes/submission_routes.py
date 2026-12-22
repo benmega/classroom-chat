@@ -56,6 +56,8 @@ def submit_work():
     user = db.session.get(User, session.get("user"))
     if not user:
         return {"error": "User not found"}, 401
+    if user.role in ("parent", "observer"):
+        return {"error": "Only students can submit work"}, 403
 
     # A resend of an upload that already went through (a double click, a retry
     # after a lost response) gets the first submission back: no second file

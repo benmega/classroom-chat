@@ -264,7 +264,7 @@ def test_edit_profile_post(client, init_db):
     db.session.refresh(sample_user)
     assert len(sample_user.skills) == 2
     assert sample_user.ip_address == "127.0.0.1"
-    assert sample_user.is_online is True
+    assert sample_user.is_online is False
 
 
 def test_edit_profile_change_password(client, init_db):
@@ -2062,15 +2062,90 @@ def test_edit_profile_form_failed_commit_drops_the_new_file_and_keeps_the_old(cl
     assert _files(folder) == ["old.png"]
 
 
-def test_edit_profile_form_for_a_deleted_user_is_a_500_not_a_crash(client, init_db, upload_dir):
+def test_edit_profile_for_a_deleted_user_is_a_401_and_clears_the_session(client, init_db, upload_dir):
     with client.session_transaction() as sess:
         sess["user"] = 999999
 
     resp = _post_profile_form(client, bio="hello")
 
-    assert resp.status_code == 500
-    assert resp.json["status"] == "error"
-    assert resp.json["error"] == "An error occurred while updating the profile."
+    assert resp.status_code == 401
+    with client.session_transaction() as sess:
+        assert "user" not in sess
+
+    with client.session_transaction() as sess:
+        sess["user"] = 999999
+    assert client.get("/user/edit_profile", headers={"Accept": "application/json"}).status_code == 401
+
+
+def test_edit_profile_malformed_json_is_a_400(client, init_db, sample_user):
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    resp = client.post(
+        "/user/edit_profile", data='{"bio": ', content_type="application/json",
+        headers={"Accept": "application/json"},
+    )
+
+    assert resp.status_code == 400
+
+
+def test_edit_profile_skills_under_either_key_in_either_body(client, init_db, sample_user):
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+    headers = {"Accept": "application/json"}
+
+    client.post("/user/edit_profile", json={"skills[]": ["Python", "Go"]}, headers=headers)
+    db.session.refresh(sample_user)
+    assert sorted(s.name for s in sample_user.skills) == ["Go", "Python"]
+
+    client.post("/user/edit_profile", data={"skills": ["Rust"]}, headers=headers)
+    db.session.refresh(sample_user)
+    assert [s.name for s in sample_user.skills] == ["Rust"]
+
+
+@pytest.mark.parametrize("bad", ["python", 5, {"a": 1}, [1, 2]])
+def test_edit_profile_skills_that_are_not_a_list_of_names_change_nothing(client, init_db, sample_user, bad):
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+    headers = {"Accept": "application/json"}
+    client.post("/user/edit_profile", json={"skills": ["Python"]}, headers=headers)
+
+    resp = client.post("/user/edit_profile", json={"skills": bad}, headers=headers)
+
+    assert resp.status_code == 400
+    db.session.refresh(sample_user)
+    assert [s.name for s in sample_user.skills] == ["Python"]
+
+
+def test_edit_profile_ignores_the_online_flag(client, init_db, sample_user):
+    sample_user.is_online = False
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    client.post("/user/edit_profile", json={"is_online": True}, headers={"Accept": "application/json"})
+
+    db.session.refresh(sample_user)
+    assert sample_user.is_online is False
+
+
+def test_json_login_with_a_missing_field_is_a_400(client, init_db):
+    resp = client.post("/user/login", json={"username": "someone", "password": ""})
+
+    assert resp.status_code == 400
+    assert resp.get_json()["error"] == "Username and password are required."
+
+
+def test_user_search_treats_wildcards_as_text(client, init_db, sample_user):
+    UserFactory(username="alpha_beta_x", nickname="Alpha")
+    UserFactory(username="alphaXbeta_x", nickname="Other")
+    _login(client, sample_user)
+
+    def names(q):
+        return {u["username"] for u in client.get("/user/api/users/search", query_string={"q": q}).get_json()["data"]["users"]}
+
+    assert names("%") == set()
+    assert names("a_b") == {"alpha_beta_x"}
 
 
 # project images
@@ -2092,6 +2167,92 @@ def test_new_project_image_is_validated_and_stored_under_its_real_type(client, i
     assert match
     with Image.open(upload_dir / "projects" / match.group(1)) as stored:
         assert stored.format == "PNG"
+
+
+def test_new_project_failed_commit_drops_the_new_image_and_answers_500(client, init_db, upload_dir):
+    from sqlalchemy.exc import OperationalError
+
+    user = UserFactory()
+    _login(client, user)
+
+    with patch("application.extensions.db.session.commit", side_effect=OperationalError("x", {}, Exception("locked"))):
+        resp = client.post(
+            "/user/project/new",
+            data={"name": "Locked", "project_image": (BytesIO(png_bytes()), "shot.png")},
+            content_type="multipart/form-data",
+        )
+
+    assert resp.status_code == 500
+    assert _files(upload_dir / "projects") == []
+    assert Project.query.filter_by(name="Locked").first() is None
+
+
+def test_edit_project_failed_commit_drops_the_new_image_and_keeps_the_old(client, init_db, upload_dir):
+    from sqlalchemy.exc import OperationalError
+
+    user = UserFactory()
+    project = Project(name="Keep", user_id=user.id, image_url="/static/images/old.png")
+    db.session.add(project)
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.extensions.db.session.commit", side_effect=OperationalError("x", {}, Exception("locked"))):
+        resp = client.post(
+            f"/user/project/edit/{project.id}",
+            data={"name": "Keep", "project_image": (BytesIO(png_bytes()), "shot.png")},
+            content_type="multipart/form-data",
+        )
+
+    assert resp.status_code == 500
+    assert _files(upload_dir / "projects") == []
+
+
+def test_new_project_survives_a_failing_achievement_check(client, init_db):
+    user = UserFactory()
+    _login(client, user)
+
+    with patch("application.services.achievement_engine.evaluate_user", side_effect=RuntimeError("locked")):
+        resp = client.post("/user/project/new", data={"name": "Saved Anyway"}, content_type="multipart/form-data")
+
+    assert resp.status_code == 200
+    assert Project.query.filter_by(name="Saved Anyway").count() == 1
+
+
+def test_video_stream_failure_removes_the_partial_temp_file(init_db, test_app):
+    import os
+    import tempfile
+
+    from application.routes.user_routes import start_video_upload_thread
+
+    sample_user = UserFactory()
+    seen = []
+    real_ntf = tempfile.NamedTemporaryFile
+
+    def recording_ntf(*args, **kwargs):
+        handle = real_ntf(*args, **kwargs)
+        seen.append(handle.name)
+        return handle
+
+    class BrokenVideoFile:
+        filename = "demo.mp4"
+        content_type = "video/mp4"
+        calls = 0
+
+        def seek(self, pos):
+            pass
+
+        def read(self, size=-1):
+            BrokenVideoFile.calls += 1
+            if BrokenVideoFile.calls > 1:
+                raise OSError("connection lost")
+            return b"partial"
+
+    with patch("application.routes.user_routes.tempfile.NamedTemporaryFile", recording_ntf), test_app.app_context():
+        with pytest.raises(OSError, match="connection lost"):
+            start_video_upload_thread(BrokenVideoFile(), sample_user, "Proj", 1)
+
+    assert len(seen) == 1
+    assert not os.path.exists(seen[0])
 
 
 def test_new_project_image_is_shrunk_to_1600_pixels(client, init_db, upload_dir):

@@ -1237,6 +1237,27 @@ def test_reject_certificate(client, init_db, test_admin, test_user, test_achieve
     assert cert.status == "rejected"
 
 
+def test_reject_certificate_refuses_an_approved_one(
+    client, init_db, test_admin, test_user, test_achievement
+):
+    cert = UserCertificate(
+        user_id=test_user.id,
+        achievement_id=test_achievement.id,
+        url="http://test",
+        file_path="test.pdf",
+        status="approved",
+    )
+    db.session.add(cert)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = test_admin.id
+
+    response = client.post(f"/api/achievements/admin/certificates/reject/{cert.id}")
+
+    assert response.status_code == 400
+    assert cert.status == "approved"
+
+
 def test_download_certificate(
     client, init_db, test_admin, test_user, test_achievement
 ):

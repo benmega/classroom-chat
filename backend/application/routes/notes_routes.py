@@ -180,9 +180,8 @@ def handle_note_s3_upload(s3_client, image, user_obj):
 
 @notes_bp.route("/delete/<int:note_id>", methods=["POST"])
 def delete_note(note_id):
-    note = db.get_or_404(Note, note_id)
-
-    # Security check: Ensure the user owns the note (or is admin)
+    # Security check: Ensure the user owns the note (or is admin). Done before the
+    # note is loaded so a caller who is not signed in cannot tell which ids exist.
     user_id = session.get("user")
     if not user_id:
         return jsonify({"error": "Unauthorized"}), 401
@@ -190,6 +189,8 @@ def delete_note(note_id):
     current_user = find_user(user_id)
     if not current_user:
         return jsonify({"error": "Unauthorized"}), 401
+
+    note = db.get_or_404(Note, note_id)
     if note.user_id != current_user.id and current_user.role != 'admin':
         return jsonify({"success": False, "error": "Unauthorized"}), 403
 

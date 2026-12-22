@@ -1,3 +1,4 @@
+import hmac
 import logging
 import os
 
@@ -14,7 +15,9 @@ def validate_secret():
     """Validates the incoming request against the WEBHOOK_SECRET environment variable."""
     expected_secret = os.environ.get("WEBHOOK_SECRET")
     incoming_secret = request.headers.get("X-API-KEY")
-    if expected_secret and incoming_secret == expected_secret:
+    if expected_secret and incoming_secret and hmac.compare_digest(
+        incoming_secret.encode(), expected_secret.encode()
+    ):
         return True
     logger.warning(
         f"Webhook call to {request.path} refused: "

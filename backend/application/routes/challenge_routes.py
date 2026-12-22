@@ -35,6 +35,10 @@ _MAX_HELPER_LENGTH = 100
 _ALREADY_CLAIMED_MESSAGE = (
     "You already claimed this level for this specific course instance!"
 )
+# CourseInstanceRequest limits: its id columns are String(64), its url is free text
+_MAX_COURSE_ID_LENGTH = 64
+_MAX_REQUEST_URL_LENGTH = 2000
+_MAX_PENDING_COURSE_REQUESTS = 10
 _CLAIM_FAILED_MESSAGE = "Could not log your challenge right now. Please try again."
 
 # Hosts a claim may come from: the same sites the bookmarklet runs on
@@ -120,6 +124,15 @@ def submit_challenge():
         flash("Unknown user", "error")
         return redirect(url_for("user.login"))
 
+    if user.role in ("parent", "observer"):
+        msg = "Only students can claim levels."
+        if request.method == "GET" and request.args.get("url"):
+            return _popup_page(msg), 403
+        if _wants_json():
+            return jsonify({"success": False, "message": msg}), 403
+        flash(msg, "error")
+        return redirect(url_for("general.index"))
+
     config = Configuration.get_current()
     if not config:
         if _wants_json():
@@ -196,9 +209,10 @@ def submit_challenge():
         if classroom_id:
             _enroll_user_in_classroom(user, classroom_id)
 
-        from application.services.achievement_engine import evaluate_user
+        from application.services.achievement_engine import evaluate_user_safely
 
-        new_awards = evaluate_user(user)
+        # The claim is already committed: nothing after it may turn it into an error
+        new_awards = evaluate_user_safely(user, force=True)
         awards_payload = []
         if new_awards:
             awards_payload = [
@@ -210,11 +224,14 @@ def submit_challenge():
                 }
                 for a in new_awards
             ]
-            socketio.emit(
-                "achievement_unlocked",
-                {"new_awards": awards_payload},
-                room=f"user:{user.id}",
-            )
+            try:
+                socketio.emit(
+                    "achievement_unlocked",
+                    {"new_awards": awards_payload},
+                    room=f"user:{user.id}",
+                )
+            except Exception:
+                logger.exception("Could not announce achievements to user %s", user.id)
 
         if is_get_submission:
             # The popup is a separate window: tell the open app to reload the balance
@@ -244,18 +261,24 @@ def submit_challenge():
         course_instance_id = details.get("course_instance_id")
         requested_course_id = details.get("requested_course_id")
 
-        if course_instance_id:
+        if course_instance_id and len(course_instance_id) <= _MAX_COURSE_ID_LENGTH:
             existing_request = CourseInstanceRequest.query.filter(
                 CourseInstanceRequest.course_instance_id == course_instance_id,
                 CourseInstanceRequest.status.in_(("pending", "approved")),
             ).first()
+            pending_requests = CourseInstanceRequest.query.filter_by(
+                student_id=user.id, status="pending"
+            ).count()
 
-            if not existing_request:
+            if not existing_request and pending_requests >= _MAX_PENDING_COURSE_REQUESTS:
+                msg = "Too many course requests are waiting for your teacher."
+            elif not existing_request:
                 new_request = CourseInstanceRequest(
                     student_id=user.id,
                     course_instance_id=course_instance_id,
-                    requested_course_id=requested_course_id,
-                    url=url,
+                    requested_course_id=(requested_course_id or "")[:_MAX_COURSE_ID_LENGTH]
+                    or None,
+                    url=url[:_MAX_REQUEST_URL_LENGTH],
                     status="pending",
                 )
                 db.session.add(new_request)
@@ -502,7 +525,7 @@ def _log_challenge(details, user, helper=None):
         # 5. Create new log with the strictly validated data
         challenge_log = ChallengeLog(
             user_id=user.id,
-            domain=details["domain"],
+            domain=challenge.domain,
             challenge_slug=challenge.slug,
             course_id=actual_course_id,  # Verified parent course ID
             course_instance=course_instance.id,  # Verified instance ID

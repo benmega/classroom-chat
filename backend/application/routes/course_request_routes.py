@@ -22,6 +22,9 @@ def submit_request():
     if not user:
         return jsonify({"success": False, "message": "Unknown user"}), 401
 
+    if user.role in ("parent", "observer"):
+        return jsonify({"success": False, "message": "Only students can request courses"}), 403
+
     data = request.get_json() or {}
     course_instance_id = data.get("course_instance_id")
     requested_course_id = data.get("requested_course_id")
