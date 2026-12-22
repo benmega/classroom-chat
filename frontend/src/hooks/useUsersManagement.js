@@ -90,6 +90,9 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
                 setUsers(data.users || []);
                 setTotalUsers(data.total || 0);
                 setTotalPages(data.pages || 1);
+                adminCache.set(buildUsersCacheKey(role, targetPage, debouncedSearchTerm, statusFilter, accountTypeFilter, sortBy, sortDir), data);
+                // The last row of the last page went: the page is past the end now, so step back onto the last one
+                if (data.pages > 0 && targetPage > data.pages) setPage(data.pages);
                 // The page is not read back from the response: the server only echoes the one asked for,
                 // and setting it here would re-run the page effect and request the same page twice.
                 if (data.stats) setStats(data.stats);
@@ -167,7 +170,12 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
 
     const [parentChildren, setParentChildren] = useState([]);
 
+    // Whose children parentChildren holds: another parent's must not show while this one loads
+    const parentChildrenOfRef = useRef(null);
+
     const fetchParentChildren = async (parentId) => {
+        if (parentChildrenOfRef.current !== parentId) setParentChildren([]);
+        parentChildrenOfRef.current = parentId;
         try {
             const response = await client.get(`/api/admin/parents/${parentId}/children`);
             if (response.data.success) {
