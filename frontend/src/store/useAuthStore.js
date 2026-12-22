@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import client from '../api/client';
 import { resetSocket } from '../hooks/useChatSocket';
 import { getErrorMessage } from '../utils/apiError';
+import adminCache from '../utils/adminCache';
 
 
 const getHamburgerOverride = (username) => {
@@ -14,10 +15,20 @@ const setHamburgerOverride = (username, progress) => {
   localStorage.setItem(`hamburger_override_${username}`, progress);
 };
 
+// The signed-out state: the user and everything derived from them
+const SIGNED_OUT = {
+  user: null,
+  isAuthenticated: false,
+  hamburgerProgress: 0,
+  unreadCount: 0,
+  lastReadMessageId: null,
+  activityUnreadCount: 0,
+};
+
 // What /user/api/auth/status says about the session, as the store state it implies
 const sessionFromStatus = ({ logged_in: loggedIn, user }) => {
   if (!loggedIn) {
-    return { user: null, isAuthenticated: false, isServerOffline: false, hamburgerProgress: 0 };
+    return { ...SIGNED_OUT, isServerOffline: false };
   }
   const completedChallenges = user.completed_challenges_count ?? 0;
   const savedOverride = getHamburgerOverride(user.username);
@@ -150,14 +161,10 @@ const useAuthStore = create((set, get) => ({
   },
   
   // The one definition of "signed out": the user and everything derived from them
-  clearSession: () => set({
-    user: null,
-    isAuthenticated: false,
-    hamburgerProgress: 0,
-    unreadCount: 0,
-    lastReadMessageId: null,
-    activityUnreadCount: 0,
-  }),
+  clearSession: () => {
+    adminCache.clear();
+    set(SIGNED_OUT);
+  },
 
   logout: async () => {
     try {
