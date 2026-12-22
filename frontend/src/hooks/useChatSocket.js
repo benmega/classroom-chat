@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io } from 'socket.io-client';
-import toast from 'react-hot-toast';
 import useAuthStore from '../store/useAuthStore';
 import { SOCKET_EVENTS, SERVER_DISCONNECT_REASON } from '../constants/socketEvents';
 import { getAbsoluteApiBaseUrl } from '../utils/apiUrl';
+import { toastAchievements } from '../utils/achievementToast';
 
 // VITE_API_URL when set, otherwise the origin of this page (the Vite proxy in dev,
 // same-host serving in prod).
@@ -106,16 +106,7 @@ const useChatSocket = (onMessageReceived, onClassroomEnrolled, lifecycleCallback
 
     const onMsgDeleted = (data) => lifecycleRefs.current?.onMessageDeleted?.(data);
     const onActivityResolvedEvent = (data) => activityResolvedCallbackRef.current?.(data);
-    const onAchievementUnlocked = (data) => {
-      if (data?.new_awards?.length) {
-        data.new_awards.forEach((award) => {
-          toast.success(`Achievement Unlocked: ${award.name}!`, {
-            icon: '🏆',
-            duration: 6000,
-          });
-        });
-      }
-    };
+    const onAchievementUnlocked = (data) => toastAchievements(data?.new_awards);
 
     const listeners = {
       [SOCKET_EVENTS.CONNECT]: onConnect,

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import client from '../../api/client';
 import toast from 'react-hot-toast';
+import { toastAchievements } from '../../utils/achievementToast';
 import useAuthStore from '../../store/useAuthStore';
 import UserSearchInput from './UserSearchInput';
 import Modal from './Modal';
@@ -137,14 +138,7 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                     resetForm();
                     refreshUser();
 
-                    if (response.data.new_awards?.length) {
-                        response.data.new_awards.forEach((award) => {
-                            toast.success(`Achievement Unlocked: ${award.name}!`, {
-                                icon: '🏆',
-                                duration: 6000,
-                            });
-                        });
-                    }
+                    toastAchievements(response.data.new_awards);
 
                     if (onClose) onClose();
                 } else {
