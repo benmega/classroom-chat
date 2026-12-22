@@ -125,6 +125,15 @@ class Config:
     }
     ALLOWED_EXTENSIONS: ClassVar[set[str]] = {"png", "jpg", "jpeg", "gif", "webp"}
     ALLOWED_VIDEO_EXTENSIONS: ClassVar[set[str]] = {"mp4", "mov", "avi", "wmv", "mkv", "webm"}
+    # What each video extension is stored and served as; the client's own Content-Type is ignored
+    VIDEO_CONTENT_TYPES: ClassVar[dict[str, str]] = {
+        "mp4": "video/mp4",
+        "mov": "video/quicktime",
+        "avi": "video/x-msvideo",
+        "wmv": "video/x-ms-wmv",
+        "mkv": "video/x-matroska",
+        "webm": "video/webm",
+    }
     SUBMISSION_BLOCKED_EXTENSIONS: ClassVar[set[str]] = {
         "exe", "bat", "cmd", "com", "scr", "pif", "msi", "msp", "dll", "cpl",
         "hta", "lnk", "url", "inf", "reg", "jar", "sh",

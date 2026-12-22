@@ -1498,6 +1498,29 @@ def test_video_upload_uses_configured_bucket_and_region(init_db, test_app, monke
     assert project.video_url.startswith("https://custom-video-bucket.s3.eu-west-1.amazonaws.com/")
 
 
+def test_video_content_type_comes_from_the_extension_not_the_client(init_db, test_app):
+    from application.routes.user_routes import start_video_upload_thread
+
+    sample_user = UserFactory()
+
+    class DummyVideoFile:
+        filename = "clip.webm"
+        content_type = "text/html"
+        def seek(self, pos): pass
+        def read(self): return b"fake video bytes"
+
+    project = Project(name="Typed", user_id=sample_user.id)
+    db.session.add(project)
+    db.session.commit()
+
+    with patch("application.routes.user_routes.threading.Thread.start", synchronous_thread_start):
+        with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+            with test_app.app_context():
+                assert start_video_upload_thread(DummyVideoFile(), sample_user, project.name, project.id)
+    extra_args = mock_get_s3.return_value.upload_fileobj.call_args.kwargs["ExtraArgs"]
+    assert extra_args["ContentType"] == "video/webm"
+
+
 @pytest.mark.parametrize(("name", "slug"), [("Robot Arm", "robot-arm"), ("!!!", "video")])
 def test_video_key_is_per_project_not_per_name_or_uploader(init_db, test_app, name, slug):
     from application.routes.user_routes import start_video_upload_thread

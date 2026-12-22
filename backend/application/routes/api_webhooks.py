@@ -1,8 +1,11 @@
+import logging
 import os
 
 from application.extensions import csrf, db
 from application.models.project import Project
 from flask import Blueprint, jsonify, request
+
+logger = logging.getLogger(__name__)
 
 webhooks_api = Blueprint("webhooks_api", __name__, url_prefix="/api/webhooks")
 
@@ -11,7 +14,13 @@ def validate_secret():
     """Validates the incoming request against the WEBHOOK_SECRET environment variable."""
     expected_secret = os.environ.get("WEBHOOK_SECRET")
     incoming_secret = request.headers.get("X-API-KEY")
-    return expected_secret and incoming_secret == expected_secret
+    if expected_secret and incoming_secret == expected_secret:
+        return True
+    logger.warning(
+        f"Webhook call to {request.path} refused: "
+        f"{'bad X-API-KEY' if expected_secret else 'WEBHOOK_SECRET is not set'}"
+    )
+    return False
 
 
 @webhooks_api.route("/youtube", methods=["POST"])

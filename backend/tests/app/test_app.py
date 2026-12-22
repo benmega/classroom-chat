@@ -493,10 +493,20 @@ def test_seed_global_data_repoints_converted_project_images(init_db, sample_user
     assert ProjectTemplate.query.filter_by(name="Game Dev 3").one().image_url == new_url
 
 
-def test_seed_global_data_operational_error(test_app):
+def test_seed_global_data_skips_while_the_schema_is_not_ready(test_app):
     import sqlalchemy
-    with test_app.app_context():
-        with patch.object(db.session, "commit", side_effect=sqlalchemy.exc.OperationalError("db locked", params=None, orig=Exception())):
+    error = sqlalchemy.exc.OperationalError(
+        "INSERT", params=None, orig=Exception("table classrooms has no column named language")
+    )
+    with test_app.app_context(), patch.object(db.session, "commit", side_effect=error):
+        seed_global_data()
+
+
+def test_seed_global_data_reports_a_locked_database(test_app):
+    import sqlalchemy
+    error = sqlalchemy.exc.OperationalError("INSERT", params=None, orig=Exception("database is locked"))
+    with test_app.app_context(), patch.object(db.session, "commit", side_effect=error):
+        with pytest.raises(sqlalchemy.exc.OperationalError):
             seed_global_data()
 
 
@@ -1429,3 +1439,42 @@ def test_credential_routes_stay_keyed_by_address(rate_limited_app, path, limit):
     assert post_as(1) == 429
     assert post_as(2) == 429
     assert post_as(None) == 429
+
+
+def test_rate_limit_response_is_neutral_and_says_when_to_retry(rate_limited_app):
+    client = rate_limited_app.test_client()
+    for _ in range(10):
+        client.post("/user/login", json={"username": "nobody", "password": "wrong-password"})
+    throttled = client.post("/user/login", json={"username": "nobody", "password": "wrong-password"})
+
+    assert throttled.status_code == 429
+    body = throttled.get_json()
+    assert "messages" not in body["message"]
+    assert isinstance(body["retry_after"], int)
+    assert 1 <= body["retry_after"] <= 60
+    assert throttled.headers["Retry-After"] == str(body["retry_after"])
+
+
+def test_api_errors_are_json_and_other_errors_keep_their_page(rate_limited_app):
+    @rate_limited_app.route("/api/_test_boom")
+    def boom():
+        raise RuntimeError("secret detail")
+
+    @rate_limited_app.route("/_test_page_boom")
+    def page_boom():
+        raise RuntimeError("secret detail")
+
+    client = rate_limited_app.test_client()
+
+    failed = client.get("/api/_test_boom")
+    assert failed.status_code == 500
+    assert failed.get_json() == {"error": "Internal server error"}
+
+    # Only the catch-all page answers an unknown path, and it takes GET alone
+    wrong_method = client.post("/api/_test_nothing_here")
+    assert wrong_method.status_code == 405
+    assert "error" in wrong_method.get_json()
+
+    # Outside /api the exception still propagates (and is a 500 page in production)
+    with pytest.raises(RuntimeError):
+        client.get("/_test_page_boom")

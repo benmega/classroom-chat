@@ -1,6 +1,8 @@
 import logging
 import os
+import re
 import sys
+import time
 from datetime import timedelta
 from logging.handlers import RotatingFileHandler
 
@@ -30,7 +32,7 @@ from flask_talisman import Talisman
 from flask_wtf.csrf import generate_csrf
 from sqlalchemy import inspect
 from sqlalchemy.exc import OperationalError
-from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 _CONSOLE_HANDLER_NAME = "app_console"
@@ -134,6 +136,11 @@ def create_app(config_class=None):
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     if is_prod:
         app.config["SESSION_COOKIE_SECURE"] = True
+        if not os.getenv("WEBHOOK_SECRET"):
+            logger.warning(
+                "WEBHOOK_SECRET is not set: the transcript and YouTube callbacks "
+                "will be refused with 401."
+            )
 
     csp = {
         'default-src': [
@@ -277,16 +284,30 @@ def create_app(config_class=None):
 
     @app.errorhandler(RateLimitExceeded)
     def ratelimit_handler(e):
-        return (
-            jsonify(
-                {
-                    "error": "Rate limit exceeded",
-                    "message": "You're sending messages too quickly. Please wait a bit!",
-                    "retry_after": getattr(e, "description", str(e)),
-                }
-            ),
-            429,
+        retry_after = _retry_after_seconds(e)
+        response = jsonify(
+            {
+                "error": "Rate limit exceeded",
+                "message": "Too many requests. Please wait a bit and try again.",
+                "retry_after": retry_after,
+            }
         )
+        response.status_code = 429
+        response.headers["Retry-After"] = str(retry_after)
+        return response
+
+    @app.errorhandler(HTTPException)
+    def handle_http_error(e):
+        if not _is_api_request():
+            return e
+        return jsonify({"error": e.description or e.name}), e.code
+
+    @app.errorhandler(Exception)
+    def handle_unexpected_error(e):
+        if not _is_api_request():
+            raise e
+        logger.exception(f"Unhandled exception on {request.method} {request.path}")
+        return jsonify({"error": "Internal server error"}), 500
 
     @app.template_filter("format_number")
     def format_number_filter(value, precision=0):
@@ -313,6 +334,22 @@ def create_app(config_class=None):
     app.cli.add_command(two_factor.two_factor_reset_command)
 
     return app
+
+
+def _is_api_request():
+    """Whether the request is for a JSON route, which the SPA parses as JSON."""
+    return "/api/" in request.path
+
+
+def _retry_after_seconds(error):
+    """Seconds until the breached rate limit allows another request."""
+    current = limiter.current_limit
+    try:
+        if current is not None:
+            return max(1, int(current.reset_at - time.time()))
+    except Exception:  # the storage may not report a window
+        pass
+    return int(error.limit.limit.get_expiry())
 
 
 def reloader_enabled():
@@ -354,6 +391,15 @@ CONVERTED_STANDARD_PROJECT_IMAGES = {
     f"/images/standard_projects/proj_{n}.png": f"/images/standard_projects/proj_{n}.webp"
     for n in range(16, 24)
 }
+
+
+# What the database says while the migrations have not run yet (deploy.sh loads the
+# app before 'flask db upgrade'): a missing table or column, on SQLite, PostgreSQL, MySQL.
+_SCHEMA_NOT_READY = re.compile(
+    r"no such table|no such column|has no column|"
+    r"relation .* does not exist|column .* does not exist|"
+    r"table .* doesn't exist|unknown column"
+)
 
 
 def seed_global_data():
@@ -620,8 +666,13 @@ def seed_global_data():
 
     except sqlalchemy.exc.OperationalError as exc:
         db.session.rollback()
+        if not _SCHEMA_NOT_READY.search(str(getattr(exc, "orig", None) or exc).lower()):
+            # A locked database and the like: booting without the default data would
+            # leave the app up with no 'global' classroom or store items
+            logger.exception(f"seed_global_data failed: {exc}")
+            raise
         logger.warning(
-            f"seed_global_data skipped due to OperationalError (schema drift?): {exc}"
+            f"seed_global_data skipped, the schema is not ready (migrations pending?): {exc}"
         )
     except Exception as exc:
         db.session.rollback()

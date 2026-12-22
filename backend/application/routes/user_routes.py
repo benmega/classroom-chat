@@ -1262,7 +1262,7 @@ def start_video_upload_thread(file, user_obj, project_name, project_id):
             tmp_file.write(chunk)
             time.sleep(0)
 
-    content_type = getattr(file, "content_type", None) or "video/mp4"
+    content_type = Config.VIDEO_CONTENT_TYPES[ext]
 
     _set_video_status(project_id, "processing")
 

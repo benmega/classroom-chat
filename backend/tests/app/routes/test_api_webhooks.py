@@ -19,6 +19,25 @@ def test_webhook_unauthorized(client):
     assert resp.json["error"] == "Unauthorized"
 
 
+def test_webhook_refusal_is_logged(client, caplog):
+    with patch.dict("os.environ", {}, clear=False), caplog.at_level("WARNING"):
+        import os
+
+        os.environ.pop("WEBHOOK_SECRET", None)
+        client.post("/api/webhooks/youtube", json={"project_id": 1, "video_id": "123"})
+    assert "WEBHOOK_SECRET is not set" in caplog.text
+
+    caplog.clear()
+    with patch.dict("os.environ", {"WEBHOOK_SECRET": "secret123"}), caplog.at_level("WARNING"):
+        client.post(
+            "/api/webhooks/youtube",
+            json={"project_id": 1, "video_id": "123"},
+            headers={"X-API-KEY": "wrong"},
+        )
+    assert "bad X-API-KEY" in caplog.text
+    assert "wrong" not in caplog.text
+
+
 def test_webhook_youtube_missing_fields(client, mock_webhook_secret):
     resp = client.post(
         "/api/webhooks/youtube",
