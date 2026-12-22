@@ -19,7 +19,7 @@ Multiple-choice tests that students take in the app. Three ship with the code (C
 
 ## 2. Taking a test
 
-- Start: `POST /api/quizzes/<slug>/attempts` creates an attempt or returns the open one (one open attempt per student per test, enforced by a partial unique index). Reopening resumes with saved answers, flags and elapsed time. An inactive test cannot be started or resumed (`404`).
+- Start: `POST /api/quizzes/<slug>/attempts` creates an attempt or returns the open one (one open attempt per student per test, enforced by a partial unique index). Reopening resumes with saved answers, flags and elapsed time. An inactive test cannot be started, resumed, saved or submitted (`404`); taking a test off a student or classroom mid-attempt does not stop that attempt.
 - Questions: one at a time with Prev/Next, a Flag toggle and a numbered palette. Options are radio buttons.
 - Autosave: `PATCH /api/quizzes/attempts/<id>` with `answers`, `flagged` and `elapsed_seconds`, sent 800 ms after the last change, every 15 s, and on `visibilitychange`/`pagehide`. One save is in flight at a time; the header shows Saving / Saved / Not saved.
 - Clock: without a limit it counts up from the server's elapsed time. With a limit it counts down to the attempt's `deadline`, turns red in the last 60 s and submits itself at zero (one retry after 5 s on failure).
@@ -95,9 +95,9 @@ Blueprint `quiz_bp` (`routes/quiz_routes.py`) at `/api/quizzes`, login required;
 |-|-|-|
 | `GET /` | any | Active tests open to the caller, with their attempts, `in_progress_attempt_id`, `can_start` |
 | `POST /<slug>/attempts` | student, admin | `201` new, `200` resumed; `403` parent/observer or retakes off; `404` unknown, inactive or not open to the caller. 30/min |
-| `GET /attempts/<id>` | owner, admin, observer, linked parent | State, summary or Result (section 4) |
-| `PATCH /attempts/<id>` | owner | `answers` merged (empty or null letter clears), `flagged` replaced, `elapsed_seconds`. `400` bad payload; `409` submitted or expired. 240/min |
-| `POST /attempts/<id>/submit` | owner | Optional final progress; returns the Result; `409` if already submitted. 30/min |
+| `GET /attempts/<id>` | owner, admin, observer, linked parent | State, summary or Result (section 4); `404` for anyone else, as for an unknown id |
+| `PATCH /attempts/<id>` | owner | `answers` merged (empty or null letter clears), `flagged` replaced, `elapsed_seconds`. `400` bad payload; `404` test now inactive; `409` submitted or expired. 240/min |
+| `POST /attempts/<id>/submit` | owner | Optional final progress; returns the Result; `404` test now inactive; `409` if already submitted. 30/min |
 | `GET /students/<id>/attempts` | admin, observer, linked parent | A student's attempt summaries, newest first |
 | `GET /admin`, `POST /admin` | admin | List with settings and counts; create |
 | `PATCH /admin/<slug>`, `PUT /admin/<slug>/assignments` | admin | Settings; assignment |
