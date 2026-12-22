@@ -169,7 +169,7 @@ wrong answers:
 | Rate limiter | `limiter` in `extensions.py`; storage `RATELIMIT_STORAGE_URI`, default `memory://` | Each worker counts separately, so every limit is multiplied by the worker count. Sharing counters needs a shared store such as Redis, which is not installed or provisioned. |
 | Socket.IO presence and rooms | `_active_sessions` in `socket_events.py`; `socketio.init_app` has no `message_queue` | Presence, "first connection" detection and broadcasts only see clients on the same worker. |
 | Session cleanup scheduler | APScheduler job `session_cleanup` (`tasks.py`), started by `create_app` | Every process that runs `create_app` starts its own scheduler. The cleanup spares only users whose socket is open in its own process (`connected_user_ids()`), so elsewhere it treats them as disconnected. |
-| Heartbeat CloudWatch metric | `heartbeat` in `routes/session_routes.py` | Published synchronously on each heartbeat of a user with an open session, by whichever worker serves it, through a CloudWatch client each process creates on its first heartbeat; any throttling added later would also be per process. |
+| Heartbeat CloudWatch metric | `heartbeat` in `routes/session_routes.py` | Published synchronously by a heartbeat of a user with an open session, at most once per `CLOUDWATCH_PUBLISH_INTERVAL_SECONDS` (default 60) per process, through a CloudWatch client each process creates on its first publish. The instance id and region come from IMDSv2, else `EC2_INSTANCE_ID` and `AWS_REGION_FALLBACK`. |
 
 Rate limits are keyed by user id for logged-in requests and by client address otherwise; login, signup
 and the Cognito register, login and forgot-password routes are always keyed by address.

@@ -204,6 +204,15 @@ class Config:
     )
     SESSION_STALE_TIMEOUT_MINUTES = int(os.getenv("SESSION_STALE_TIMEOUT_MINUTES", 10))
 
+    # CloudWatch activity metric (routes/session_routes.py). The instance id and
+    # region are what the app reports when the instance metadata service does not
+    # answer; at most one metric datapoint is published per process per interval.
+    EC2_INSTANCE_ID = os.getenv("EC2_INSTANCE_ID", "i-03afac811de461a56")
+    AWS_REGION_FALLBACK = os.getenv("AWS_REGION_FALLBACK", "ap-southeast-1")
+    CLOUDWATCH_PUBLISH_INTERVAL_SECONDS = int(
+        os.getenv("CLOUDWATCH_PUBLISH_INTERVAL_SECONDS", 60)
+    )
+
     # Admins sign in with a password and a code from an authenticator app
     # (services/two_factor.py). Off only under test, where most tests sign in by
     # writing the session; tests/app/test_two_factor.py turns it back on.

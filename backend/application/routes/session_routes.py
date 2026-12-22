@@ -1,6 +1,7 @@
 """Session heartbeat and CloudWatch metrics."""
 
 import threading
+import time
 from datetime import timedelta
 
 import boto3
@@ -8,7 +9,7 @@ import requests
 from application.extensions import db
 from application.models.session_log import SessionLog
 from application.utilities.helper_functions import to_utc_iso, utcnow_naive
-from flask import Blueprint, jsonify
+from flask import Blueprint, current_app, jsonify
 from flask import session as flask_session
 
 session = Blueprint("session", __name__)
@@ -18,30 +19,55 @@ session = Blueprint("session", __name__)
 HEARTBEAT_WRITE_INTERVAL = timedelta(seconds=60)
 
 _ec2_metadata_cache = None
+_ec2_metadata_failed_at = None
 _cloudwatch_client = None
 _cloudwatch_client_lock = threading.Lock()
+_last_metric_publish = None
+
+IMDS_URL = "http://169.254.169.254/latest"
+IMDS_TIMEOUT_SECONDS = 0.5
+# Off EC2 the lookup fails; try again after this long instead of on every call.
+IMDS_RETRY_SECONDS = 300
 
 
 def get_ec2_metadata():
-    global _ec2_metadata_cache
+    """(instance id, region) from IMDSv2, else the configured fallbacks.
+
+    Only a successful lookup is cached for good; a failed one is retried after
+    IMDS_RETRY_SECONDS.
+    """
+    global _ec2_metadata_cache, _ec2_metadata_failed_at
     if _ec2_metadata_cache:
         return _ec2_metadata_cache
 
-    instance_id = "i-03afac811de461a56"
-    region_name = "ap-southeast-1"
+    fallback = (
+        current_app.config["EC2_INSTANCE_ID"],
+        current_app.config["AWS_REGION_FALLBACK"],
+    )
+    if (
+        _ec2_metadata_failed_at is not None
+        and time.monotonic() - _ec2_metadata_failed_at < IMDS_RETRY_SECONDS
+    ):
+        return fallback
 
     try:
-        response = requests.get(
-            "http://169.254.169.254/latest/dynamic/instance-identity/document",
-            timeout=0.1,  # Very short timeout
+        token = requests.put(
+            f"{IMDS_URL}/api/token",
+            headers={"X-aws-ec2-metadata-token-ttl-seconds": "60"},
+            timeout=IMDS_TIMEOUT_SECONDS,
         )
-        response_json = response.json()
-        instance_id = response_json.get("instanceId", instance_id)
-        region_name = response_json.get("region", region_name)
+        token.raise_for_status()
+        response = requests.get(
+            f"{IMDS_URL}/dynamic/instance-identity/document",
+            headers={"X-aws-ec2-metadata-token": token.text},
+            timeout=IMDS_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        document = response.json()
+        _ec2_metadata_cache = (document["instanceId"], document["region"])
     except Exception:
-        pass  # Silently fail and use defaults if not on EC2
-
-    _ec2_metadata_cache = (instance_id, region_name)
+        _ec2_metadata_failed_at = time.monotonic()
+        return fallback
     return _ec2_metadata_cache
 
 
@@ -60,6 +86,33 @@ def get_cloudwatch_client():
                 _, region = get_ec2_metadata()
                 _cloudwatch_client = boto3.client("cloudwatch", region_name=region)
     return _cloudwatch_client
+
+
+def _publish_activity_metric():
+    """Publish one UserActivity datapoint, at most once per interval per process."""
+    global _last_metric_publish
+    interval = current_app.config["CLOUDWATCH_PUBLISH_INTERVAL_SECONDS"]
+    now = time.monotonic()
+    with _cloudwatch_client_lock:
+        if _last_metric_publish is not None and now - _last_metric_publish < interval:
+            return
+        # Set before the call so a failing CloudWatch is not retried on every heartbeat
+        _last_metric_publish = now
+    try:
+        instance_id, _ = get_ec2_metadata()
+        get_cloudwatch_client().put_metric_data(
+            MetricData=[
+                {
+                    "MetricName": "UserActivity",
+                    "Dimensions": [{"Name": "InstanceId", "Value": instance_id}],
+                    "Unit": "Count",
+                    "Value": 1.0,
+                },
+            ],
+            Namespace="ClassroomChat/Activity",
+        )
+    except Exception:
+        current_app.logger.debug("CloudWatch publish failed", exc_info=True)
 
 
 @session.route("/heartbeat", methods=["POST"])
@@ -89,24 +142,7 @@ def heartbeat():
             log.last_seen = now
             db.session.commit()
 
-        try:
-            instance_id, _ = get_ec2_metadata()
-            cw = get_cloudwatch_client()
-            cw.put_metric_data(
-                MetricData=[
-                    {
-                        "MetricName": "UserActivity",
-                        "Dimensions": [
-                            {"Name": "InstanceId", "Value": instance_id},
-                        ],
-                        "Unit": "Count",
-                        "Value": 1.0,
-                    },
-                ],
-                Namespace="ClassroomChat/Activity",
-            )
-        except Exception:
-            pass
+        _publish_activity_metric()
     else:
         # The cleanup job closed the session while the user was away: a
         # heartbeat means they are back, so show them online again
