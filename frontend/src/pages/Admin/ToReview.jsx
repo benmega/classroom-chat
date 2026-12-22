@@ -149,6 +149,15 @@ const projectIssues = (p) => {
     };
 };
 
+const SECTION_LABELS = {
+    messages: 'Parent Messages',
+    projects: 'Projects',
+    certificates: 'Certificates',
+    users: 'Account Signups',
+    trades: 'Duck Trades',
+    courses: 'Course Requests'
+};
+
 const hasProjectIssues = (p) => Object.values(projectIssues(p)).some(Boolean);
 
 const ToReview = () => {
@@ -166,6 +175,7 @@ const ToReview = () => {
     const [courses, setCourses] = useState(() => cachedReview?.courses || []);
 
     const [isLoading, setIsLoading] = useState(() => !cachedReview);
+    const [failedSections, setFailedSections] = useState([]);
     const [activeTab, setActiveTab] = useState('all');
     const [isProcessing, setIsProcessing] = useState(null);
     const [generatingCommentId, setGeneratingCommentId] = useState(null);
@@ -196,58 +206,72 @@ const ToReview = () => {
         }
 
         try {
-            const [
-                certsRes,
-                projectsRes,
-                usersRes,
-                tradesRes,
-                courseRes,
-                classroomsRes,
-                coursesRes,
-                parentMessagesRes
-            ] = await Promise.all([
-                client.get('/api/achievements/admin/certificates').catch(() => ({ data: { data: { certificates: [] } } })),
-                client.get('/api/admin/manage-projects?filter=pending').catch(() => ({ data: { data: { projects: [] } } })),
-                client.get('/api/admin/pending_users').catch(() => ({ data: { data: { users: [] } } })),
-                client.get('/api/admin/pending_trades').catch(() => ({ data: { data: { trades: [] } } })),
-                client.get('/api/course-requests/pending').catch(() => ({ data: { requests: [] } })),
-                client.get('/api/admin/crud/classroom').catch(() => ({ data: { data: [] } })),
-                client.get('/api/admin/crud/course').catch(() => ({ data: { data: [] } })),
-                client.get('/api/admin/parent-messages?status=pending').catch(() => ({ data: { messages: [] } }))
+            const results = await Promise.allSettled([
+                client.get('/api/achievements/admin/certificates'),
+                client.get('/api/admin/manage-projects?filter=pending'),
+                client.get('/api/admin/pending_users'),
+                client.get('/api/admin/pending_trades'),
+                client.get('/api/course-requests/pending'),
+                client.get('/api/admin/crud/classroom'),
+                client.get('/api/admin/crud/course'),
+                client.get('/api/admin/parent-messages?status=pending')
             ]);
+            const failed = [];
+            // A failed request keeps what the section already held and is reported, never read as empty.
+            const take = (index, section) => {
+                const result = results[index];
+                if (result.status === 'fulfilled') return result.value;
+                if (!failed.includes(section)) failed.push(section);
+                return null;
+            };
+            const certsRes = take(0, 'certificates');
+            const projectsRes = take(1, 'projects');
+            const usersRes = take(2, 'users');
+            const tradesRes = take(3, 'trades');
+            const courseRes = take(4, 'courses');
+            const classroomsRes = take(5, 'courses');
+            const coursesRes = take(6, 'courses');
+            const parentMessagesRes = take(7, 'messages');
 
-            const newCerts = certsRes.data.data?.certificates || [];
-            const newProjects = projectsRes.data.data?.projects || [];
-            const newUsers = usersRes.data.data?.users || [];
-            const newTrades = tradesRes.data.data?.trades || [];
-            const newRequests = courseRes.data.requests || courseRes.data.data?.requests || [];
-            const newParentMessages = parentMessagesRes.data?.data?.messages || parentMessagesRes.data?.messages || [];
-            const clList = classroomsRes.data.data || [];
-            const coList = coursesRes.data.data || [];
+            const newCerts = certsRes ? (certsRes.data.data?.certificates || []) : cached?.certificates;
+            const newProjects = projectsRes ? (projectsRes.data.data?.projects || []) : cached?.projects;
+            const newUsers = usersRes ? (usersRes.data.data?.users || []) : cached?.pendingUsers;
+            const newTrades = tradesRes ? (tradesRes.data.data?.trades || []) : cached?.trades;
+            const newRequests = courseRes ? (courseRes.data.requests || courseRes.data.data?.requests || []) : cached?.courseRequests;
+            const newParentMessages = parentMessagesRes
+                ? (parentMessagesRes.data?.data?.messages || parentMessagesRes.data?.messages || [])
+                : cached?.parentMessages;
+            const clList = classroomsRes ? (classroomsRes.data.data || []) : (cached?.classrooms || []);
+            const coList = coursesRes ? (coursesRes.data.data || []) : (cached?.courses || []);
 
-            setCertificates(newCerts);
-            setProjects(newProjects);
-            setPendingUsers(newUsers);
-            setTrades(newTrades);
-            setCourseRequests(newRequests);
-            setParentMessages(newParentMessages);
-            setClassrooms(clList);
-            setCourses(coList);
+            if (newCerts) setCertificates(newCerts);
+            if (newProjects) setProjects(newProjects);
+            if (newUsers) setPendingUsers(newUsers);
+            if (newTrades) setTrades(newTrades);
+            if (newRequests) setCourseRequests(newRequests);
+            if (newParentMessages) setParentMessages(newParentMessages);
+            if (classroomsRes) setClassrooms(clList);
+            if (coursesRes) setCourses(coList);
+            setFailedSections(failed);
 
-            adminCache.set('admin_to_review', {
-                certificates: newCerts,
-                projects: newProjects,
-                pendingUsers: newUsers,
-                trades: newTrades,
-                courseRequests: newRequests,
-                parentMessages: newParentMessages,
-                classrooms: clList,
-                courses: coList
-            });
+            if (failed.length > 0) {
+                toast.error(`Failed to load ${failed.map(f => SECTION_LABELS[f]).join(', ')}.`);
+            } else {
+                adminCache.set('admin_to_review', {
+                    certificates: newCerts,
+                    projects: newProjects,
+                    pendingUsers: newUsers,
+                    trades: newTrades,
+                    courseRequests: newRequests,
+                    parentMessages: newParentMessages,
+                    classrooms: clList,
+                    courses: coList
+                });
+            }
 
             const initialClassrooms = {};
             const initialCourses = {};
-            courseRes.data.requests?.forEach(req => {
+            courseRes?.data.requests?.forEach(req => {
                 if (req.student_classrooms && req.student_classrooms.length > 0) {
                     const studentClassroomIds = req.student_classrooms.map(c => c.id);
                     const matched = clList.find(cl => studentClassroomIds.includes(cl.id));
@@ -262,8 +286,10 @@ const ToReview = () => {
                     initialCourses[req.id] = coList[0]?.id || '';
                 }
             });
-            setSelectedClassrooms(initialClassrooms);
-            setSelectedCourses(initialCourses);
+            if (courseRes) {
+                setSelectedClassrooms(initialClassrooms);
+                setSelectedCourses(initialCourses);
+            }
 
         } catch (error) {
             console.error("Error loading pending items", error);
@@ -631,6 +657,7 @@ const ToReview = () => {
     };
 
     const displayItems = getDisplayItems();
+    const failedHere = failedSections.filter(f => activeTab === 'all' || f === activeTab);
 
     const toggleSection = (key) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
 
@@ -1439,13 +1466,24 @@ const ToReview = () => {
                             {displayItems.map(item => renderCard(item))}
                         </div>
                     ) : (
-                        <div className="inbox-empty-state">
-                            <div className="empty-icon-wrap">
-                                <Inbox size={48} />
+                        failedHere.length > 0 ? (
+                            <div className="inbox-empty-state">
+                                <div className="empty-icon-wrap">
+                                    <Inbox size={48} />
+                                </div>
+                                <h3>Failed to load</h3>
+                                <p><strong>{failedHere.map(f => SECTION_LABELS[f]).join(', ')}</strong></p>
+                                <button type="button" className="btn-secondary" onClick={fetchAllData}>Retry</button>
                             </div>
-                            <h3>All Caught Up!</h3>
-                            <p>No items pending review for <strong>{tabs.find(t => t.id === activeTab)?.label}</strong>.</p>
-                        </div>
+                        ) : (
+                            <div className="inbox-empty-state">
+                                <div className="empty-icon-wrap">
+                                    <Inbox size={48} />
+                                </div>
+                                <h3>All Caught Up!</h3>
+                                <p>No items pending review for <strong>{tabs.find(t => t.id === activeTab)?.label}</strong>.</p>
+                            </div>
+                        )
                     )}
                 </div>
             </div>

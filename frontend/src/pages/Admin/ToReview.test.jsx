@@ -1512,4 +1512,49 @@ describe('ToReview Component', () => {
       });
     });
   });
+
+  describe('failed list requests', () => {
+    const respond = (failUrl) => (url) => {
+      if (url.includes(failUrl)) return Promise.reject(new Error('500'));
+      if (url.includes('certificates')) return Promise.resolve({ data: { data: { certificates: [] } } });
+      if (url.includes('projects')) return Promise.resolve({ data: { data: { projects: [] } } });
+      if (url.includes('users')) return Promise.resolve({ data: { data: { users: [] } } });
+      if (url.includes('trades')) return Promise.resolve({ data: { data: { trades: [] } } });
+      if (url.includes('course-requests')) return Promise.resolve({ data: { requests: [] } });
+      return Promise.resolve({ data: { data: [] } });
+    };
+
+    it('reports the failed section instead of showing it as empty, and does not cache it', async () => {
+      client.get.mockImplementation(respond('manage-projects'));
+
+      render(<ToReview />);
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to load Projects.'));
+      expect(screen.getByRole('heading', { name: 'Failed to load' })).toBeInTheDocument();
+      expect(screen.queryByText('All Caught Up!')).not.toBeInTheDocument();
+      expect(adminCache.get('admin_to_review')).toBeNull();
+    });
+
+    it('shows All Caught Up on a tab whose own request succeeded', async () => {
+      client.get.mockImplementation(respond('manage-projects'));
+
+      render(<ToReview />);
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('button', { name: /Duck Trades/ }));
+
+      expect(screen.getByText('All Caught Up!')).toBeInTheDocument();
+    });
+
+    it('retries the requests and caches once they all succeed', async () => {
+      client.get.mockImplementation(respond('manage-projects'));
+      render(<ToReview />);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
+
+      client.get.mockImplementation(respond('no-such-url'));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+      await waitFor(() => expect(screen.getByText('All Caught Up!')).toBeInTheDocument());
+      expect(adminCache.get('admin_to_review')).toBeDefined();
+    });
+  });
 });
