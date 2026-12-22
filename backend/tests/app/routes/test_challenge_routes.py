@@ -455,6 +455,7 @@ def test_log_challenge_with_helper(init_db):
     from application.routes.challenge_routes import _log_challenge
 
     sample_user = UserFactory()
+    UserFactory(username="helper_user")
     course = CourseFactory()
     course_instance = CourseInstanceFactory(course_id=course.id, classroom_id='cls1')
     ChallengeFactory(
@@ -695,6 +696,22 @@ def test_submit_challenge_get_success_page_escapes_the_challenge_name(
     assert body.count("<script>") == 1
     assert body.count("</script>") == 1
     assert body.endswith(f"{html.escape(alert_text)}</body></html>")
+
+
+def test_submit_challenge_get_success_tells_the_open_app_to_reload_the_user(client, init_db):
+    user, _, _, _, url = _seed_claim()
+    user.has_auto_claimer = True
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.routes.challenge_routes.socketio.emit") as emit:
+        response = client.get("/challenge/submit", query_string={"url": url})
+
+    assert response.status_code == 200
+    updated = [call for call in emit.call_args_list if call.args[0] == "user_updated"]
+    assert len(updated) == 1
+    assert updated[0].kwargs["room"] == f"user:{user.id}"
+    assert updated[0].args[1]["duck_balance"] == db.session.get(type(user), user.id).duck_balance
 
 
 def test_submit_challenge_get_without_auto_claimer_claims_nothing(client, init_db):
@@ -1365,7 +1382,9 @@ def test_log_challenge_helper_self_check_ignores_case_and_whitespace(
     ("helper", "expected"),
     [
         ("  friend_user \t", "friend_user"),
-        ("x" * 150, "x" * 100),
+        ("  FRIEND_User ", "friend_user"),
+        ("no_such_user", ""),
+        ("x" * 150, ""),
         (12345, ""),
         (None, ""),
     ],
@@ -1375,6 +1394,7 @@ def test_log_challenge_helper_is_normalised(init_db, helper, expected):
     from application.routes.challenge_routes import _log_challenge
 
     user, course, instance, _, _ = _seed_claim()
+    UserFactory(username="friend_user")
 
     result = _log_challenge(_details(course, instance), user, helper=helper)
 
@@ -1535,8 +1555,20 @@ def test_log_challenge_other_users_helper_credits_the_helper(init_db):
 
     assert result["success"] is True
     log = ChallengeLog.query.filter_by(user_id=friend.id).one()
-    assert log.helper == "Ben"
+    assert log.helper == "ben"
     assert compute_user_stats(ben)["community_count"] == 1
+
+
+def test_log_challenge_helper_that_is_no_user_is_dropped(init_db):
+    from application.routes.challenge_routes import _log_challenge
+
+    friend = UserFactory()
+    details = _helper_scenario()
+
+    result = _log_challenge(details, friend, helper="nobody_here")
+
+    assert result["success"] is True
+    assert ChallengeLog.query.filter_by(user_id=friend.id).one().helper == ""
 
 
 # ---------------------------------------------------------------------------

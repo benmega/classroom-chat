@@ -840,15 +840,25 @@ def test_project_review_packets(client, sample_admin, sample_user, test_app):
         assert updated_project2.packets_awarded == 0.025
         assert updated_user2.packets == initial_packets + 0.025
 
+        resp_blank = client.post(
+            f"/api/admin/handle-project-review/{project_id}",
+            json={"action": "reject", "teacher_comment": "  "},
+        )
+        assert resp_blank.status_code == 400
+        db.session.expire_all()
+        assert db.session.get(Project, project_id).teacher_comment == "Updated feedback"
+        assert db.session.get(Project, project_id).status == "approved"
+
         resp_reject = client.post(
-            f"/api/admin/handle-project-review/{project_id}", json={"action": "reject"}
+            f"/api/admin/handle-project-review/{project_id}",
+            json={"action": "reject", "teacher_comment": " Needs work "},
         )
         assert resp_reject.status_code == 200
 
         db.session.expire_all()
         updated_project3 = db.session.get(Project, project_id)
         updated_user3 = db.session.get(User, sample_user.id)
-        assert updated_project3.teacher_comment is None
+        assert updated_project3.teacher_comment == "Needs work"
         assert updated_project3.packets_awarded == 0.0
         assert updated_project3.status == "rejected"
         assert updated_user3.packets == initial_packets
@@ -909,7 +919,8 @@ def test_project_rejection_sends_no_email(client, sample_admin, sample_user, tes
 
     with patch("application.routes.admin.project_routes.send_admin_email") as send_admin_email:
         response = client.post(
-            f"/api/admin/handle-project-review/{project.id}", json={"action": "reject"}
+            f"/api/admin/handle-project-review/{project.id}",
+            json={"action": "reject", "teacher_comment": "Try again"},
         )
 
     assert response.status_code == 200

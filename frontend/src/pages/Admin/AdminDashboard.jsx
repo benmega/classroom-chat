@@ -186,15 +186,16 @@ const AdminDashboard = () => {
         : 0;
 
     const userDistributionData = {
-        labels: ['Active Students', 'Inactive Students', 'Parents', 'Administrators'],
+        labels: ['Active Students', 'Inactive Students', 'Parents', 'Observers', 'Administrators'],
         datasets: [{
             data: [
                 user_distribution.active_students,
                 user_distribution.inactive_students,
                 user_distribution.parents,
+                user_distribution.observers ?? 0,
                 user_distribution.admins
             ],
-            backgroundColor: ['#10B981', '#94A3B8', '#4F52C9', '#0EB2BB'], // success, border-rich, secondary, primary
+            backgroundColor: ['#10B981', '#94A3B8', '#4F52C9', '#F59E0B', '#0EB2BB'], // success, border-rich, secondary, warning, primary
             borderWidth: 0,
         }]
     };

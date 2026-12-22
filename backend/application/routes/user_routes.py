@@ -649,6 +649,18 @@ def edit_project(project_id):
                 target_user = db.session.get(User, new_student_id)
                 if not target_user:
                     return "Invalid student selection.", 400
+                awarded = project.packets_awarded or 0.0
+                previous_owner = project.user
+                if awarded > 0 and previous_owner and previous_owner.id != target_user.id:
+                    # The award moves with the project: later rejects and re-approvals
+                    # then adjust the account that holds it
+                    previous_owner.add_packets(
+                        -min(awarded, previous_owner.packets or 0.0),
+                        reason=f"Project reassigned: {project.name}",
+                    )
+                    target_user.add_packets(
+                        awarded, reason=f"Project reassigned: {project.name}"
+                    )
                 project.user_id = target_user.id
         else:
             # Student is updating project

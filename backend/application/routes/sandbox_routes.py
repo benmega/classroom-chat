@@ -113,7 +113,12 @@ def toggle_classroom_sandbox(class_id):
         return jsonify({"error": "Classroom not found"}), 404
 
     data = request.get_json(silent=True) or {}
-    is_active = bool(data["sandbox_active"]) if "sandbox_active" in data else not classroom.sandbox_active
+    if "sandbox_active" in data:
+        is_active = data["sandbox_active"]
+        if not isinstance(is_active, bool):
+            return jsonify({"error": "sandbox_active must be true or false"}), 400
+    else:
+        is_active = not classroom.sandbox_active
 
     classroom.sandbox_active = is_active
     classroom.sandbox_activated_at = utcnow_naive() if is_active else None

@@ -1,4 +1,5 @@
 
+from application.constants import RESERVED_CLASSROOM_IDS
 from application.decorators.api_response import api_response
 from application.decorators.login_required import require_login
 from application.extensions import db
@@ -11,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 classroom_bp = Blueprint("classroom_bp", __name__)
 
 # Reserved classroom IDs that students must never be able to join directly.
-_RESERVED_IDS = {"global", "archive"}
+_RESERVED_IDS = RESERVED_CLASSROOM_IDS
 
 
 @classroom_bp.route("/join", methods=["POST"])
@@ -30,7 +31,7 @@ def join_classroom():
       6. Enroll and return success.
     """
     user_id = session.get("user")
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return "User not found.", 401
 
@@ -97,7 +98,7 @@ def my_classrooms():
     excluding the reserved 'global' and 'archive' classrooms.
     """
     user_id = session.get("user")
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return "User not found.", 401
 

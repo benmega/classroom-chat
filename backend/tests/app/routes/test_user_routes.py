@@ -1236,6 +1236,35 @@ def test_new_project_edge_cases(client, init_db):
     assert resp_get_html.status_code == 302
 
 
+def test_reassigning_an_approved_project_moves_its_packets(client, init_db):
+    old_owner = UserFactory(packets=1.0)
+    new_owner = UserFactory(packets=0.5)
+    admin = User(username="admin_reassigner", role="admin", is_approved=True)
+    admin.set_password("pass1234")
+    db.session.add(admin)
+    project = Project(name="Done", user_id=old_owner.id, status="approved", packets_awarded=0.25)
+    db.session.add(project)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = admin.id
+
+    resp = client.post(
+        f"/user/project/edit/{project.id}", data={"name": "Done", "student_id": new_owner.id}
+    )
+    assert resp.status_code == 200
+    resp = client.post(
+        f"/user/project/edit/{project.id}", data={"name": "Done", "student_id": new_owner.id}
+    )
+    assert resp.status_code == 200
+
+    db.session.refresh(old_owner)
+    db.session.refresh(new_owner)
+    db.session.refresh(project)
+    assert project.user_id == new_owner.id
+    assert old_owner.packets == 0.75
+    assert new_owner.packets == 0.75
+
+
 def test_edit_project_edge_cases(client, init_db):
     sample_user = UserFactory()
     admin = User(username="admin_proj_editor", role="admin", is_approved=True)

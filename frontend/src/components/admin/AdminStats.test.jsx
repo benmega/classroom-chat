@@ -8,6 +8,7 @@ const stats = {
     total_ducks: 1234,
     ducks_earned_this_week: 56,
     total_users_count: 10,
+    avg_balance: 123.4,
     active_users_count: 4,
 };
 
@@ -34,7 +35,7 @@ describe('AdminStats', () => {
     });
 
     it('shows a zero average rather than dividing by no residents', () => {
-        render(<AdminStats stats={{ ...stats, total_users_count: undefined }} />);
+        render(<AdminStats stats={{ ...stats, avg_balance: undefined }} />);
 
         expect(screen.getByText(/0\.0/)).toBeInTheDocument();
     });

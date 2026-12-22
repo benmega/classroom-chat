@@ -381,3 +381,42 @@ def test_password_reset_routes_answer_503_when_cognito_is_not_configured(
     assert resp.status_code == 503
     mock_boto_client.forgot_password.assert_not_called()
     mock_boto_client.confirm_forgot_password.assert_not_called()
+
+@pytest.mark.parametrize(
+    ("path", "method", "body"),
+    [
+        ("register", "sign_up", {"email": "a@example.com", "password": "Password123!"}),
+        ("verify", "confirm_sign_up", {"email": "a@example.com", "code": "123456"}),
+        ("login", "initiate_auth", {"email": "a@example.com", "password": "Password123!"}),
+        ("forgot-password", "forgot_password", {"email": "a@example.com"}),
+        (
+            "confirm-forgot-password",
+            "confirm_forgot_password",
+            {"email": "a@example.com", "code": "123456", "new_password": "Password123!"},
+        ),
+    ],
+)
+def test_cognito_unreachable_is_a_503(client, mock_boto_client, path, method, body):
+    from botocore.exceptions import EndpointConnectionError
+
+    getattr(mock_boto_client, method).side_effect = EndpointConnectionError(
+        endpoint_url="https://cognito-idp.example.invalid"
+    )
+
+    resp = client.post(f"/api/auth/cognito/{path}", json=body)
+
+    assert resp.status_code == 503
+    assert resp.json["error"]
+
+
+def test_cognito_client_has_short_timeouts(client):
+    from application.routes.cognito_routes import get_boto_client
+
+    with client.application.app_context(), patch(
+        "application.routes.cognito_routes.boto3.client"
+    ) as make:
+        get_boto_client()
+
+    config = make.call_args.kwargs["config"]
+    assert config.connect_timeout == 5
+    assert config.read_timeout == 10

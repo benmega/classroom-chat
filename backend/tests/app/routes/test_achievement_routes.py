@@ -262,6 +262,26 @@ def test_submit_certificate_valid(client, init_db, test_user, test_achievement):
     assert cert.is_auto_recommended is True
 
 
+def test_submit_certificate_generates_from_the_course_template(
+    client, init_db, test_user, test_achievement
+):
+    with client.session_transaction() as sess:
+        sess["user"] = test_user.id
+    url = f"https://codecombat.com/certificates/abc123?course={test_achievement.slug}"
+
+    with patch(
+        "application.utilities.cert_generator.generate_certificate"
+    ) as generate:
+        client.post(
+            "/api/achievements/submit_certificate",
+            data={"certificate_url": url},
+            content_type="multipart/form-data",
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+
+    assert generate.call_args.args[0] == test_achievement.slug
+
+
 def test_submit_certificate_invalid_url(client, init_db, test_user):
     """Test submitting certificate with invalid URL."""
     with client.session_transaction() as sess:
@@ -979,6 +999,37 @@ def test_view_certificate(
     ):
         response = client.get(f"/api/achievements/view_certificate/{cert.id}")
         assert response.status_code == 200
+
+
+def test_view_certificate_generates_the_file_for_an_approved_row_without_one(
+    client, init_db, test_user, test_achievement
+):
+    cert = UserCertificate(
+        user_id=test_user.id,
+        achievement_id=test_achievement.id,
+        url="Honorary Degree",
+        status="approved",
+    )
+    db.session.add(cert)
+    db.session.commit()
+
+    response = client.get(f"/api/achievements/view_certificate/{cert.id}")
+
+    assert response.status_code == 200
+    assert response.data.startswith(b"%PDF")
+    assert db.session.get(UserCertificate, cert.id).stored_filename
+
+
+def test_view_certificate_of_a_pending_row_without_a_file_is_404(
+    client, init_db, test_user, test_achievement
+):
+    cert = UserCertificate(
+        user_id=test_user.id, achievement_id=test_achievement.id, url="http://test"
+    )
+    db.session.add(cert)
+    db.session.commit()
+
+    assert client.get(f"/api/achievements/view_certificate/{cert.id}").status_code == 404
 
 
 def test_view_certificate_is_public(client, init_db, test_user, test_achievement):

@@ -281,8 +281,10 @@ const ToReview = () => {
         const comment = projectComments[projectId] || '';
         const reward = projectRewards[projectId] !== undefined ? projectRewards[projectId] : 0.006;
 
-        if (action === 'approve' && !comment.trim()) {
-            toast.error('Please provide teacher feedback comment before approving.');
+        if (!comment.trim()) {
+            toast.error(action === 'approve'
+                ? 'Please provide teacher feedback comment before approving.'
+                : 'Please provide a reason before requesting a revision.');
             return;
         }
 
@@ -308,6 +310,9 @@ const ToReview = () => {
             if (response.data.status === 'success') {
                 if (action === 'approve' && response.data.challenge_completed === true) {
                     toast.success('Project approved — 3D challenge completed!');
+                }
+                if (action === 'approve' && response.data.challenge_failed === true) {
+                    toast.error('Project approved, but its challenge could not be completed.');
                 }
                 adminCache.invalidate('admin_to_review');
                 setProjects(prev => prev.filter(p => p.id !== projectId));

@@ -75,7 +75,7 @@ Handlers are in `application/socket_events.py`, loaded by the factory importing 
 
 - A connection joins `user:<id>`, `classroom:global` and `classroom:<id>` for each enrolled classroom; admins join every classroom room plus `admin`. Rooms are fixed at connect, so enrolment, unenrolment, classroom deletion and role changes call `sync_user_rooms` and its helpers to move open sockets. Logout disconnects the user's sockets so none outlives its login.
 - The client emits `send_message`; the handler validates, saves and emits `message_received` to the target rooms. There is no HTTP send route.
-- Server events: `message_received`, `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `message_deleted`, `sandbox_status_changed`.
+- Server events: `message_received`, `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `user_updated`, `message_deleted`, `sandbox_status_changed`.
 - `_active_sessions` (open socket ids per user) is per process, which is why production runs one gunicorn worker. Socket activity refreshes the open `SessionLog.last_seen`.
 
 ## Scheduled work
