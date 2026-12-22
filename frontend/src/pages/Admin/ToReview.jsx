@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
     Inbox,
     FolderKanban,
@@ -51,11 +51,27 @@ const formatSubmittedAt = (value) => (value ? new Date(value).toLocaleString() :
 
 // The certificate PDF is served by the API host, whose X-Frame-Options forbid framing it from the frontend's
 // host, so the PDF is fetched (the API client sends the session cookie) and framed from a blob: URL instead.
+// The PDF is only fetched once its card scrolls near the viewport, so a long queue does not download every file at once.
 const CertificatePreview = ({ certId }) => {
     const [pdfUrl, setPdfUrl] = useState(null);
     const [failed, setFailed] = useState(false);
+    const placeholderRef = useRef(null);
+    const [nearViewport, setNearViewport] = useState(typeof IntersectionObserver === 'undefined');
 
     useEffect(() => {
+        if (nearViewport || !placeholderRef.current) return undefined;
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                setNearViewport(true);
+                observer.disconnect();
+            }
+        }, { rootMargin: '200px' });
+        observer.observe(placeholderRef.current);
+        return () => observer.disconnect();
+    }, [nearViewport]);
+
+    useEffect(() => {
+        if (!nearViewport) return undefined;
         const controller = new AbortController();
         let objectUrl = null;
         let cancelled = false;
@@ -73,7 +89,7 @@ const CertificatePreview = ({ certId }) => {
             controller.abort();
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [certId]);
+    }, [certId, nearViewport]);
 
     if (failed) {
         return (
@@ -84,7 +100,7 @@ const CertificatePreview = ({ certId }) => {
         );
     }
     if (!pdfUrl) {
-        return <div className="cert-preview-placeholder" role="status" aria-label="Loading certificate preview" />;
+        return <div ref={placeholderRef} className="cert-preview-placeholder" role="status" aria-label="Loading certificate preview" />;
     }
     return (
         <iframe

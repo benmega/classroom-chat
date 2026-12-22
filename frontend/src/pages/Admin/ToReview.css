@@ -984,7 +984,7 @@
 
 .btn-reject {
     background: rgba(220, 38, 38, 0.08);
-    color: var(--error-color);
+    color: #b91c1c;
     border: 1px solid rgba(220, 38, 38, 0.15);
     flex-grow: 1;
 }
