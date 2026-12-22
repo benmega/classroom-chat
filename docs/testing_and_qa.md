@@ -16,7 +16,7 @@ npx playwright install                # first time only
 npm run test:e2e
 ```
 
-`scripts/preflight.ps1` runs everything CI runs, plus the N+1 heuristic, `flask db check` and a bundle-size warning. Run it before a PR.
+`scripts/preflight.ps1` runs everything CI runs, plus the N+1 heuristic, `flask db check` (stamping a dev database that has no migration stamp first) and a bundle-size warning. Run it before a PR.
 
 ## Layout
 
