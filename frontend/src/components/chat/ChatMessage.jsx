@@ -27,6 +27,8 @@ const ChatMessage = React.memo(({ msg, user, onDelete, onReply, isConsecutive })
     // The server refuses messages from parents and observers
     const canReply = Boolean(onReply && user) && !['parent', 'observer'].includes(user.role);
     const quote = msg.reply_to;
+    const authorName = msg.user_name || 'Unknown';
+    const sentAt = msg.created_at ? parseServerDate(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now';
 
     const avatar = (
         <div
@@ -52,6 +54,8 @@ const ChatMessage = React.memo(({ msg, user, onDelete, onReply, isConsecutive })
         <div
             className={`chat-message-group ${isOwnMessage ? 'own-message' : 'other-message'} ${isConsecutive ? 'consecutive' : ''}`}
             data-message-id={msg.id}
+            role="article"
+            aria-label={`${authorName}, ${sentAt}`}
         >
             <div className="message-row">
                 {!isConsecutive ? (
@@ -73,7 +77,7 @@ const ChatMessage = React.memo(({ msg, user, onDelete, onReply, isConsecutive })
                 <div className="message-content-wrapper">
                     {!isConsecutive && (
                         <div className="message-header">
-                            <span className="message-author">{msg.user_name || 'Unknown'}</span>
+                            <span className="message-author">{authorName}</span>
                             
                             <div className="message-targeting-info">
                                 {msg.is_global && (
@@ -111,7 +115,7 @@ const ChatMessage = React.memo(({ msg, user, onDelete, onReply, isConsecutive })
                             </div>
 
                             <span className="chat-message-timestamp">
-                                {msg.created_at ? parseServerDate(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
+                                {sentAt}
                             </span>
                         </div>
                     )}
