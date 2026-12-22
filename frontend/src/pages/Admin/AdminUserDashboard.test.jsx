@@ -111,6 +111,35 @@ describe('AdminUserDashboard Component Redesign', () => {
     });
 
 
+    it('opens a parent on the Account tab and a student on the Standard tab', async () => {
+        const base = client.get.getMockImplementation();
+        client.get.mockImplementation((url, ...rest) => {
+            if (url.includes('/api/admin/user/1') && !url.includes('connection_card')) {
+                return Promise.resolve({ data: { user: { ...mockStudent, role: 'parent' } } });
+            }
+            return base(url, ...rest);
+        });
+        const { unmount } = render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+
+        await screen.findByText('John D');
+        expect(screen.getByRole('button', { name: 'Account & Connections' })).toHaveClass('active');
+        expect(screen.getByRole('button', { name: 'Standard Operations' })).not.toHaveClass('active');
+        unmount();
+
+        client.get.mockImplementation(base);
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+        await screen.findByText('John D');
+        expect(screen.getByRole('button', { name: 'Standard Operations' })).toHaveClass('active');
+    });
+
     it('handles quick duck preset click', async () => {
         render(
             <BrowserRouter>

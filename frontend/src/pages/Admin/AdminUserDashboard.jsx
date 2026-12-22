@@ -86,7 +86,7 @@ const AdminUserDashboard = () => {
     });
 
     const [duckAmountInput, setDuckAmountInput] = useState('');
-    const [activeTab, setActiveTab] = useState('standard');
+    const [chosenTab, setActiveTab] = useState(null);
     const [selectedCertCourse, setSelectedCertCourse] = useState('cs-1');
     const [showAssignProjectModal, setShowAssignProjectModal] = useState(false);
     const [showAwardCertificateModal, setShowAwardCertificateModal] = useState(false);
@@ -94,6 +94,8 @@ const AdminUserDashboard = () => {
     const [testAttempts, setTestAttempts] = useState([]);
 
     const isStudent = user?.role === 'student';
+    // The Standard tab only holds student panels, so other roles open on Account
+    const activeTab = chosenTab ?? (isStudent ? 'standard' : 'account');
     useEffect(() => {
         if (!isStudent) return undefined;
         let cancelled = false;
