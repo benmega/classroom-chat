@@ -128,6 +128,63 @@ describe('AdminClassDashboard', () => {
         expect(screen.getByText('@student1')).toBeInTheDocument();
     });
 
+    describe('secondary loads', () => {
+        const classroom = { id: 'cls123', name: 'Python Level 1', language: 'Python', students: [], course_assignments: [] };
+
+        it('links each tab to its panel', async () => {
+            mockClassroomApi(classroom);
+            renderWithRouter(<AdminClassDashboard />);
+            await screen.findByText('Python Level 1');
+
+            for (const [name, id] of [['Stream', 'pane-stream'], ['Classwork', 'pane-classwork'], ['People', 'pane-people']]) {
+                const tab = screen.getByRole('tab', { name });
+                fireEvent.click(tab);
+                expect(tab).toHaveAttribute('aria-controls', id);
+                expect(screen.getByRole('tabpanel')).toHaveAttribute('id', id);
+                expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tab.id);
+            }
+        });
+
+        it('asks only for students and follows every page of them', async () => {
+            client.get.mockImplementation((url) => {
+                if (url.includes('/join-code')) return Promise.resolve({ data: {} });
+                if (url.includes('/api/admin/classrooms/')) return Promise.resolve({ data: { classroom } });
+                if (url.includes('/api/admin/users')) {
+                    const page = Number(new URL(url, 'http://x').searchParams.get('page'));
+                    return Promise.resolve({ data: { users: [{ id: page, username: `s${page}`, role: 'student' }], pages: 2 } });
+                }
+                return Promise.resolve({ data: {} });
+            });
+            renderWithRouter(<AdminClassDashboard />);
+            await screen.findByText('Python Level 1');
+
+            await waitFor(() => {
+                const userCalls = client.get.mock.calls.map(([url]) => url).filter(url => url.includes('/api/admin/users'));
+                expect(userCalls).toHaveLength(2);
+                expect(userCalls[0]).toContain('role=student');
+                expect(userCalls[1]).toContain('page=2');
+            });
+        });
+
+        it('says so when the student, course or join code loads fail', async () => {
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+            client.get.mockImplementation((url) => {
+                if (url.includes('/join-code')) return Promise.reject(new Error('down'));
+                if (url.includes('/api/admin/classrooms/')) return Promise.resolve({ data: { classroom } });
+                return Promise.reject(new Error('down'));
+            });
+            renderWithRouter(<AdminClassDashboard />);
+            await screen.findByText('Python Level 1');
+
+            await waitFor(() => {
+                expect(toast.error).toHaveBeenCalledWith('Failed to load the student list.');
+                expect(toast.error).toHaveBeenCalledWith('Failed to load the course list.');
+                expect(toast.error).toHaveBeenCalledWith('Failed to load the join code.');
+            });
+            consoleError.mockRestore();
+        });
+    });
+
     it('enrolls a new student', async () => {
         mockClassroomApi(
             {

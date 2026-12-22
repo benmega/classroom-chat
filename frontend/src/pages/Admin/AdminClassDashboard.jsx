@@ -52,8 +52,6 @@ const AdminClassDashboard = () => {
     const [formLoading, setFormLoading] = useState(false);
     const [allStudents, setAllStudents] = useState([]);
     const [selectedStudentId, setSelectedStudentId] = useState('');
-    // eslint-disable-next-line
-    const [rosterSearchQuery, setRosterSearchQuery] = useState('');
     const [activeTab, setActiveTab] = useState('stream');
     const [joinCode, setJoinCode] = useState(null);
     const [joinUrl, setJoinUrl] = useState(null);
@@ -123,6 +121,7 @@ const AdminClassDashboard = () => {
                 }
             } catch (err) {
                 console.error("Failed to fetch join code:", err);
+                toast.error('Failed to load the join code.');
             }
         } catch (err) {
             console.error('Failed to fetch classroom:', err);
@@ -135,11 +134,19 @@ const AdminClassDashboard = () => {
 
     const fetchAllStudents = useCallback(async () => {
         try {
-            const res = await client.get(`/api/admin/users?per_page=1000`);
-            const students = (res.data.users || []).filter(u => u.role === 'student');
+            const students = [];
+            let page = 1;
+            let pages = 1;
+            do {
+                const res = await client.get(`/api/admin/users?role=student&per_page=200&page=${page}`);
+                students.push(...(res.data.users || []).filter(u => u.role === 'student'));
+                pages = res.data.pages || 1;
+                page += 1;
+            } while (page <= pages);
             setAllStudents(students);
         } catch (err) {
             console.error('Failed to fetch students list', err);
+            toast.error('Failed to load the student list.');
         }
     }, []);
 
@@ -149,6 +156,7 @@ const AdminClassDashboard = () => {
             setCourses(res.data.data || []);
         } catch (err) {
             console.error('Failed to fetch courses list', err);
+            toast.error('Failed to load the course list.');
         }
     }, []);
 
@@ -324,13 +332,7 @@ const AdminClassDashboard = () => {
         );
     }
 
-    const filteredRoster = (classroom.students || []).filter(student => {
-        const query = rosterSearchQuery.toLowerCase();
-        return (
-            student.username?.toLowerCase().includes(query) ||
-            (student.nickname && student.nickname.toLowerCase().includes(query))
-        );
-    });
+    const roster = classroom.students || [];
 
     const enrolledIds = new Set((classroom.students || []).map(s => s.id));
     const availableStudents = allStudents.filter(s => !enrolledIds.has(s.id));
@@ -487,7 +489,7 @@ const AdminClassDashboard = () => {
 
             <div className="tab-content">
                 {activeTab === 'stream' && (
-                    <div className="tab-pane stream-pane">
+                    <div className="tab-pane stream-pane" id="pane-stream" role="tabpanel" aria-labelledby="tab-stream">
                         <div className="stream-chat-wrapper">
                             <Chat filterClassroomId={classId} />
                         </div>
@@ -495,7 +497,7 @@ const AdminClassDashboard = () => {
                 )}
 
                 {activeTab === 'classwork' && (
-                    <div className="tab-pane classwork-pane">
+                    <div className="tab-pane classwork-pane" id="pane-classwork" role="tabpanel" aria-labelledby="tab-classwork">
                         <div className="admin-class-grid single-column">
                             <div className="control-panel-card assignments-card">
                                 <div className="card-custom-header">
@@ -589,7 +591,7 @@ const AdminClassDashboard = () => {
                 )}
 
                 {activeTab === 'people' && (
-                    <div className="tab-pane people-pane">
+                    <div className="tab-pane people-pane" id="pane-people" role="tabpanel" aria-labelledby="tab-people">
                         <div className="admin-class-grid single-column">
                             <div className="control-panel-card roster-card">
                                 <div className="card-custom-header">
@@ -608,9 +610,9 @@ const AdminClassDashboard = () => {
                                 </div>
 
                                 <div className="roster-list-container">
-                                    {filteredRoster.length > 0 ? (
+                                    {roster.length > 0 ? (
                                         <div className="roster-list">
-                                            {filteredRoster.map(student => (
+                                            {roster.map(student => (
                                                 <div key={student.id} className="roster-item">
                                                     <div role="button" tabIndex={0} className="student-info cursor-pointer" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => navigate(`/admin/users/${student.id}`)}>
                                                         <SmartImage 
