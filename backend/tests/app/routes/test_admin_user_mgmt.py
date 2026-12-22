@@ -881,6 +881,27 @@ def test_update_user_details(client, sample_admin, sample_user):
     assert resp_404.status_code == 404
 
 
+def test_update_user_details_keeps_the_slug_when_the_nickname_is_saved_again(
+    client, sample_admin, init_db
+):
+    login_as_admin(client, sample_admin)
+    target = UserFactory(nickname="Alice")
+    assert target.slug == "alice"
+
+    for _ in range(2):
+        resp = client.put(f"/api/admin/user/{target.id}", json={"nickname": "Alice"})
+        assert resp.status_code == 200
+        assert db.session.get(User, target.id).slug == "alice"
+
+
+def test_generate_slug_ignores_the_users_own_slug_but_not_anothers(init_db):
+    first = UserFactory(nickname="Sam")
+    second = UserFactory(nickname="Sam")
+    assert (first.slug, second.slug) == ("sam", "sam-1")
+    assert first.generate_slug() == "sam"
+    assert second.generate_slug() == "sam-1"
+
+
 def test_update_user_details_rejects_taken_username(client, sample_admin, sample_user):
     login_as_admin(client, sample_admin)
     other = UserFactory()

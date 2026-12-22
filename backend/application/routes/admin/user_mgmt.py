@@ -680,8 +680,10 @@ def update_user_details(user_id):
 
     if "nickname" in data:
         new_nick = str(data["nickname"]).strip() if data["nickname"] is not None else ""
+        old_nickname = user_obj.nickname
         user_obj.nickname = new_nick if new_nick else user_obj.username
-        user_obj.slug = user_obj.generate_slug()
+        if user_obj.nickname != old_nickname or not user_obj.slug:
+            user_obj.slug = user_obj.generate_slug()
 
     if data.get("active_track"):
         user_obj.active_track = str(data["active_track"]).strip()

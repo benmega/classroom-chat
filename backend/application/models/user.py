@@ -449,7 +449,9 @@ class User(db.Model):
 
         slug = base_slug
         counter = 1
-        while User.query.filter_by(slug=slug).first() is not None:
+        # The user's own current slug is not a collision (no id yet on a new user)
+        taken = User.query.filter(User.id != self.id) if self.id else User.query
+        while taken.filter_by(slug=slug).first() is not None:
             slug = f"{base_slug}-{counter}"
             counter += 1
 
