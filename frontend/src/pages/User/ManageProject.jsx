@@ -7,6 +7,7 @@ import './ManageProject.css';
 import SmartImage from '../../components/common/SmartImage';
 import ScreenRecorder from '../../components/common/ScreenRecorder';
 import Skeleton from '../../components/common/Skeleton';
+import EmptyState from '../../components/common/EmptyState';
 import ModelViewer from '../../components/common/ModelViewer';
 import ProjectFileList from './ProjectFileList';
 import { formatStaticUrl } from '../../utils/formatters';
@@ -50,6 +51,7 @@ const ManageProject = () => {
         clearProjectVideo,
         isCustomImage,
         error,
+        retryLoad,
         projectType,
         existingFiles,
         pendingFiles,
@@ -155,6 +157,15 @@ const ManageProject = () => {
 
     if (error === 'forbidden') return <AccessDenied />;
     if (error === 'not_found') return <NotFound message="The project you are looking for does not exist or you do not have permission to view it." />;
+
+    if (error === 'load_failed') return (
+        <EmptyState
+            icon={AlertCircle}
+            title="Failed to load project"
+            titleAs="h1"
+            action={<button type="button" className="btn-primary" onClick={retryLoad}>Try again</button>}
+        />
+    );
 
     const feedback = getFeedbackStyle(projectData.status);
     const is3d = projectType === '3d';

@@ -37,6 +37,12 @@ const isSkippedInFolder = (file) => {
     return name.startsWith('.') || folders.slice(1).some((folder) => folder.startsWith('.') || SKIPPED_FOLDERS.has(folder));
 };
 
+// A template's value for a text field replaces the current one only when the student has typed nothing
+// there, or still has the previous template's own value
+const fillUnlessTyped = (current, fromTemplate, fromPrevTemplate) => (
+    fromTemplate != null && (!current || current === fromPrevTemplate) ? fromTemplate : current
+);
+
 const SNAPSHOT_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
 export const useProjectManagement = () => {
@@ -69,6 +75,7 @@ export const useProjectManagement = () => {
     const [projectVideo, setProjectVideo] = useState(null);
     const [isCustomImage, setIsCustomImage] = useState(false);
     const [error, setError] = useState(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [projectType, setProjectTypeState] = useState('code');
     const [existingFiles, setExistingFiles] = useState([]);
     const [pendingFiles, setPendingFiles] = useState(NO_PENDING_FILES);
@@ -133,11 +140,17 @@ export const useProjectManagement = () => {
     useEffect(() => {
         const fetchData = async () => {
             setIsLoading(true);
+            setError(null);
             try {
                 const [studentRes, projectRes, templatesRes] = await Promise.all([
                     isAdmin ? client.get('/user/project/new') : Promise.resolve(null),
                     projectId ? client.get(`/user/project/edit/${projectId}`) : Promise.resolve(null),
-                    client.get('/api/project-templates')
+                    // Templates only fill in defaults: without them the project still loads
+                    client.get('/api/project-templates').catch((err) => {
+                        console.error('Error fetching project templates:', err);
+                        toast.error('Failed to load project templates.');
+                        return null;
+                    })
                 ]);
 
                 const fetchedTemplates = templatesRes?.data?.data?.templates || {};
@@ -194,7 +207,7 @@ export const useProjectManagement = () => {
                 } else if (error.response?.status === 404) {
                     setError('not_found');
                 } else {
-                    toast.error('Failed to load project details.');
+                    setError('load_failed');
                 }
             } finally {
                 setIsLoading(false);
@@ -202,7 +215,9 @@ export const useProjectManagement = () => {
         };
 
         fetchData();
-    }, [projectId, isAdmin, revokePreviewBlob]);
+    }, [projectId, isAdmin, revokePreviewBlob, loadAttempt]);
+
+    const retryLoad = useCallback(() => setLoadAttempt(n => n + 1), []);
 
     const adjustTextareaHeight = (target) => {
         if (!target) return;
@@ -229,9 +244,9 @@ export const useProjectManagement = () => {
                     description: (!prev.description || prev.description === prevTmpl?.description)
                         ? (tmpl.description || '')
                         : prev.description,
-                    link: tmpl.link ?? prev.link,
-                    github_link: tmpl.github_link ?? prev.github_link,
-                    code_snippet: tmpl.code_snippet ?? prev.code_snippet,
+                    link: fillUnlessTyped(prev.link, tmpl.link, prevTmpl?.link),
+                    github_link: fillUnlessTyped(prev.github_link, tmpl.github_link, prevTmpl?.github_link),
+                    code_snippet: fillUnlessTyped(prev.code_snippet, tmpl.code_snippet, prevTmpl?.code_snippet),
                 }));
                 if (!isCustomImage && tmpl.image_url) {
                     setImagePreview(formatStaticUrl(tmpl.image_url));
@@ -574,6 +589,7 @@ export const useProjectManagement = () => {
         projectVideo,
         isCustomImage,
         error,
+        retryLoad,
         projectType: effectiveProjectType,
         setProjectType,
         existingFiles,

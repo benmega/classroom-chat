@@ -104,6 +104,26 @@ describe('ManageProject - template link (template_id)', () => {
         expect(sent.has('template_id')).toBe(false);
     });
 
+    it('hides the form after a failed load and shows the project on retry', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        server.use(
+            http.get('*/user/project/edit/1', () => HttpResponse.json({ status: 'error' }, { status: 500 }), { once: true }),
+            http.get('*/user/project/edit/1', () => HttpResponse.json({
+                status: 'success',
+                data: { project: { id: 1, name: 'Saved Name' } },
+            }))
+        );
+
+        renderEdit();
+        const retry = await screen.findByRole('button', { name: 'Try again' });
+        expect(screen.queryByLabelText('Project Name')).not.toBeInTheDocument();
+
+        fireEvent.click(retry);
+
+        expect(await screen.findByDisplayValue('Saved Name')).toBeInTheDocument();
+        consoleError.mockRestore();
+    });
+
     it('preselects the template by template_id even when the project was renamed', async () => {
         let sent = null;
         server.use(
