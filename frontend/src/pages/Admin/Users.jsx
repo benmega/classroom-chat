@@ -200,6 +200,7 @@ const Users = () => {
         handleResetPassword,
         handleRemoveUser,
         parentChildren,
+        students,
         fetchParentChildren,
         handleToggleChildLink,
         connectionCode,
@@ -699,7 +700,7 @@ const Users = () => {
                 isOpen={activeModal === 'manage_children'} 
                 onClose={() => { setActiveModal(null); setModalUser(null); }} 
                 parent={modalUser}
-                users={users}
+                students={students}
                 parentChildren={parentChildren}
                 onToggleLink={handleToggleChildLink}
                 loading={formLoading}

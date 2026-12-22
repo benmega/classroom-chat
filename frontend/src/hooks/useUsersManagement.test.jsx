@@ -238,6 +238,25 @@ describe('useUsersManagement', () => {
     expect(result.current.parentChildren[0].username).toBe('child');
   });
 
+  it('loads every student when Manage Children opens, whatever role the page lists', async () => {
+    const urls = [];
+    server.use(
+      http.get('*/api/admin/users', ({ request }) => {
+        urls.push(request.url);
+        const students = new URL(request.url).searchParams.get('role') === 'student';
+        return HttpResponse.json({ users: students ? [{ id: 7, username: 'kid', role: 'student' }] : [], total: 0, pages: 1, current_page: 1 });
+      })
+    );
+    const { result } = renderHook(() => useUsersManagement('parent'));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.students).toEqual([]);
+
+    act(() => result.current.setActiveModal('manage_children'));
+
+    await waitFor(() => expect(result.current.students).toHaveLength(1));
+    expect(urls.some((u) => u.includes('role=student') && u.includes('per_page=1000'))).toBe(true);
+  });
+
   it('toggles child link', async () => {
     const { result } = renderHook(() => useUsersManagement());
     

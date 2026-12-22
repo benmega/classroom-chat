@@ -167,6 +167,17 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
 
     const [parentChildren, setParentChildren] = useState([]);
 
+    // The Manage Children list needs every student, not the role-filtered page shown behind the modal.
+    const [students, setStudents] = useState([]);
+    useEffect(() => {
+        if (activeModal !== 'manage_children') return undefined;
+        let cancelled = false;
+        client.get('/api/admin/users?role=student&per_page=1000')
+            .then((response) => { if (!cancelled) setStudents(response.data.users || []); })
+            .catch(() => { if (!cancelled) toast.error('Failed to load students.'); });
+        return () => { cancelled = true; };
+    }, [activeModal]);
+
     const fetchParentChildren = async (parentId) => {
         try {
             const response = await client.get(`/api/admin/parents/${parentId}/children`);
@@ -261,6 +272,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         handleResetPassword,
         handleRemoveUser,
         parentChildren,
+        students,
         fetchParentChildren,
         handleToggleChildLink,
         connectionCode,

@@ -52,6 +52,7 @@ describe('Users Page', () => {
     fetchUsers: mockFetchUsers,
     handleRemoveUser: mockHandleRemoveUser,
     parentChildren: [],
+    students: [],
     fetchParentChildren: mockFetchParentChildren,
     connectionCode: null,
     setConnectionCode: vi.fn(),

@@ -224,8 +224,7 @@ describe('AdminModals', () => {
   describe('ManageChildrenModal', () => {
     const users = [
       { id: 'student1', role: 'student', username: 'stud1' },
-      { id: 'student2', role: 'student', username: 'stud2' },
-      { id: 'admin1', role: 'admin', username: 'admin1' }
+      { id: 'student2', role: 'student', username: 'stud2' }
     ];
     const parentChildren = [{ id: 'student1' }];
 
@@ -238,7 +237,7 @@ describe('AdminModals', () => {
           isOpen={true} 
           onClose={vi.fn()} 
           parent={parent}
-          users={users}
+          students={users}
           parentChildren={parentChildren}
           onToggleLink={onToggleLink}
           loading={false}
@@ -248,7 +247,6 @@ describe('AdminModals', () => {
       expect(screen.getByText('Manage Children: parentuser')).toBeInTheDocument();
       expect(screen.getByText('stud1')).toBeInTheDocument();
       expect(screen.getByText('stud2')).toBeInTheDocument();
-      expect(screen.queryByText('admin1')).not.toBeInTheDocument();
 
       const unlinkBtn = screen.getByRole('button', { name: 'Unlink' });
       const linkBtn = screen.getByRole('button', { name: 'Link' });
@@ -326,7 +324,7 @@ describe('AdminModals', () => {
           isOpen
           onClose={vi.fn()}
           parent={{ id: 'p', username: 'pat' }}
-          users={[{ id: 's1', role: 'student', username: 'stud1' }]}
+          students={[{ id: 's1', role: 'student', username: 'stud1' }]}
           parentChildren={[]}
           onToggleLink={vi.fn()}
           loading={false}
@@ -405,6 +403,32 @@ describe('AdminModals', () => {
         loading={false}
       />
     );
+
+    it('does not enroll a selected student the search has filtered out', async () => {
+      const onEnroll = vi.fn();
+      render(
+        <EnrollStudentModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onEnroll={onEnroll}
+          availableStudents={[{ id: 1, username: 'sam' }, { id: 2, username: 'kim' }]}
+          joinCode="ABC123"
+          onRegenerateJoinCode={vi.fn()}
+          loading={false}
+        />
+      );
+
+      await userEvent.click(screen.getByTestId('user-row-1'));
+      expect(screen.getByRole('button', { name: 'Invite' })).toBeEnabled();
+
+      await userEvent.type(screen.getByLabelText('Search students to enroll'), 'kim');
+      expect(screen.getByRole('button', { name: 'Invite' })).toBeDisabled();
+
+      await userEvent.click(screen.getByTestId('user-row-2'));
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      expect(onEnroll).toHaveBeenCalledTimes(1);
+      expect(onEnroll).toHaveBeenCalledWith('2');
+    });
 
     it('loads each student avatar from the API host and falls back to the bundled default', () => {
       vi.stubEnv('VITE_API_URL', 'https://api.example.com');

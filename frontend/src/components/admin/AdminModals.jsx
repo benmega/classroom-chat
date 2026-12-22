@@ -259,8 +259,7 @@ export const AddBannedWordModal = ({ isOpen, onClose, onSubmit, newWord, setNewW
     </Modal>
 );
 
-export const ManageChildrenModal = ({ isOpen, onClose, parent, users, parentChildren, onToggleLink, loading }) => {
-    const students = users.filter(u => u.role === 'student');
+export const ManageChildrenModal = ({ isOpen, onClose, parent, students = [], parentChildren, onToggleLink, loading }) => {
     const childIds = new Set(parentChildren.map(c => c.id));
 
     return (
@@ -687,10 +686,13 @@ export const EnrollStudentModal = ({
         return name.includes(query) || handle.includes(query);
     });
 
+    // A selection the search has filtered out is not submitted.
+    const visibleSelectedId = filteredStudents.some(s => s.id.toString() === selectedStudentId) ? selectedStudentId : '';
+
     const handleEnrollSubmit = (e) => {
         e.preventDefault();
-        if (!selectedStudentId) return;
-        onEnroll(selectedStudentId);
+        if (!visibleSelectedId) return;
+        onEnroll(visibleSelectedId);
     };
 
     const handleCopyCode = () => {
@@ -790,7 +792,7 @@ export const EnrollStudentModal = ({
                         <button 
                             type="submit" 
                             className="enroll-modal-btn-invite"
-                            disabled={loading || !selectedStudentId}
+                            disabled={loading || !visibleSelectedId}
                             name="Enroll Student"
                         >
                             {loading ? 'Enrolling...' : 'Invite'}
