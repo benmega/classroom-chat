@@ -44,6 +44,19 @@ describe('ConfirmDialog', () => {
         expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     });
 
+    it('cancels a confirmation that a newer one replaces', async () => {
+        render(<ConfirmDialog />);
+
+        const first = ask('First?');
+        await screen.findByRole('dialog');
+        const second = ask('Second?');
+
+        await expect(first).resolves.toBe(false);
+        expect(await screen.findByRole('dialog')).toHaveTextContent('Second?');
+        act(() => screen.getByRole('button', { name: 'Confirm' }).click());
+        await expect(second).resolves.toBe(true);
+    });
+
     it('resolves true on Confirm and false on Cancel', async () => {
         const user = userEvent.setup();
         render(<ConfirmDialog />);

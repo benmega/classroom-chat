@@ -23,6 +23,15 @@ describe('getCourseHeaderImage', () => {
         expect(getCourseHeaderImage('unknown', 'cs6')).toBe(COURSE_IMAGES['cs-6']);
     });
 
+    it('gives Sky Mountain the Ozaria banner, not the CS4 one', () => {
+        expect(getCourseHeaderImage('unknown', 'Sky Mountain')).toBe(COURSE_IMAGES['oz-1']);
+    });
+
+    it('matches ai only as a whole word', () => {
+        expect(getCourseHeaderImage('unknown', 'Intro to AI')).toBe(COURSE_IMAGES['code-org']);
+        expect(getCourseHeaderImage('unknown', 'Explain', '')).not.toBe(COURSE_IMAGES['code-org']);
+    });
+
     it('returns image by name keywords for GD and WD', () => {
         expect(getCourseHeaderImage('unknown', 'Game Dev 1')).toBe(COURSE_IMAGES['gd-1']);
         expect(getCourseHeaderImage('unknown', 'Game Dev 2')).toBe(COURSE_IMAGES['gd-2']);
