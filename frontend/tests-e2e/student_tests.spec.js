@@ -101,7 +101,7 @@ test.describe('Student tests', () => {
 
             // Question 1: take the first option.
             const radios = page.getByRole('radiogroup').getByRole('radio');
-            await expect(radios).toHaveCount(await radios.count());
+            await expect(radios).toHaveCount(4);
             await radios.first().check({ force: true });
             await expect(radios.first()).toBeChecked();
             await expect(page.getByRole('button', { name: 'Question 1, answered' })).toBeVisible();

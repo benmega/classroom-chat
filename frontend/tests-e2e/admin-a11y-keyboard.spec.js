@@ -258,8 +258,7 @@ test.describe('Admin keyboard-only access', () => {
       await expect(close).toBeFocused();
       // Shift+Tab from the first control wraps to the last instead of leaving the dialog.
       await page.keyboard.press('Shift+Tab');
-      await expect(close).not.toBeFocused();
-      await expect(dialog.locator(':focus')).toHaveCount(1);
+      await expect(dialog.getByRole('button', { name: 'Reset Password' })).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(close).toBeFocused();
 

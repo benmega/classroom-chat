@@ -1,31 +1,13 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/mockBackend.js';
 
 test.describe('Fun Features and Personality Guardrails', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.route('**/auth/status', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          data: {
-            logged_in: true,
-            user: { id: 1, username: 'student1', role: 'student', is_admin: false, duck_balance: 10 }
-          }
-        }),
-      });
-    });
-
-    // These specs fake the logged-in state, so the real backend has no session for the
-    // heartbeat and would answer 401, which the API client treats as an expired session.
-    await page.route('**/heartbeat', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ status: 'success' }),
-      });
-    });
+  test.beforeEach(async ({ page, backend }) => {
+    await backend.mockSession({ id: 1, username: 'student1', role: 'student', is_admin: false, duck_balance: 10 });
+    await backend.mockLayout();
+    await backend.mockChat();
 
     await page.goto('/chat');
+    await expect(page.getByTestId('feed-container')).toBeVisible();
   });
 
   test('Admin page should show fun Gandalf Access Denied message', async ({ page }) => {
