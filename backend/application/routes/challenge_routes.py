@@ -434,6 +434,10 @@ def _log_challenge(details, user, helper=None):
     helper = helper[:_MAX_HELPER_LENGTH]
     if user and helper.casefold() == (user.username or "").casefold():
         helper = ""
+    if helper:
+        # Only a real username counts; anything else is dropped so it credits nobody
+        match = User.query.filter_by(_username=helper.lower()).first()
+        helper = match.username if match else ""
 
     try:
         # 1. Grab the ID from the URL. (CodeCombat often puts the instance ID in the 'course' param)

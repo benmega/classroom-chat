@@ -455,6 +455,7 @@ def test_log_challenge_with_helper(init_db):
     from application.routes.challenge_routes import _log_challenge
 
     sample_user = UserFactory()
+    UserFactory(username="helper_user")
     course = CourseFactory()
     course_instance = CourseInstanceFactory(course_id=course.id, classroom_id='cls1')
     ChallengeFactory(
@@ -1381,7 +1382,9 @@ def test_log_challenge_helper_self_check_ignores_case_and_whitespace(
     ("helper", "expected"),
     [
         ("  friend_user \t", "friend_user"),
-        ("x" * 150, "x" * 100),
+        ("  FRIEND_User ", "friend_user"),
+        ("no_such_user", ""),
+        ("x" * 150, ""),
         (12345, ""),
         (None, ""),
     ],
@@ -1391,6 +1394,7 @@ def test_log_challenge_helper_is_normalised(init_db, helper, expected):
     from application.routes.challenge_routes import _log_challenge
 
     user, course, instance, _, _ = _seed_claim()
+    UserFactory(username="friend_user")
 
     result = _log_challenge(_details(course, instance), user, helper=helper)
 
@@ -1551,8 +1555,20 @@ def test_log_challenge_other_users_helper_credits_the_helper(init_db):
 
     assert result["success"] is True
     log = ChallengeLog.query.filter_by(user_id=friend.id).one()
-    assert log.helper == "Ben"
+    assert log.helper == "ben"
     assert compute_user_stats(ben)["community_count"] == 1
+
+
+def test_log_challenge_helper_that_is_no_user_is_dropped(init_db):
+    from application.routes.challenge_routes import _log_challenge
+
+    friend = UserFactory()
+    details = _helper_scenario()
+
+    result = _log_challenge(details, friend, helper="nobody_here")
+
+    assert result["success"] is True
+    assert ChallengeLog.query.filter_by(user_id=friend.id).one().helper == ""
 
 
 # ---------------------------------------------------------------------------
