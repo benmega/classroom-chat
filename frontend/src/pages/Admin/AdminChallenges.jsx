@@ -47,9 +47,13 @@ const AdminChallenges = () => {
 
     const dragItem = useRef(null);
     const dragOverItem = useRef(null);
+    const dropped = useRef(false);
 
+    // dragend also fires for a cancelled drag, so only a drop onto a row reorders
     const handleSort = async () => {
-        if (dragItem.current === null || dragOverItem.current === null || dragItem.current === dragOverItem.current) {
+        const wasDropped = dropped.current;
+        dropped.current = false;
+        if (!wasDropped || dragItem.current === null || dragOverItem.current === null || dragItem.current === dragOverItem.current) {
             dragItem.current = null;
             dragOverItem.current = null;
             return;
@@ -74,6 +78,7 @@ const AdminChallenges = () => {
             // We successfully saved order, no toast to avoid spam
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to save new order'));
+            fetchGroupedChallenges();
         }
     };
 
@@ -120,6 +125,7 @@ const AdminChallenges = () => {
         if (!file) return;
         
         setFileName(file.name);
+        setParsedChallenges([]);
         
         Papa.parse(file, {
             header: true,
@@ -361,8 +367,9 @@ const AdminChallenges = () => {
                                     key={c.id}
                                     className="challenge-list-item"
                                     draggable
-                                    onDragStart={(_e) => { dragItem.current = index; }}
+                                    onDragStart={(_e) => { dragItem.current = index; dropped.current = false; }}
                                     onDragEnter={(_e) => { dragOverItem.current = index; }}
+                                    onDrop={(_e) => { dropped.current = true; }}
                                     onDragEnd={handleSort}
                                     onDragOver={(e) => e.preventDefault()}
                                     onClick={() => openModal(c)}

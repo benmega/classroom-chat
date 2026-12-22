@@ -131,13 +131,17 @@ const Classes = () => {
     const dragItem = useRef(null);
     const dragOverItem = useRef(null);
     const isDraggingRef = useRef(false);
+    const droppedRef = useRef(false);
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [dragOverIndex, setDragOverIndex] = useState(null);
 
 
+    // dragend also fires for a cancelled drag, so only a drop onto a card reorders
     const handleSort = useCallback(() => {
         const from = dragItem.current;
         const to = dragOverItem.current;
+        const wasDropped = droppedRef.current;
+        droppedRef.current = false;
         dragItem.current = null;
         dragOverItem.current = null;
         setDraggedIndex(null);
@@ -146,7 +150,7 @@ const Classes = () => {
             isDraggingRef.current = false;
         }, 50);
 
-        if (from === null || to === null || from === to) {
+        if (!wasDropped || from === null || to === null || from === to) {
             return;
         }
 
@@ -292,6 +296,7 @@ const Classes = () => {
                                 draggable
                                 onDragStart={(e) => {
                                     isDraggingRef.current = true;
+                                    droppedRef.current = false;
                                     dragItem.current = index;
                                     setDraggedIndex(index);
                                     if (e.dataTransfer) {
@@ -308,6 +313,10 @@ const Classes = () => {
                                     if (e.dataTransfer) {
                                         e.dataTransfer.dropEffect = 'move';
                                     }
+                                }}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    droppedRef.current = true;
                                 }}
                                 onDragEnd={handleSort}
                                 onClick={() => {

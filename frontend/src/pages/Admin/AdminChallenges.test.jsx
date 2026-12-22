@@ -146,12 +146,41 @@ describe('AdminChallenges', () => {
 
         fireEvent.dragStart(rows[0]);
         fireEvent.dragEnter(rows[1]);
+        fireEvent.drop(rows[1]);
         fireEvent.dragEnd(rows[0]);
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Admin access required'));
         expect(client.put).toHaveBeenCalledWith('/api/admin/challenges/reorder', {
             updates: [{ id: 2, sequence: 1 }, { id: 1, sequence: 2 }],
         });
+    });
+
+    it('reloads the saved order when a new order cannot be saved', async () => {
+        client.put.mockRejectedValueOnce(rejection({ status: 'error', data: null, error: 'Admin access required' }, 403));
+        await openCourse();
+        const loadsBefore = client.get.mock.calls.filter(([url]) => url.includes('all_grouped')).length;
+        const rows = document.querySelectorAll('.challenge-list-item');
+
+        fireEvent.dragStart(rows[0]);
+        fireEvent.dragEnter(rows[1]);
+        fireEvent.drop(rows[1]);
+        fireEvent.dragEnd(rows[0]);
+
+        await waitFor(() => expect(client.get.mock.calls.filter(([url]) => url.includes('all_grouped')).length).toBe(loadsBefore + 1));
+    });
+
+    it('keeps the order and saves nothing when a drag is cancelled', async () => {
+        await openCourse();
+        const rows = document.querySelectorAll('.challenge-list-item');
+
+        fireEvent.dragStart(rows[0]);
+        fireEvent.dragEnter(rows[1]);
+        fireEvent.dragEnd(rows[0]);
+
+        expect(client.put).not.toHaveBeenCalled();
+        const names = [...document.querySelectorAll('.challenge-list-item')].map((r) => r.textContent);
+        expect(names[0]).toContain('Loops');
+        expect(names[1]).toContain('Arrays');
     });
 
     describe('fractional values', () => {
@@ -186,6 +215,22 @@ describe('AdminChallenges', () => {
             const { challenges } = client.post.mock.calls[0][1];
             expect(challenges.map((c) => [c.slug, c.value])).toEqual([['half-way', 1.5], ['whole', 2], ['blank', 1], ['words', 1]]);
         });
+    });
+
+    it('drops the rows of an earlier file when a later file has no valid challenges', async () => {
+        await openCourse();
+        fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
+        const upload = (csv, name) => fireEvent.change(document.getElementById('csv-upload'), { target: { files: [new File([csv], name, { type: 'text/csv' })] } });
+
+        upload('name,slug,course_id\nHalf Way,half-way,cs1\n', 'good.csv');
+        await screen.findByRole('button', { name: 'Import 1 Challenges' });
+
+        upload('title,code\nHalf Way,half-way\n', 'bad.csv');
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('No valid challenges')));
+        expect(screen.queryByRole('button', { name: 'Import 1 Challenges' })).not.toBeInTheDocument();
+        fireEvent.submit(screen.getByRole('button', { name: /Import\s+Challenges/ }).closest('form'));
+        expect(client.post).not.toHaveBeenCalled();
     });
 
     describe('keyboard', () => {
