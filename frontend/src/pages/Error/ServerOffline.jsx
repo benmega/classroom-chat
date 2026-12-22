@@ -151,7 +151,7 @@ const ServerOffline = () => {
               Wake Up the Classroom Chat
             </button>
             {errorMsg && (
-              <div className="server-offline-error">
+              <div className="server-offline-error" role="alert">
                 {errorMsg}
               </div>
             )}
@@ -162,7 +162,14 @@ const ServerOffline = () => {
               🚀
             </div>
 
-            <div className="server-offline-progress-container">
+            <div
+              className="server-offline-progress-container"
+              role="progressbar"
+              aria-label="Server start progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress)}
+            >
               <div 
                 className="server-offline-progress-bar"
                 style={{ width: `${progress}%` }} 
@@ -173,7 +180,7 @@ const ServerOffline = () => {
               {formatTime(timeLeft)}
             </div>
 
-            <div className="server-offline-status">
+            <div className="server-offline-status" role="status">
               Starting up...
             </div>
 

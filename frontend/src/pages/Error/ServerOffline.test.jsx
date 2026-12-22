@@ -65,6 +65,19 @@ describe('ServerOffline', () => {
             expect(screen.getByText('5:00')).toBeInTheDocument();
         });
 
+        it('announces the status and exposes progress to assistive tech', async () => {
+            render(<ServerOffline />);
+
+            await clickWake();
+
+            expect(screen.getByRole('status')).toHaveTextContent('Starting up...');
+            const bar = screen.getByRole('progressbar');
+            expect(bar).toHaveAttribute('aria-valuemin', '0');
+            expect(bar).toHaveAttribute('aria-valuemax', '100');
+            await advance(TOTAL_MS / 2);
+            expect(bar).toHaveAttribute('aria-valuenow', '50');
+        });
+
         it('uses VITE_WAKEUP_API_URL when it is set', async () => {
             vi.stubEnv('VITE_WAKEUP_API_URL', 'https://wake.example.test/start');
             render(<ServerOffline />);
@@ -125,7 +138,7 @@ describe('ServerOffline', () => {
 
             await clickWake();
 
-            expect(screen.getByText('Error waking server. Try again soon.')).toBeInTheDocument();
+            expect(screen.getByRole('alert')).toHaveTextContent('Error waking server. Try again soon.');
             expect(wakeButton()).toBeInTheDocument();
         });
 
