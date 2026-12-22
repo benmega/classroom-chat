@@ -14,6 +14,7 @@ import {
     getAncestors, getDescendants, getPrerequisiteTitles,
     getDomainConfig, getTrackDomain, findLevelForProject, getCertificateState
 } from '../../constants/courseProgress';
+import Loading from '../../components/common/Loading';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import { formatStaticUrl } from '../../utils/formatters';
 
@@ -57,7 +58,11 @@ const CourseProgressTree = () => {
 
     const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
     const [hoveredNodeId, setHoveredNodeId] = useState(null);
-    const [isFetching, setIsFetching] = useState(false);
+    // True from the first render when the profile has to be fetched, so the page never shows an empty tree first
+    const [isFetching, setIsFetching] = useState(() => (
+        !!slug && (!(location.state?.course_progress || location.state?.target?.course_progress)
+            || !location.state?.target || !Array.isArray(location.state.target.certificates))
+    ));
     const [fetchedUser, setFetchedUser] = useState(null);
     const [fetchedProgressData, setFetchedProgressData] = useState(null);
     const [localPendingRequest] = useState(null);
@@ -68,6 +73,7 @@ const CourseProgressTree = () => {
     const [panY, setPanY] = useState(0);
     const PAN_STEP = 120; // pixels to pan per button press
     const [chapterProjects, setChapterProjects] = useState({});
+    const [projectsFailed, setProjectsFailed] = useState(false);
     // The chapter page's "Submit certificate" comes back here with the claim popover open.
     const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(() => !!location.state?.openSubmit);
     // One-shot: drop the flag from history so a refresh or Back does not reopen the popover.
@@ -119,7 +125,10 @@ const CourseProgressTree = () => {
 
                 setChapterProjects(projectsMap);
             })
-            .catch(err => console.error("Failed to fetch project templates", err));
+            .catch(err => {
+                console.error("Failed to fetch project templates", err);
+                setProjectsFailed(true);
+            });
     }, []);
 
     const stateTarget = location.state?.target;
@@ -352,7 +361,11 @@ const CourseProgressTree = () => {
         }
     }, [location.state, processedNodes]);
 
-    if (!progressData && !isFetching) {
+    if (!progressData && isFetching) {
+        return <Loading variant="fullpage" label="Loading progress…" />;
+    }
+
+    if (!progressData) {
         return (
             <div className="report-card-page animate-page-entry p-2rem text-center">
                 <div className="report-error glass-panel">
@@ -501,6 +514,7 @@ const CourseProgressTree = () => {
                         <div role="button" tabIndex={0}
                             key={node.id}
                             ref={el => nodeRefs.current[node.id] = el}
+                            aria-describedby={!node.has_started && prereqs ? `node-prereq-${node.id}` : undefined}
                             data-testid="skill-node-cell" className={`skill-node-cell ${node.has_started ? 'active' : 'locked'} ${node.is_extra ? 'extra-node' : ''} ${isRecommended ? 'recommended' : ''} ${isDimmed ? 'dimmed' : ''} ${isComplete ? 'completed' : ''}`}
                             style={{
                                 gridColumn: trackInfo?.col || 1,
@@ -566,7 +580,7 @@ const CourseProgressTree = () => {
                                             </div>
                                         </div>
                                     )}
-                                    {showComingSoon && <p className="node-coming-soon">Projects coming soon</p>}
+                                    {showComingSoon && <p className="node-coming-soon">{projectsFailed ? 'Could not load projects' : 'Projects coming soon'}</p>}
                                 </div>
                             </div>
                             </div>
@@ -599,7 +613,7 @@ const CourseProgressTree = () => {
                             )}
 
                             {!node.has_started && prereqs && (
-                                <div className="node-tooltip">
+                                <div className="node-tooltip" id={`node-prereq-${node.id}`}>
                                     Required: {prereqs}
                                 </div>
                             )}

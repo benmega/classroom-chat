@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { renderWithProviders } from '../../test/test-utils';
@@ -407,6 +407,30 @@ describe('CourseProgressTree - 3D Modeling track', () => {
     expect(labels).toEqual(['Name Plate (completed)', 'Robot Buddy', 'Castle']);
   });
 
+  it('says the projects could not be loaded, not "coming soon", when the template request fails', async () => {
+    server.use(http.get('*/api/project-templates', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => {
+      expect(within(findNode('Blender 1')).getByText('Could not load projects')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Projects coming soon')).not.toBeInTheDocument();
+  });
+
+  it('links a locked chapter to its prerequisite text for assistive tech', async () => {
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+    };
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => {
+      const cell = findNode('Blender 1');
+      const described = document.getElementById(cell.getAttribute('aria-describedby'));
+      expect(described).toHaveTextContent('Required: TinkerCAD 1');
+    });
+  });
+
   it('does not crash without any 3d-modeling progress data and shows the locked prerequisite', async () => {
     mockLocation.state = {
       course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
@@ -579,5 +603,41 @@ describe('CourseProgressTree - chapter certificates', () => {
       replace: true,
       state: expect.not.objectContaining({ openSubmit: true }),
     });
+  });
+});
+
+describe('CourseProgressTree - opened directly', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLocation.pathname = '/course-progress/student-1';
+    mockLocation.state = null;
+    mockParams.slug = 'student-1';
+    useAuthStore.setState({ user: { id: 10, role: 'student', username: 'student1' }, isAuthenticated: true });
+  });
+
+  afterEach(() => { delete mockParams.slug; });
+
+  it('shows a loading state, not the error panel or a locked tree, while the profile loads', async () => {
+    let release;
+    server.use(http.get('*/user/profile/student-1', async () => {
+      await new Promise(r => { release = r; });
+      return HttpResponse.json({ data: { target: { id: 10, certificates: [], course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } } } } });
+    }));
+    renderWithProviders(<CourseProgressTree />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading progress');
+    expect(screen.queryByText('No Progress Data')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('skill-node-cell')).toHaveLength(0);
+
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    release();
+    await waitFor(() => expect(screen.getAllByTestId('skill-node-cell').length).toBeGreaterThan(0));
+  });
+
+  it('shows the error panel when the profile cannot be loaded', async () => {
+    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    renderWithProviders(<CourseProgressTree />);
+
+    expect(await screen.findByText('No Progress Data')).toBeInTheDocument();
   });
 });

@@ -773,7 +773,8 @@
     border-color: var(--border-subtle) transparent transparent transparent;
 }
 
-.skill-node-cell.locked:hover .node-tooltip {
+.skill-node-cell.locked:hover .node-tooltip,
+.skill-node-cell.locked:focus-visible .node-tooltip {
     opacity: 1;
     visibility: visible;
     transform: translateX(-50%) translateY(-10px);
@@ -1482,7 +1483,23 @@
 }
 
 @media (max-width: 800px) {
+    /* No hover on touch: the prerequisite is a plain line under the card */
     .node-tooltip {
+        position: static;
+        transform: none;
+        opacity: 1;
+        visibility: visible;
+        white-space: normal;
+        background: none;
+        border: 0;
+        box-shadow: none;
+        padding: 0.25rem 0 0;
+        text-align: center;
+        font-size: var(--font-sm);
+        color: var(--text-secondary);
+    }
+
+    .node-tooltip::after {
         display: none;
     }
 
