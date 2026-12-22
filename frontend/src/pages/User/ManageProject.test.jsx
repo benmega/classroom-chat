@@ -799,13 +799,15 @@ describe('ManageProject', () => {
                 expect(input).not.toHaveAttribute('hidden');
             });
 
+            // The info tips are focusable buttons that sit between the controls
+            const tabPast = async (target) => {
+                for (let i = 0; i < 4 && document.activeElement !== target; i += 1) await user.tab();
+                expect(target).toHaveFocus();
+            };
             screen.getByRole('button', { name: '3. Code & Files' }).focus();
-            await user.tab();
-            expect(image).toHaveFocus();
-            await user.tab();
-            expect(screen.getByRole('textbox', { name: 'Video URL (YouTube or Vimeo)' })).toHaveFocus();
-            await user.tab();
-            expect(video).toHaveFocus();
+            await tabPast(image);
+            await tabPast(screen.getByRole('textbox', { name: 'Video URL (YouTube or Vimeo)' }));
+            await tabPast(video);
         });
     });
 });

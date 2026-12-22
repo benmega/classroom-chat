@@ -178,6 +178,25 @@ describe('ManageProject - project files and type', () => {
     });
 
     describe('3D model', () => {
+        it('opens the export tip from a focusable button and closes it again', async () => {
+            const user = userEvent.setup();
+            serve();
+            await openEditor();
+            await goTo(user, '2. Media');
+
+            const tip = screen.getByText(/Export from Tinkercad with Export > \.STL/);
+            const trigger = document.querySelector(`button[aria-describedby="${tip.id}"]`);
+            expect(trigger).not.toBeNull();
+            expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+            await user.tab();
+            trigger.focus();
+            await user.keyboard('{Enter}');
+            expect(trigger).toHaveAttribute('aria-expanded', 'true');
+            await user.keyboard('{Escape}');
+            expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        });
+
         it('uploads a model, lists it with its size and shows it in the preview', async () => {
             const user = userEvent.setup();
             serve();
