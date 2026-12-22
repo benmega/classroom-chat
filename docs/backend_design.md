@@ -73,7 +73,7 @@ Logic that more than one route needs lives in `application/services/` (achieveme
 
 Handlers are in `application/socket_events.py`, loaded by the factory importing the module. The async mode is `gevent` unless `SOCKETIO_ASYNC_MODE` says otherwise; `main.py` reads the same variable (after loading `.env`) and applies `gevent.monkey.patch_all()` before the app is imported.
 
-- A connection joins `user:<id>`, `classroom:global` and `classroom:<id>` for each enrolled classroom; admins join every classroom room plus `admin`. Rooms are fixed at connect, so enrolment, unenrolment, classroom deletion and role changes call `sync_user_rooms` and its helpers to move open sockets. Logout disconnects the user's sockets so none outlives its login.
+- A connection joins `user:<id>`, `classroom:global` and `classroom:<id>` for each enrolled classroom; admins join every classroom room plus `admin`. Rooms are fixed at connect, so enrolment, unenrolment, classroom deletion and role changes call `sync_user_rooms` and its helpers to move open sockets. Logout disconnects the user's sockets so none outlives its login. Parents are refused at connect (they have no chat feed over HTTP either) and disconnected if their role becomes parent.
 - The client emits `send_message`; the handler validates, saves and emits `message_received` to the target rooms. There is no HTTP send route.
 - Server events: `message_received`, `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `message_deleted`, `sandbox_status_changed`.
 - `_active_sessions` (open socket ids per user) is per process, which is why production runs one gunicorn worker. Socket activity refreshes the open `SessionLog.last_seen`.

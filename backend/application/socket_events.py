@@ -5,7 +5,7 @@ Summary: Socket.IO event handlers — classroom-scoped room joining and routing.
 
 Room naming conventions:
     classroom:{classroom_id}   — one room per classroom
-    classroom:global           — joined by all authenticated sockets
+    classroom:global           — joined by all authenticated sockets (parents get none)
     user:{user_id}             — per-user room for push events (enrollment, DMs)
     admin                      — admins only
 
@@ -74,6 +74,11 @@ def _desired_rooms(user) -> set:
     return rooms
 
 
+def _refuses_sockets(user) -> bool:
+    """Parents have no chat feed over HTTP, so they get no live feed or presence either."""
+    return user.role == "parent"
+
+
 def _apply_rooms(sid: str, desired: set) -> None:
     """Join the socket to the missing rooms and drop it from classroom/admin rooms no longer wanted."""
     server = socketio.server
@@ -97,6 +102,9 @@ def sync_user_rooms(user_id: int) -> None:
     try:
         user = db.session.get(User, user_id)
         if not user:
+            return
+        if _refuses_sockets(user):
+            disconnect_user_sockets(user_id)  # became a parent while connected
             return
         desired = _desired_rooms(user)
         for sid in sids:
@@ -183,7 +191,7 @@ def handle_connect(auth=None):
         return False  # Reject unauthenticated connections
 
     user = db.session.get(User, user_id)
-    if not user or two_factor.blocks(user):
+    if not user or two_factor.blocks(user) or _refuses_sockets(user):
         return False
 
     # Personal room (push events like classroom_enrolled), the global room,
