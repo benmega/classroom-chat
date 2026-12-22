@@ -58,9 +58,12 @@ const MultiSelectDropdown = ({
     };
 
     document.addEventListener('mousedown', handleClickOutside);
+    // Tabbing out of the menu closes it, like a click outside
+    document.addEventListener('focusin', handleClickOutside);
     document.addEventListener('keydown', handleEscape);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('focusin', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
   }, [isOpen]);
@@ -107,6 +110,7 @@ const MultiSelectDropdown = ({
         disabled={disabled}
         ref={triggerRef}
         aria-haspopup="listbox"
+        aria-label={label === defaultLabel ? defaultLabel : `${defaultLabel}: ${label}`}
         aria-expanded={isOpen}
       >
         {Icon && <Icon size={16} />}
