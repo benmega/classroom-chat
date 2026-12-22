@@ -659,6 +659,30 @@ def test_update_rejects_unparseable_dates(admin_client, value):
     assert "edited_at" in resp.json["error"]
 
 
+@pytest.mark.parametrize("value", ["abc", "", True, [1], float("nan"), float("inf")])
+def test_update_rejects_non_numeric_values_for_double_columns(admin_client, value):
+    user = UserFactory(duck_balance=5)
+    resp = admin_client.put(f"{BASE}/user/{user.id}", json={"duck_balance": value})
+    assert resp.status_code == 400
+    assert "duck_balance" in resp.json["error"]
+    db.session.expire_all()
+    assert db.session.get(User, user.id).duck_balance == 5
+
+
+def test_update_stores_numbers_for_double_columns(admin_client):
+    user = UserFactory(duck_balance=5)
+    resp = admin_client.put(f"{BASE}/user/{user.id}", json={"duck_balance": 7.5})
+    assert resp.status_code == 200
+    db.session.expire_all()
+    assert db.session.get(User, user.id).duck_balance == 7.5
+
+
+def test_create_rejects_non_numeric_values_for_double_columns(admin_client):
+    resp = admin_client.post(f"{BASE}/user", json={"duck_balance": "abc"})
+    assert resp.status_code == 400
+    assert "duck_balance" in resp.json["error"]
+
+
 def test_create_parses_datetime_strings(admin_client):
     user = UserFactory()
     resp = admin_client.post(

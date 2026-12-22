@@ -1,3 +1,4 @@
+import math
 from datetime import date, datetime, timezone
 
 from application.decorators.admin_required import admin_only
@@ -171,10 +172,20 @@ def _from_query(column, raw):
 
 
 def _coerce_values(columns, values):
-    """Turn ISO date/time strings from the JSON body into Python objects for temporal columns."""
+    """Turn ISO date/time strings from the JSON body into Python objects for temporal columns.
+
+    Numeric columns only accept finite numbers.
+    """
     coerced = dict(values)
     for key, value in values.items():
         py_type = _py_type(columns[key])
+        if py_type in (int, float) and value is not None:
+            is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+            if not is_number or not math.isfinite(value):
+                raise _ApiError(f"'{key}' must be a finite number")
+            if py_type is int and value != int(value):
+                raise _ApiError(f"'{key}' must be a whole number")
+            continue
         if py_type not in (date, datetime) or value is None:
             continue
         if not isinstance(value, str):

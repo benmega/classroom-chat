@@ -75,7 +75,7 @@ function makeField(col, resourceName) {
     const t = col.type; // e.g. "VARCHAR", "INTEGER", "BOOLEAN", "DATETIME", "TEXT"
 
     if (/^BOOL/i.test(t))                       return <BooleanField key={col.name} source={col.name} />;
-    if (/^(INT|BIGINT|SMALLINT|FLOAT|NUMERIC)/i.test(t)) return <NumberField  key={col.name} source={col.name} />;
+    if (/^(INT|BIGINT|SMALLINT|FLOAT|DOUBLE|NUMERIC)/i.test(t)) return <NumberField  key={col.name} source={col.name} />;
     if (/^(DATE|DATETIME|TIMESTAMP)/i.test(t))  return <DateField   key={col.name} source={col.name} showTime />;
     if (/^JSON/i.test(t)) {
         return (
@@ -156,7 +156,7 @@ function makeInput(col, resourceName, isCreate = false) {
     }
 
     if (/^BOOL/i.test(t))                        return <BooleanInput key={col.name} source={col.name} />;
-    if (/^(INT|BIGINT|SMALLINT|FLOAT|NUMERIC)/i.test(t)) return <NumberInput  key={col.name} source={col.name} />;
+    if (/^(INT|BIGINT|SMALLINT|FLOAT|DOUBLE|NUMERIC)/i.test(t)) return <NumberInput  key={col.name} source={col.name} />;
     // DATETIME starts with DATE, so the time-carrying types must be tested first
     if (/^(DATETIME|TIMESTAMP)/i.test(t))        return <DateTimeInput key={col.name} source={col.name} disabled={isDisabled} />;
     if (/^DATE/i.test(t))                        return <DateInput   key={col.name} source={col.name} disabled={isDisabled} />;
