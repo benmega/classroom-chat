@@ -12,6 +12,8 @@ PROD_HOST="api-blossom.benmega.com"
 PROD_USER="ubuntu"
 SSH_KEY="$HOME/.ssh/test-key.pem"
 PROD_DB_PATH="classroom-chat/backend/instance/prod_users.db"
+# Consistent copy of the live database, made on the server (see sync_from_prod)
+PROD_SNAPSHOT_PATH="/tmp/prod_users_sync.db"
 
 LOCAL_BACKUP_DIR="$PROJECT_ROOT/backend/instance/backups"
 LOCAL_DEV_DB="$PROJECT_ROOT/backend/instance/dev_users.db"
@@ -33,10 +35,17 @@ sync_from_prod() {
         echo "   • Archived previous prod backup"
     fi
 
-    # Pull latest prod database
+    # gunicorn is writing the live file in WAL mode, so a plain copy can miss the
+    # newest writes or tear. Snapshot it on the server with the SQLite online backup.
+    ssh -i "$SSH_KEY" "$PROD_USER@$PROD_HOST" \
+        "python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()' $PROD_DB_PATH $PROD_SNAPSHOT_PATH"
+
+    # Download to a temp name so a failed transfer never replaces the last good backup
     scp -i "$SSH_KEY" \
-        "$PROD_USER@$PROD_HOST:$PROD_DB_PATH" \
-        "$LOCAL_PROD_BACKUP"
+        "$PROD_USER@$PROD_HOST:$PROD_SNAPSHOT_PATH" \
+        "$LOCAL_PROD_BACKUP.part"
+    mv "$LOCAL_PROD_BACKUP.part" "$LOCAL_PROD_BACKUP"
+    ssh -i "$SSH_KEY" "$PROD_USER@$PROD_HOST" "rm -f $PROD_SNAPSHOT_PATH"
 
     echo "   • Downloaded latest prod database"
 

@@ -12,6 +12,8 @@ $ProdUser = "ubuntu"
 $HomeDir = [System.Environment]::GetFolderPath('UserProfile')
 $SshKey = Join-Path $HomeDir ".ssh\test-key.pem"
 $ProdDbPath = "classroom-chat/backend/instance/prod_users.db"
+# Consistent copy of the live database, made on the server (see Sync-FromProd)
+$ProdSnapshotPath = "/tmp/prod_users_sync.db"
 
 $LocalBackupDir = Join-Path $ProjectRoot "backend\instance\backups"
 $LocalDevDb = Join-Path $ProjectRoot "backend\instance\dev_users.db"
@@ -35,7 +37,23 @@ function Sync-FromProd {
     }
 
     # Pull latest prod database using scp
-    scp -i "$SshKey" "${ProdUser}@${ProdHost}:${ProdDbPath}" "$LocalProdBackup"
+    # gunicorn is writing the live file in WAL mode, so a plain copy can miss the
+    # newest writes or tear. Snapshot it on the server with the SQLite online backup.
+    $SnapshotCmd = "python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()' $ProdDbPath $ProdSnapshotPath"
+    ssh -i "$SshKey" "${ProdUser}@${ProdHost}" "$SnapshotCmd"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "❌ Error: could not snapshot the production database."
+        exit 1
+    }
+
+    # Download to a temp name so a failed transfer never replaces the last good backup
+    scp -i "$SshKey" "${ProdUser}@${ProdHost}:${ProdSnapshotPath}" "$LocalProdBackup.part"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "❌ Error: scp command failed to download the production database."
+        exit 1
+    }
+    Move-Item -Path "$LocalProdBackup.part" -Destination $LocalProdBackup -Force
+    ssh -i "$SshKey" "${ProdUser}@${ProdHost}" "rm -f $ProdSnapshotPath"
 
     Write-Host "   • Downloaded latest prod database"
 
