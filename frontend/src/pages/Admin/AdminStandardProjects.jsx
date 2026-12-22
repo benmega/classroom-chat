@@ -11,6 +11,12 @@ import ImageUpload from '../../components/common/ImageUpload';
 import { ALIGNED_NODES } from '../../constants/courseProgress';
 import './AdminStandardProjects.css';
 
+const BLANK_FORM = {
+    name: '', description: '', chapter: '', link: '', github_link: '', 
+    video_url: '', code_snippet: '', image_url: '', icon_url: '',
+    difficulty: 'Intermediate', concepts: '', goals: '', project_type: 'code'
+};
+
 const AdminStandardProjects = () => {
     const cachedProjects = adminCache.get('admin_standard_projects');
     const [projects, setProjects] = useState(() => cachedProjects || []);
@@ -18,12 +24,11 @@ const AdminStandardProjects = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingProject, setEditingProject] = useState(null);
+    const [loadFailed, setLoadFailed] = useState(false);
     
-    const [form, setForm] = useState({
-        name: '', description: '', chapter: '', link: '', github_link: '', 
-        video_url: '', code_snippet: '', image_url: '', icon_url: '',
-        difficulty: 'Intermediate', concepts: '', goals: '', project_type: 'code'
-    });
+    const [form, setForm] = useState(BLANK_FORM);
+    // What the form held when the modal opened, to tell whether closing would drop edits
+    const [openedForm, setOpenedForm] = useState(BLANK_FORM);
 
     useEffect(() => {
         fetchProjects();
@@ -36,6 +41,7 @@ const AdminStandardProjects = () => {
         } else {
             setIsLoading(true);
         }
+        setLoadFailed(false);
 
         try {
             const res = await client.get('/api/project-templates');
@@ -49,7 +55,7 @@ const AdminStandardProjects = () => {
         } catch (error) {
             console.error('Failed to load standard projects:', error);
             toast.error('Failed to load standard projects.');
-            setProjects([]);
+            setLoadFailed(true);
         } finally {
             setIsLoading(false);
         }
@@ -58,7 +64,7 @@ const AdminStandardProjects = () => {
     const openModal = (project = null) => {
         if (project) {
             setEditingProject(project);
-            setForm({
+            const next = {
                 name: project.name || '',
                 description: project.description || '',
                 chapter: project.chapter || '',
@@ -73,20 +79,25 @@ const AdminStandardProjects = () => {
                 goals: Array.isArray(project.goals) ? project.goals.join('\n') : (project.goals || ''),
                 // A template list cached before project types existed has no project_type.
                 project_type: project.project_type || 'code'
-            });
+            };
+            setForm(next);
+            setOpenedForm(next);
         } else {
             setEditingProject(null);
-            setForm({
-                name: '', description: '', chapter: '', link: '', github_link: '', 
-                video_url: '', code_snippet: '', image_url: '', icon_url: '',
-                difficulty: 'Intermediate', concepts: '', goals: '', project_type: 'code'
-            });
+            setForm(BLANK_FORM);
+            setOpenedForm(BLANK_FORM);
         }
         setIsModalOpen(true);
     };
 
     const closeModal = () => {
         setIsModalOpen(false);
+    };
+
+    const requestClose = async () => {
+        const dirty = Object.keys(form).some(key => form[key] !== openedForm[key]);
+        if (dirty && !await showConfirm('Discard your changes?', { title: 'Unsaved changes', destructive: true })) return;
+        closeModal();
     };
 
     const handleSubmit = async (e) => {
@@ -201,14 +212,19 @@ const AdminStandardProjects = () => {
                         ))}
                         {projects.length === 0 && (
                             <div className="empty-state text-muted" style={{ width: '100%', textAlign: 'center', padding: '20px' }}>
-                                No standard projects found.
+                                {loadFailed ? (
+                                    <>
+                                        Failed to load standard projects.{' '}
+                                        <button type="button" className="secondary-btn" onClick={fetchProjects}>Retry</button>
+                                    </>
+                                ) : 'No standard projects found.'}
                             </div>
                         )}
                     </div>
                 </div>
             )}
 
-            <Modal isOpen={isModalOpen} onClose={closeModal} title={editingProject ? 'Edit Standard Project' : 'Add Standard Project'} maxWidth="760px">
+            <Modal isOpen={isModalOpen} onClose={requestClose} title={editingProject ? 'Edit Standard Project' : 'Add Standard Project'} maxWidth="760px">
                 <form onSubmit={handleSubmit} className="admin-form standard-project-form">
                     <div className="standard-project-form-row standard-project-name-row">
                         <div className="form-group">
@@ -344,7 +360,7 @@ const AdminStandardProjects = () => {
                     </div>
 
                     <div className="modal-actions mt-1-5rem d-flex justify-end gap-md">
-                        <button type="button" className="btn-secondary" onClick={closeModal} disabled={isSubmitting}>Cancel</button>
+                        <button type="button" className="btn-secondary" onClick={requestClose} disabled={isSubmitting}>Cancel</button>
                         <button type="submit" className="btn-primary" disabled={isSubmitting}>
                             {isSubmitting ? 'Saving...' : 'Save Template'}
                         </button>
