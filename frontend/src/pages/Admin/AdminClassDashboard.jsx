@@ -30,6 +30,9 @@ import { BulkConnectionCardsModal, AddCourseModal, EnrollStudentModal } from '..
 import './AdminClassDashboard.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
+// Stored languages may be capitalised (the default is 'Python'); the toggle ids are lowercase
+const parseLanguages = (language) => [...new Set((language || '').split(',').map(l => l.trim().toLowerCase()).filter(Boolean))];
+
 const getLanguageIconUrl = (language) => {
     const lang = (language || '').toLowerCase();
     if (lang.includes('python')) return "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg";
@@ -204,13 +207,10 @@ const AdminClassDashboard = () => {
     }, [classId]);
 
     const handleToggleLanguage = async (langId) => {
-        const currentLangs = (classroom.language || '').split(',').map(l => l.trim()).filter(Boolean);
-        let newLangs = [...currentLangs];
-        if (newLangs.includes(langId)) {
-            newLangs = newLangs.filter(l => l !== langId);
-        } else {
-            newLangs.push(langId);
-        }
+        const currentLangs = parseLanguages(classroom.language);
+        const newLangs = currentLangs.includes(langId)
+            ? currentLangs.filter(l => l !== langId)
+            : [...currentLangs, langId];
         const newLanguageStr = newLangs.join(',');
 
         try {
@@ -508,7 +508,7 @@ const AdminClassDashboard = () => {
                                         { id: 'java', label: 'Java', icon: getLanguageIconUrl('java') },
                                         { id: 'cpp', label: 'C++', icon: getLanguageIconUrl('cpp') }
                                     ].map(langOption => {
-                                        const isActive = (classroom.language || '').split(',').map(l => l.trim()).includes(langOption.id);
+                                        const isActive = parseLanguages(classroom.language).includes(langOption.id);
                                         return (
                                             <button
                                                 key={langOption.id}

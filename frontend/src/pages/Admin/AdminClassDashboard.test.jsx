@@ -204,6 +204,53 @@ describe('AdminClassDashboard', () => {
         });
     });
 
+    it('shows the default capitalised language as on and removes it on toggle', async () => {
+        mockClassroomApi({
+            id: 'cls123',
+            name: 'Python Level 1',
+            language: 'Python,java',
+            url: 'http://example.com',
+            course_id: '',
+            students: [],
+            course_assignments: []
+        });
+        client.put.mockResolvedValueOnce({ data: { success: true } });
+
+        renderWithRouter(<AdminClassDashboard />);
+        fireEvent.click(await screen.findByRole('tab', { name: 'Classwork' }));
+
+        const python = await screen.findByTitle('Toggle Python');
+        expect(python).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(python);
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/classrooms/cls123', {
+            name: 'Python Level 1',
+            language: 'java'
+        }));
+    });
+
+    it('adds a language without duplicating the capitalised default', async () => {
+        mockClassroomApi({
+            id: 'cls123',
+            name: 'Python Level 1',
+            language: 'Python',
+            url: 'http://example.com',
+            course_id: '',
+            students: [],
+            course_assignments: []
+        });
+        client.put.mockResolvedValueOnce({ data: { success: true } });
+
+        renderWithRouter(<AdminClassDashboard />);
+        fireEvent.click(await screen.findByRole('tab', { name: 'Classwork' }));
+        fireEvent.click(await screen.findByTitle('Toggle JavaScript'));
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/classrooms/cls123', {
+            name: 'Python Level 1',
+            language: 'python,javascript'
+        }));
+    });
+
     it.skip('updates classroom settings', async () => {
         mockClassroomApi({
             id: 'cls123',
