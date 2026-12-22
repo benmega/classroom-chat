@@ -56,6 +56,15 @@ if (Test-Path "scratch/sim_prod_migration.py") {
 
 # Migrations Check
 Write-Host " -> Checking Database Migrations (Dev)..." -ForegroundColor DarkGray
+# A dev database that create_all built (the README setup) has no alembic_version row, and
+# flask db check fails on it. Stamp it as deploy.sh does for a fresh install; a database
+# already stamped at an older revision still fails the check, as it should.
+$hasStamp = python -c "from main import app; from application.extensions import db; from sqlalchemy import inspect; ctx = app.app_context(); ctx.push(); print(inspect(db.engine).has_table('alembic_version'))" | Select-Object -Last 1
+Assert-Success
+if ($hasStamp -ne "True") {
+    Write-Host " -> Dev database has no migration stamp; stamping it at head..." -ForegroundColor DarkGray
+    flask db stamp head ; Assert-Success
+}
 # flask db check will fail if the codebase models are out of sync with migrations
 flask db check ; Assert-Success
 

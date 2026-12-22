@@ -14,6 +14,7 @@ import re
 import traceback
 
 import boto3
+from botocore.exceptions import ClientError
 
 FORWARD_FROM_SOURCE = "ben@benmega.com"
 FORWARD_TO_DESTINATION = "benmega@gmail.com"
@@ -26,6 +27,9 @@ DROPPED_HEADERS = {
     b"reply-to",
     b"from",
 }
+
+# SES refuses a SendRawEmail message above 10 MB
+SES_MAX_MESSAGE_BYTES = 10 * 1024 * 1024
 
 ses = boto3.client("ses")
 s3 = boto3.client("s3")
@@ -73,6 +77,19 @@ def rewrite_for_forwarding(raw):
     return newline.join(kept) + newline + newline + body
 
 
+def _notify_not_forwarded(bucket, key):
+    """Tell the owner a message could not be forwarded; the stored copy expires with the bucket rule."""
+    ses.send_email(
+        Source=FORWARD_FROM_SOURCE,
+        Destination={"ToAddresses": [FORWARD_TO_DESTINATION]},
+        Message={
+            "Subject": {"Data": "Mail not forwarded"},
+            "Body": {"Text": {"Data": f"SES refused this message. Fetch s3://{bucket}/{key} before it expires."}},
+        },
+    )
+    print(f"Not forwarded, notice sent: {key}")
+
+
 def lambda_handler(event, context):
     try:
         rec = event["Records"][0]
@@ -80,12 +97,23 @@ def lambda_handler(event, context):
         key = rec["s3"]["object"]["key"]
 
         raw = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+        message = rewrite_for_forwarding(raw)
 
-        ses.send_raw_email(
-            Source=FORWARD_FROM_SOURCE,
-            Destinations=[FORWARD_TO_DESTINATION],
-            RawMessage={"Data": rewrite_for_forwarding(raw)},
-        )
+        # A message SES will refuse is reported once instead of failing and being retried
+        if len(message) > SES_MAX_MESSAGE_BYTES:
+            _notify_not_forwarded(bucket, key)
+            return
+        try:
+            ses.send_raw_email(
+                Source=FORWARD_FROM_SOURCE,
+                Destinations=[FORWARD_TO_DESTINATION],
+                RawMessage={"Data": message},
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "MessageRejected":
+                raise
+            _notify_not_forwarded(bucket, key)
+            return
         print(f"Forwarded {key} to {FORWARD_TO_DESTINATION}")
     except Exception:
         traceback.print_exc()

@@ -1,11 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, respondJson, STUDENT } from './support/mockBackend.js';
 
 // Keyboard-only flows. These need a real browser: what they check is what the stylesheets do (a display:none
 // input can never be focused, a visually hidden one can) and where Tab actually goes.
-
-const respondJson = (body) => async (route) => {
-  await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-};
 
 const mockSession = async (page, user) => {
   await page.route('**/auth/status', respondJson({ data: user ? { logged_in: true, user } : { logged_in: false } }));
@@ -22,12 +18,15 @@ const tabUntilFocused = async (page, locator, maxPresses = 60) => {
 
 test.describe('Keyboard-only access', () => {
   test.describe('signed out', () => {
-    test.beforeEach(async ({ page }) => {
-      await mockSession(page, null);
+    test.beforeEach(async ({ backend }) => {
+      await backend.mockSession(null);
     });
 
-    test('the login form can be completed with Tab, Space and Enter', async ({ page }) => {
-      await page.route('**/user/login', respondJson({ user: { id: 1, username: 'testuser', role: 'student' }, awarded_duck: false }));
+    test('the login form can be completed with Tab, Space and Enter', async ({ page, backend }) => {
+      await backend.mock('/user/login', respondJson({ user: STUDENT, awarded_duck: false }));
+      // Signing in lands on /chat, which loads its own data behind the new session.
+      await backend.mockLayout();
+      await backend.mockChat();
       await page.goto('/login');
       // The page is a lazy chunk: wait for the form before tabbing into it.
       await expect(page.getByRole('textbox', { name: 'Username or email' })).toBeVisible();
@@ -54,6 +53,8 @@ test.describe('Keyboard-only access', () => {
       await page.keyboard.press('Enter');
 
       await expect(page).toHaveURL('/chat');
+      // Only a live session shows the feed
+      await expect(page.getByTestId('feed-container')).toBeVisible();
     });
 
     test('the signup role buttons say which role is selected and can be switched with the keyboard', async ({ page }) => {

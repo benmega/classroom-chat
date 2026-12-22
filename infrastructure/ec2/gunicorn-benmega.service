@@ -1,6 +1,5 @@
-# Copy of /etc/systemd/system/gunicorn-benmega.service as it runs on the EC2 host
-# (taken with `systemctl cat gunicorn-benmega` on 2026-10-03). deploy.sh does not
-# install this file; edit the live unit and this copy together.
+# Source of /etc/systemd/system/gunicorn-benmega.service: deploy.sh copies this file
+# there and reloads systemd on every deploy, so edit it here, not on the host.
 [Unit]
 Description=Gunicorn service for benmega.com
 After=network.target
@@ -12,10 +11,14 @@ WorkingDirectory=/home/ubuntu/classroom-chat/backend
 ExecStart=/home/ubuntu/classroom-chat/venv/bin/gunicorn \
     -k geventwebsocket.gunicorn.workers.GeventWebSocketWorker \
     -w 1 \
-    -b 0.0.0.0:8000 \
+    -b 127.0.0.1:8000 \
     main:app \
     --timeout 300
 Restart=always
+# Hardening: gunicorn never calls sudo and writes only under its app directory and /tmp
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target

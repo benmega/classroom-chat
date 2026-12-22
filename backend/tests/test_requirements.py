@@ -8,7 +8,7 @@ functions) and compare them with what each requirements file declares:
 * requirements.txt       - what the app needs to run (application/, main.py)
 * requirements-dev.txt   - runtime plus what the tests need (tests/)
 * requirements-tools.txt - runtime plus what the manual scripts need
-                           (tools/, reports/, screenshot.py)
+                           (tools/, reports/)
 """
 
 import ast
@@ -166,7 +166,7 @@ LOCAL = _local_module_names(BACKEND_DIR, BACKEND_DIR / "tests")
     [
         ("runtime", ("application", "main.py"), RUNTIME, "requirements.txt"),
         ("tests", ("tests",), DEV, "requirements-dev.txt"),
-        ("tools", ("tools", "reports", "screenshot.py"), TOOLS, "requirements-tools.txt"),
+        ("tools", ("tools", "reports"), TOOLS, "requirements-tools.txt"),
     ],
 )
 def test_every_import_is_declared(label, sources, declared, needs_file):

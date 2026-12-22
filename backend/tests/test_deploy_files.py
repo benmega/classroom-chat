@@ -13,6 +13,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_SH = REPO_ROOT / "deploy.sh"
 DEPLOY_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy.yml"
+GUNICORN_UNIT = REPO_ROOT / "infrastructure" / "ec2" / "gunicorn-benmega.service"
 NGINX_DIR = REPO_ROOT / "infrastructure" / "nginx"
 NGINX_API_CONF = NGINX_DIR / "api-blossom.benmega.com.conf"
 
@@ -61,9 +62,23 @@ def test_deploy_sh_checks_the_migrated_schema_before_it_restarts_the_service():
     service_restart = script.rindex('systemctl restart "$SERVICE_NAME"')
 
     assert upgrade < check < seed < service_restart
-    # A failed check undoes the deploy (code and database) instead of leaving it half done
+    # A failed check ends the database block, and a failed block undoes the deploy (code
+    # and database) instead of leaving it half done
     failure_branch = script[check : script.index("    fi", check)]
-    assert "rollback " in failure_branch
+    assert re.search(r"^\s+exit 1$", failure_branch, re.MULTILINE)
+    after_block = script[script.index('DB_STATUS=$?') : service_restart]
+    assert re.search(r'^\s+rollback "Database update failed', after_block, re.MULTILINE)
+
+
+def test_deploy_sh_rolls_back_when_any_database_step_fails():
+    """A failing migration or seed must not leave new code on disk with the old database."""
+    script = _text(DEPLOY_SH)
+    block = script[script.index('echo "Initializing/updating database..."') : script.index("DB_STATUS=$?")]
+
+    # set -e is off around the subshell and on inside it, so the exit status reaches the script
+    assert block.index("set +e") < block.index("(\n    set -e\n")
+    assert 'rollback "' not in block  # the block fails; the script rolls back
+    assert script.index("set -e", script.index("DB_STATUS=$?")) < script.index("rollback \"Database update failed")
 
 
 def test_deploy_sh_rollback_clears_the_wal_files_of_the_database_it_replaces():
@@ -77,6 +92,85 @@ def test_deploy_sh_rollback_clears_the_wal_files_of_the_database_it_replaces():
     restart = rollback.index('systemctl restart "$SERVICE_NAME"')
 
     assert stop < sidecars < restore < restart
+
+
+def test_deploy_sh_rollback_stops_the_service_first_and_reinstalls_the_previous_dependencies():
+    script = _text(DEPLOY_SH)
+    rollback = script[script.index("rollback() {") : script.index("# Preflight checks")]
+
+    stop = rollback.index('systemctl stop "$SERVICE_NAME"')
+    reset = rollback.index('reset --hard "$PREVIOUS_COMMIT"')
+    restore = rollback.index('cp "$DB_BACKUP_FILE" "$DB_FILE"')
+    reinstall = rollback.index('install -r "$REQUIREMENTS_FILE"')
+    restart = rollback.index('systemctl restart "$SERVICE_NAME"')
+
+    # The stop is unconditional: it does not depend on a database backup existing.
+    assert stop < reset < restore < reinstall < restart
+    assert rollback.index("install_unit\n") < restart
+
+
+def test_deploy_sh_installs_the_gunicorn_unit_before_the_restart():
+    script = _text(DEPLOY_SH)
+    main = script[script.index("# Preflight checks") :]
+
+    assert "gunicorn-benmega.service" in script
+    assert main.index("install_unit\n") < main.index('systemctl restart "$SERVICE_NAME"')
+
+
+def test_deploy_sh_tests_the_nginx_config_before_it_reloads_nginx():
+    """A config that fails nginx -t must be put back, not left for the next restart."""
+    script = _text(DEPLOY_SH)
+
+    copy = script.index('"$NGINX_LIVE"\n    # Ensure the symlink')
+    test = script.index("sudo nginx -t")
+    restore = script.index('cp "$NGINX_PREVIOUS" "$NGINX_LIVE"')
+    reload = script.index("systemctl reload nginx")
+
+    assert copy < test < restore < reload
+
+
+def test_deploy_sh_purges_the_alembic_stamp_only_for_a_missing_revision():
+    script = _text(DEPLOY_SH)
+
+    check = script.index("-m flask db current")
+    purge = script.index("stamp base --purge")
+    upgrade = script.index("-m flask db upgrade")
+
+    assert "Can't locate revision" in script[check:purge]
+    assert "exit 1" in script[purge:upgrade]
+
+
+@pytest.mark.skipif(not GUNICORN_UNIT.exists(), reason="gunicorn unit is not present")
+def test_gunicorn_binds_to_loopback_only():
+    """nginx on the same host is the only client; the port must not be reachable from outside."""
+    unit = _text(GUNICORN_UNIT)
+
+    assert "-b 127.0.0.1:8000" in unit
+    assert "0.0.0.0" not in unit
+
+
+@pytest.mark.skipif(not GUNICORN_UNIT.exists(), reason="gunicorn unit is not present")
+def test_gunicorn_unit_is_hardened():
+    unit = _text(GUNICORN_UNIT)
+
+    for setting in ("NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=full"):
+        assert setting in unit
+
+
+@pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
+def test_deploy_workflow_updates_the_code_before_it_runs_deploy_sh():
+    """Otherwise deploy.sh would run the previous deploy's copy of itself."""
+    workflow = _text(DEPLOY_WORKFLOW)
+    script = _text(DEPLOY_SH)
+
+    previous = workflow.index("DEPLOY_PREVIOUS_COMMIT=")
+    reset = workflow.index("git reset --hard origin/deploy")
+    run_script = workflow.rindex('"$APP_DIR/deploy.sh"')
+
+    assert previous < reset < run_script
+    assert "set -e" in workflow[:previous]
+    # deploy.sh takes the commit from the workflow and only updates the code itself when run by hand
+    assert 'PREVIOUS_COMMIT="$DEPLOY_PREVIOUS_COMMIT"' in script
 
 
 def test_deploy_sh_backs_the_database_up_with_the_online_backup_api():
@@ -108,6 +202,33 @@ def test_deploy_workflow_restricts_the_env_file_before_writing_secrets():
 
     assert restrict < write
     assert '> "$APP_DIR/backend/.env"' not in workflow
+
+
+@pytest.mark.skipif(not NGINX_API_CONF.exists(), reason="nginx config is not present")
+def test_nginx_allows_large_bodies_only_on_the_video_upload_urls(app):
+    """A 2 GB server-wide limit lets anyone make nginx spool 2 GB to disk before Flask can refuse it."""
+    conf = _text(NGINX_API_CONF)
+    server = conf[conf.index("listen 443") :]
+
+    limits = re.findall(r"client_max_body_size\s+(\S+);", server)
+    assert limits[0] == "26m"
+    assert limits[1:] == ["2048M"]
+
+    large = re.search(r"location ~ (\S+) \{(.*?)\n    \}", server, re.S)
+    assert large and "client_max_body_size 2048M" in large.group(2)
+    assert "proxy_request_buffering off" in large.group(2)
+    # It comes first: the first matching regex location wins.
+    assert server.index(large.group(0)) < server.index("# Backend API Proxy")
+
+    urls = {
+        rule.rule.replace("<int:project_id>", "1")
+        for rule in app.url_map.iter_rules()
+        if rule.endpoint in app.config["LARGE_UPLOAD_ENDPOINTS"]
+    }
+    pattern = re.compile(large.group(1))
+    assert urls
+    assert all(pattern.match(url) for url in urls), urls
+    assert not pattern.match("/user/login")
 
 
 @pytest.mark.skipif(not NGINX_API_CONF.exists(), reason="nginx config is not present")

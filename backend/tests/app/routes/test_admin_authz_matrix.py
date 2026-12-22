@@ -7,8 +7,9 @@ Summary: Every admin-only endpoint, read from app.url_map, refuses anonymous (40
 The rules are collected from the live URL map rather than listed by hand, so a route
 added later without @admin_only is caught here without anyone remembering to add it.
 Covered: everything under /api/admin (including /api/admin/crud and the sandbox
-level-games routes) and the admin-only achievement routes (/api/achievements/add,
-/edit/<id> and /admin/*).
+level-games routes), the admin-only achievement routes (/api/achievements/add,
+/edit/<id> and /admin/*) and the writing routes of /api/project-templates.
+Quiz admin and course-request routes have their own tests.
 """
 
 import re
@@ -20,7 +21,9 @@ _CONVERTER = re.compile(r"<(?:(\w+)(?:\([^)]*\))?:)?(\w+)>")
 _SKIPPED_METHODS = {"HEAD", "OPTIONS"}
 
 
-def _is_admin_path(rule):
+def _is_admin_path(rule, method="GET"):
+    if rule.startswith("/api/project-templates"):
+        return method != "GET"
     return (
         rule == "/api/admin"
         or rule.startswith("/api/admin/")
@@ -49,8 +52,8 @@ def _admin_endpoints(app):
     return sorted(
         (method, rule.rule, _concrete_path(rule.rule))
         for rule in app.url_map.iter_rules()
-        if _is_admin_path(rule.rule)
         for method in rule.methods - _SKIPPED_METHODS
+        if _is_admin_path(rule.rule, method)
     )
 
 
@@ -82,6 +85,9 @@ def test_the_matrix_covers_the_admin_surface(test_app):
         ("PUT", "/api/achievements/edit/<int:id>"),
         ("GET", "/api/achievements/admin/certificates"),
         ("POST", "/api/achievements/admin/certificates/reviewed/all"),
+        ("POST", "/api/project-templates"),
+        ("PUT", "/api/project-templates/<int:template_id>"),
+        ("DELETE", "/api/project-templates/<int:template_id>"),
     ]:
         assert sentinel in endpoints
 
@@ -98,7 +104,7 @@ def test_anonymous_gets_401_on_every_admin_endpoint(test_app, client):
     assert offenders == []
 
 
-@pytest.mark.parametrize("role", ["student", "parent"])
+@pytest.mark.parametrize("role", ["student", "parent", "observer"])
 def test_signed_in_non_admin_gets_403_on_every_admin_endpoint(test_app, client, init_db, role):
     user = UserFactory(role=role)
     with client.session_transaction() as sess:

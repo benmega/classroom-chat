@@ -128,13 +128,19 @@ def seed_quizzes(data_dir=None):
             quiz = Quiz(slug=data["slug"])
             db.session.add(quiz)
             stats["quizzes_inserted"] += 1
+            changed = False
         else:
-            stats["quizzes_updated"] += 1
+            changed = any(
+                field in data and getattr(quiz, field) != data[field]
+                for field in _QUIZ_FIELDS
+            )
         for field in _QUIZ_FIELDS:
             if field in data:
                 setattr(quiz, field, data[field])
         if quiz.sort_order is None:
             quiz.sort_order = 0
+        if changed:
+            stats["quizzes_updated"] += 1
 
         existing = {question.number: question for question in quiz.questions}
         wanted = {row["number"] for row in data["questions"]}
@@ -148,7 +154,7 @@ def seed_quizzes(data_dir=None):
                 question = QuizQuestion(number=row["number"])
                 quiz.questions.append(question)
                 stats["questions_inserted"] += 1
-            else:
+            elif any(getattr(question, field) != row.get(field) for field in _QUESTION_FIELDS):
                 stats["questions_updated"] += 1
             for field in _QUESTION_FIELDS:
                 setattr(question, field, row.get(field))

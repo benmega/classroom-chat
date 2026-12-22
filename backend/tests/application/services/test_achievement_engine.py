@@ -793,10 +793,12 @@ def test_evaluate_user_gives_up_quietly_on_persistent_integrity_error(
     assert test_user.duck_balance == 0
 
 
-def test_evaluate_user_recovers_from_a_real_concurrent_insert(init_db, test_user):
-    """The winner commits on its own connection after our snapshot.
+def test_evaluate_user_recovers_from_a_concurrent_insert_on_the_unique_key(init_db, test_user):
+    """A winner inserts the same award after our snapshot (simulated).
 
-    Our flush then hits the real UNIQUE(user_id, achievement_id) violation; the
+    The test database is one in-memory SQLite connection, so the winner shares it
+    and no second writer or lock contention runs. Our flush still hits the real
+    UNIQUE(user_id, achievement_id) violation; the
     evaluation rolls back, re-reads what is earned and returns without error or
     a duplicate reward.  The winner's insert is injected just before add_ducks,
     because add_ducks flushes the staged UserAchievement as part of its UPDATE.

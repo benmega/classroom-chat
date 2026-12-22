@@ -2,8 +2,8 @@
 #
 # File: deploy.sh
 # Location: ~/classroom-chat/deploy.sh
-# Summary: Production deployment with automated rollback when the migrated schema does
-#          not match the models or the health check fails.
+# Summary: Production deployment with automated rollback when a database step fails, the
+#          migrated schema does not match the models or the health check fails.
 #
 # Prerequisites (one-time server setup):
 #   - venv at ~/classroom-chat/venv  (pip install -r backend/requirements.txt)
@@ -50,24 +50,44 @@ run() {
     fi
 }
 
-# rollback "<reason>": put the previous code and the pre-deploy database back, restart
-# the service and fail the deploy. It also works from inside the database subshell below
-# (its "exit 1" ends that subshell, and set -e then ends the script).
+# install_unit: put the committed gunicorn unit in place and let systemd re-read it. The
+# restart that follows applies it.
+install_unit() {
+    local unit="$APP_DIR/infrastructure/ec2/gunicorn-benmega.service"
+    if [[ -f "$unit" ]]; then
+        run sudo cp "$unit" "/etc/systemd/system/$SERVICE_NAME.service"
+        run sudo systemctl daemon-reload
+    else
+        echo "WARNING: gunicorn unit not found in repository at $unit"
+    fi
+}
+
+# rollback "<reason>": put the previous code, dependencies and pre-deploy database back,
+# restart the service and fail the deploy.
 rollback() {
     echo "CRITICAL: ${1:-Health check failed}. Rolling back to $PREVIOUS_COMMIT..."
+    # Nothing may have the database open while it is replaced, and the old code must not
+    # run on the new dependencies: stop the service before anything else is touched.
+    run sudo systemctl stop "$SERVICE_NAME" || echo "WARNING: could not stop $SERVICE_NAME before rolling back."
     run git -C "$APP_DIR" reset --hard "$PREVIOUS_COMMIT"
 
     if [[ -f "$DB_BACKUP_FILE" ]]; then
         echo "Restoring database from backup at $DB_BACKUP_FILE..."
         # The database runs in WAL mode: next to it live the -wal and -shm files, which
         # belong to the file being replaced and must not be read together with the restored
-        # one. Stop the service first so that nothing has the database open.
-        run sudo systemctl stop "$SERVICE_NAME" || echo "WARNING: could not stop $SERVICE_NAME before restoring the database."
+        # one.
         run rm -f "$DB_FILE-wal" "$DB_FILE-shm"
         run cp "$DB_BACKUP_FILE" "$DB_FILE"
     else
         echo "WARNING: No DB backup found at $DB_BACKUP_FILE; skipping database restore."
     fi
+
+    # The reset brought back the previous requirements file and unit.
+    if [[ -f "$REQUIREMENTS_FILE" ]]; then
+        echo "Reinstalling the previous Python dependencies..."
+        run "${PIP_CMD[@]}" install -r "$REQUIREMENTS_FILE" || echo "WARNING: could not reinstall the previous dependencies."
+    fi
+    install_unit
 
     run sudo systemctl restart "$SERVICE_NAME"
     echo "Rollback complete. Check logs with: journalctl -u $SERVICE_NAME"
@@ -94,13 +114,17 @@ echo "Starting deploy..."
 cd "$APP_DIR"
 echo "Updating code..."
 
-# Capture the current HEAD immediately before we move it, so rollback()
-# has the TRUE previous commit to reset back to.
-PREVIOUS_COMMIT=$(git -C "$APP_DIR" rev-parse HEAD)
+# rollback() needs the TRUE previous commit to reset back to. deploy.yml moves the code to
+# origin/deploy before it starts this script (so the script that runs is the new one) and
+# passes the commit it replaced; a manual run does both steps here.
+if [[ -n "${DEPLOY_PREVIOUS_COMMIT:-}" ]]; then
+    PREVIOUS_COMMIT="$DEPLOY_PREVIOUS_COMMIT"
+else
+    PREVIOUS_COMMIT=$(git -C "$APP_DIR" rev-parse HEAD)
+    run git fetch origin
+    run git reset --hard origin/deploy
+fi
 echo "Previous commit: $PREVIOUS_COMMIT"
-
-run git fetch origin
-run git reset --hard origin/deploy
 
 # -------------------------
 # Dependency verification
@@ -117,11 +141,27 @@ echo "Updating Nginx configuration..."
 
 # API backend config (api-blossom.benmega.com)
 if [[ -f "$APP_DIR/infrastructure/nginx/api-blossom.benmega.com.conf" ]]; then
-    run sudo cp "$APP_DIR/infrastructure/nginx/api-blossom.benmega.com.conf" "/etc/nginx/sites-available/benmega"
+    NGINX_LIVE="/etc/nginx/sites-available/benmega"
+    NGINX_PREVIOUS=""
+    if [[ -f "$NGINX_LIVE" ]]; then
+        NGINX_PREVIOUS="$(mktemp)"
+        run sudo cp "$NGINX_LIVE" "$NGINX_PREVIOUS"
+    fi
+    run sudo cp "$APP_DIR/infrastructure/nginx/api-blossom.benmega.com.conf" "$NGINX_LIVE"
     # Ensure the symlink is enabled
     if [[ ! -L "/etc/nginx/sites-enabled/benmega" ]]; then
-        run sudo ln -s "/etc/nginx/sites-available/benmega" "/etc/nginx/sites-enabled/benmega"
+        run sudo ln -s "$NGINX_LIVE" "/etc/nginx/sites-enabled/benmega"
     fi
+    # A config that fails nginx -t must not stay in place: the next restart or reboot would not start nginx.
+    if ! run sudo nginx -t; then
+        if [[ -n "$NGINX_PREVIOUS" ]]; then
+            run sudo cp "$NGINX_PREVIOUS" "$NGINX_LIVE"
+        else
+            run sudo rm -f "/etc/nginx/sites-enabled/benmega" "$NGINX_LIVE"
+        fi
+        rollback "Nginx configuration failed nginx -t"
+    fi
+    if [[ -n "$NGINX_PREVIOUS" ]]; then rm -f "$NGINX_PREVIOUS"; fi
 else
     echo "WARNING: Nginx API configuration not found in repository at $APP_DIR/infrastructure/nginx/api-blossom.benmega.com.conf"
 fi
@@ -179,7 +219,12 @@ fi
 # DO NOT add db.create_all() back here. If you need a new table, write an
 # Alembic migration: cd backend && flask db migrate -m "description"
 echo "Initializing/updating database..."
+# A failing step must not leave new code on disk with the old database: run the block with
+# set -e on inside it only, so that a failure ends the subshell and not the script, then
+# roll back. (set -e is ignored inside a subshell that is part of an if or || list.)
+set +e
 (
+    set -e
     cd "$APP_DIR/backend"
     # Ensure we run in production mode so it hits prod_users.db
 
@@ -243,18 +288,25 @@ PYEOF
 
     # Heal a dangling alembic stamp. If alembic_version points to a revision that no
     # longer exists in the codebase (a "ghost" left by deleted migrations), purge the
-    # stamp so upgrade can run from base. This only fires when genuinely broken.
+    # stamp so upgrade can run from base. Any other failure of flask db current aborts the
+    # deploy (and so rolls it back) instead: replaying every migration on live data is wrong.
     echo "Checking alembic revision state..."
-    if ! run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db current > /dev/null 2>&1; then
-        echo "WARNING: alembic_version references a missing revision; purging dangling stamp..."
-        run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db stamp base --purge
+    if ! CURRENT_OUTPUT="$(run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db current 2>&1)"; then
+        if grep -q "Can't locate revision" <<< "$CURRENT_OUTPUT"; then
+            echo "WARNING: alembic_version references a missing revision; purging dangling stamp..."
+            run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db stamp base --purge
+        else
+            echo "$CURRENT_OUTPUT"
+            echo "ERROR: flask db current failed for a reason other than a missing revision."
+            exit 1
+        fi
     fi
 
     # Apply pending migrations.
     # On a fresh install this is a no-op (already stamped to head above).
     # On an existing install this applies any outstanding revisions.
-    # set -e means a failed migration aborts the deploy — we never restart the
-    # service on a schema that doesn't match the code.
+    # set -e means a failed migration ends this block and the deploy is rolled back —
+    # we never restart the service on a schema that doesn't match the code.
     echo "Applying migrations..."
     run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db upgrade
 
@@ -264,7 +316,8 @@ PYEOF
     # been restarted yet, so the rollback only has to put the code and the database back.
     echo "Checking that the migrated schema matches the models..."
     if ! run env FLASK_APP=main.py FLASK_ENV=production "$PYTHON_BIN" -m flask db check; then
-        rollback "Schema check failed: the migrations do not leave the database matching the models"
+        echo "ERROR: the migrations do not leave the database matching the models."
+        exit 1
     fi
 
     echo "Running standard data seeds (projects, challenges, instances)..."
@@ -273,10 +326,17 @@ PYEOF
     echo "Forcefully updating ben to admin using sqlite3..."
     run sqlite3 /home/ubuntu/classroom-chat/backend/instance/prod_users.db "UPDATE users SET role='admin' WHERE LOWER(username)='ben';"
 )
+DB_STATUS=$?
+set -e
+if [[ "$DB_STATUS" -ne 0 ]]; then
+    rollback "Database update failed (exit status $DB_STATUS)"
+fi
 
 # -------------------------
 # Service restart
 # -------------------------
+echo "Installing the gunicorn unit..."
+install_unit
 echo "Restarting service..."
 run sudo systemctl restart "$SERVICE_NAME"
 

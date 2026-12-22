@@ -18,28 +18,36 @@ test.describe('Admin Packets Adjustment', () => {
     await studentRow.click();
     await page.waitForURL('**/admin/users/*', { timeout: 15000 });
 
-    const initialPacketsText = await page.locator('.economy-row-card:has-text("Packets") .econ-balance').innerText();
-    const initialPackets = parseFloat(initialPacketsText.replace(/,/g, '').trim()) || 0;
+    const balance = page.locator('.economy-row-card:has-text("Packets") .econ-balance');
+    const initialPacketsText = (await balance.innerText()).replace(/,/g, '').trim();
+    expect(initialPacketsText).toMatch(/^-?\d+(\.\d+)?$/);
+    const initialPackets = Number(initialPacketsText);
 
     const packetsForm = page.locator('form:has-text("Packets")');
     await expect(packetsForm).toBeVisible();
 
-    await packetsForm.locator('input[name="amount"]').fill('5');
-    
-    await packetsForm.locator('button[type="submit"]').click();
-
     const formatExpected = (val) =>
       Number(val || 0).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 
-    await expect(page.locator('.economy-row-card:has-text("Packets") .econ-balance')).toHaveText(
-      formatExpected(initialPackets + 5)
-    );
+    // The student is shared with every other run on the dev database: undo what was applied.
+    let applied = 0;
+    const adjust = async (amount) => {
+      await packetsForm.locator('input[name="amount"]').fill(String(amount));
+      await packetsForm.locator('button[type="submit"]').click();
+      applied += amount;
+    };
 
-    await packetsForm.locator('input[name="amount"]').fill('-20');
-    await packetsForm.locator('button[type="submit"]').click();
-    
-    await expect(page.locator('.economy-row-card:has-text("Packets") .econ-balance')).toHaveText(
-      formatExpected(initialPackets - 15)
-    );
+    try {
+      await adjust(5);
+      await expect(balance).toHaveText(formatExpected(initialPackets + 5));
+
+      await adjust(-20);
+      await expect(balance).toHaveText(formatExpected(initialPackets - 15));
+    } finally {
+      if (applied !== 0) {
+        await adjust(-applied);
+        await expect(balance).toHaveText(formatExpected(initialPackets));
+      }
+    }
   });
 });

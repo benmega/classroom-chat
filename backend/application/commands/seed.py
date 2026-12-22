@@ -429,13 +429,13 @@ def seed_three_d_track():
             )
             stats["courses_inserted"] += 1
         else:
-            course.name = c["name"]
-            course.domain = THREE_D_DOMAIN
+            changed = _overwrite_fields(course, name=c["name"], domain=THREE_D_DOMAIN)
             if _is_blank_or_placeholder(course.description) or (
                 course.description == "No description provided."
             ):
-                course.description = c["description"]
-            stats["courses_updated"] += 1
+                changed |= _overwrite_fields(course, description=c["description"])
+            if changed:
+                stats["courses_updated"] += 1
     db.session.flush()
 
     sequence_by_course = {}
@@ -446,6 +446,7 @@ def seed_three_d_track():
         name = ch["name"]
         slug = generate_kebab_slug(name)
 
+        slug_migrated = False
         challenge = Challenge.query.filter_by(slug=slug).first()
         if not challenge:
             # Rows created by the retired seed script used a different slug
@@ -456,6 +457,7 @@ def seed_three_d_track():
             if challenge and challenge.slug != slug:
                 old_slug = challenge.slug
                 challenge.slug = slug
+                slug_migrated = True
                 ChallengeLog.query.filter_by(challenge_slug=old_slug).update(
                     {"challenge_slug": slug}, synchronize_session=False
                 )
@@ -479,12 +481,16 @@ def seed_three_d_track():
             )
             stats["challenges_inserted"] += 1
         else:
-            challenge.domain = THREE_D_DOMAIN
-            challenge.course_id = course_id
-            challenge.sequence = sequence
+            changed = _overwrite_fields(
+                challenge,
+                domain=THREE_D_DOMAIN,
+                course_id=course_id,
+                sequence=sequence,
+            )
             if _is_blank_or_placeholder(challenge.description):
-                challenge.description = ch["description"]
-            stats["challenges_updated"] += 1
+                changed |= _overwrite_fields(challenge, description=ch["description"])
+            if changed or slug_migrated:
+                stats["challenges_updated"] += 1
 
         template = ProjectTemplate.query.filter_by(name=name).first()
         if not template:
@@ -502,22 +508,25 @@ def seed_three_d_track():
             )
             stats["templates_inserted"] += 1
         else:
-            template.chapter = course_names[course_id]
-            template.challenge_slug = slug
-            template.project_type = ch["project_type"]
+            changed = _overwrite_fields(
+                template,
+                chapter=course_names[course_id],
+                challenge_slug=slug,
+                project_type=ch["project_type"],
+            )
             if _is_blank_or_placeholder(template.description):
-                template.description = ch["description"]
+                changed |= _overwrite_fields(template, description=ch["description"])
             if not template.concepts:
-                template.concepts = list(ch["concepts"])
+                changed |= _overwrite_fields(template, concepts=list(ch["concepts"]))
             if not template.goals:
-                template.goals = list(ch["goals"])
+                changed |= _overwrite_fields(template, goals=list(ch["goals"]))
             elif isinstance(template.goals, list):
                 goals = _with_current_submit_goals(template.goals, SUBMIT_GOAL_REPLACEMENTS)
-                if goals != template.goals:
-                    template.goals = goals
+                changed |= _overwrite_fields(template, goals=goals)
             if not template.difficulty:
-                template.difficulty = ch["difficulty"]
-            stats["templates_updated"] += 1
+                changed |= _overwrite_fields(template, difficulty=ch["difficulty"])
+            if changed:
+                stats["templates_updated"] += 1
         db.session.flush()
 
     db.session.commit()

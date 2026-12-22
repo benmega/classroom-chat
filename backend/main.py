@@ -33,6 +33,9 @@ def main():
     from application.config import flask_env
 
     is_production = flask_env() == "production"
+    # Loopback only: the dev API runs with CSRF off, so it must not be reachable from the LAN
+    # unless HOST=0.0.0.0 asks for it.
+    host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", 8000))
     debug = not is_production and os.getenv("FLASK_DEBUG", "True").lower() in (
         "true",
@@ -42,7 +45,7 @@ def main():
 
     socketio.run(
         app,
-        host="0.0.0.0",
+        host=host,
         port=port,
         log_output=True,
         # The same test create_app uses to leave the scheduler to the reloader's child.

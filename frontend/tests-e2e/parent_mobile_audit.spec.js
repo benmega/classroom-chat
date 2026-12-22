@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -39,31 +39,28 @@ test.describe('Parent Portal Mobile UI Audit', () => {
     console.log(`4. Capturing dashboard screenshot to: ${dashboardPath}`);
     await page.screenshot({ path: dashboardPath, fullPage: true });
 
-    const childCardCount = await page.locator('text=blossomstudent01').count();
-    console.log(`Found ${childCardCount} instances of blossomstudent01.`);
-    
-    if (childCardCount > 0) {
-      const childId = await page.evaluate(async () => {
-        const res = await fetch('/api/parents/children');
-        const data = await res.json();
-        const children = data.data?.children || data.children || [];
-        return children[0]?.id;
-      });
-      
-      console.log(`Navigating to report for child ${childId}...`);
-      await page.goto(`http://localhost:5173/parent/report/${childId}`);
-      
-      console.log('6. Waiting for report card page to load...');
-      console.log(`Arrived at report card URL: ${page.url()}`);
-      
-      await page.waitForSelector('.report-loading', { state: 'detached', timeout: 15000 });
-      await page.waitForSelector('.report-card-page', { state: 'visible', timeout: 15000 });
-      
-      await page.waitForTimeout(2000);
-      
-      const reportPath = path.join(screenshotsDir, 'parent_report_mobile_audit.png');
-      console.log(`7. Capturing report card screenshot to: ${reportPath}`);
-      await page.screenshot({ path: reportPath, fullPage: true });
-    }
+    // seed_e2e_users.py links a student to this parent
+    const childId = await page.evaluate(async () => {
+      const res = await fetch('/api/parents/children');
+      const data = await res.json();
+      const children = data.data?.children || data.children || [];
+      return children[0]?.id;
+    });
+    expect(childId).toBeTruthy();
+
+    console.log(`Navigating to report for child ${childId}...`);
+    await page.goto(`http://localhost:5173/parent/report/${childId}`);
+
+    console.log('6. Waiting for report card page to load...');
+    console.log(`Arrived at report card URL: ${page.url()}`);
+
+    await page.waitForSelector('.report-loading', { state: 'detached', timeout: 15000 });
+    await page.waitForSelector('.report-card-page', { state: 'visible', timeout: 15000 });
+
+    await page.waitForTimeout(2000);
+
+    const reportPath = path.join(screenshotsDir, 'parent_report_mobile_audit.png');
+    console.log(`7. Capturing report card screenshot to: ${reportPath}`);
+    await page.screenshot({ path: reportPath, fullPage: true });
   });
 });

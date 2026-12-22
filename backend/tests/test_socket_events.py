@@ -189,7 +189,9 @@ def test_socket_send_message_disabled_or_muted(app, sample_user, init_db):
     db.session.commit()
 
     socket_client = socketio.test_client(app, flask_test_client=flask_client)
-    socket_client.emit("send_message", {"content": "Disabled message"})
+    assert socket_client.is_connected()
+    ack = socket_client.emit("send_message", {"content": "Disabled message"}, callback=True)
+    assert ack == {"success": False, "error": "Chat is currently disabled"}
     received = socket_client.get_received()
     assert not any(e["name"] == "message_received" for e in received)
     socket_client.disconnect()
@@ -199,7 +201,9 @@ def test_socket_send_message_disabled_or_muted(app, sample_user, init_db):
     db.session.commit()
 
     socket_client = socketio.test_client(app, flask_test_client=flask_client)
-    socket_client.emit("send_message", {"content": "Muted message"})
+    assert socket_client.is_connected()
+    ack = socket_client.emit("send_message", {"content": "Muted message"}, callback=True)
+    assert ack == {"success": False, "error": "You are currently muted"}
     received = socket_client.get_received()
     assert not any(e["name"] == "message_received" for e in received)
     socket_client.disconnect()
@@ -263,10 +267,13 @@ def test_socket_send_message_rate_limit(app, sample_user, init_db):
     assert any(e["name"] == "message_received" for e in received)
 
     # Emit second message immediately - should fail due to rate limit
-    socket_client.emit(
+    ack = socket_client.emit(
         "send_message",
         {"content": "Second message", "target_classrooms": [classroom.id]},
+        callback=True,
     )
+    assert ack["success"] is False
+    assert ack["error"].startswith("Please wait")
     received2 = socket_client.get_received()
     assert not any(e["name"] == "message_received" for e in received2)
 
