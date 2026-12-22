@@ -140,23 +140,24 @@ nano backend/.env
 #    schema from an empty database.
 ```
 
-Also install the gunicorn unit from `infrastructure/ec2/gunicorn-benmega.service` (section 4); no
-deploy step installs it.
+The gunicorn unit (section 4) is installed by every deploy; enable it once with
+`sudo systemctl enable gunicorn-benmega`.
 
 ---
 
 ## 4. Systemd: Gunicorn Service
 
-Unit: `/etc/systemd/system/gunicorn-benmega.service`. A copy, taken from the live host, is in
-`infrastructure/ec2/gunicorn-benmega.service`; edit the live unit and the copy together.
+Unit: `/etc/systemd/system/gunicorn-benmega.service`. Its source is
+[`infrastructure/ec2/gunicorn-benmega.service`](../infrastructure/ec2/gunicorn-benmega.service): every
+deploy copies it there and runs `systemctl daemon-reload` before the restart, so edit the repo file,
+not the host copy.
 
 - `User=ubuntu`, `WorkingDirectory=/home/ubuntu/classroom-chat/backend` (so gunicorn finds `main.py`
   and `application/`), `Restart=always`.
 - `ExecStart`: the root `venv`'s gunicorn with
-  `-k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 -b 0.0.0.0:8000 main:app --timeout 300`.
+  `-k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 -b 127.0.0.1:8000 main:app --timeout 300`.
   The gevent-websocket worker class is required for Socket.IO.
-- It binds `0.0.0.0:8000` although nginx only needs `127.0.0.1:8000`, so port 8000 must stay closed in
-  the instance's security group.
+- It binds `127.0.0.1:8000`: only nginx on the same host reaches gunicorn.
 
 ### Single-process assumptions
 
@@ -318,10 +319,11 @@ one. Raw `sqlite3` scripts and one-off migration runners are not used; do not br
 
 ### Production upgrade sequence
 
-`deploy.sh` is the only upgrade path for production; `deploy.yml` runs it on every push to `deploy`.
+`deploy.sh` is the only upgrade path for production; `deploy.yml` runs it on every push to `deploy`,
+after moving the code to `origin/deploy` itself so that the script that runs is the one just pushed.
 The database section runs from `backend/` with `FLASK_ENV=production` and `SCHEDULER_ENABLED=0`, in
-this order. `set -e` aborts the deploy when a step fails, so the service is never restarted on a schema
-that does not match the code.
+this order. A failing step ends the block and rolls the deploy back, so the service is never restarted
+on a schema that does not match the code.
 
 1. Backup: online SQLite backup of `prod_users.db` (plain copy as fallback) to
    `backend/instance/backups/pre_deploy_<timestamp>.db`. The online backup includes what is still in
@@ -349,11 +351,11 @@ that does not match the code.
      are kept; see [student_tests.md](student_tests.md#9-seed-data).
 7. Admin role: `sqlite3 ... UPDATE users SET role='admin' WHERE LOWER(username)='ben'`.
 
-Then the service restarts and the health check runs (up to 20 attempts, 3 s apart; the last response,
-which names the failing check, is printed before a rollback). If `flask db check` or the health check
-fails, the code is reset to the previous commit, the service is stopped, the database's `-wal` and
-`-shm` files are deleted, the step 1 backup is copied over `prod_users.db` and the service restarts. A
-failed `flask db upgrade` only aborts the deploy.
+Then the unit is installed, the service restarts and the health check runs (up to 20 attempts, 3 s
+apart; the last response, which names the failing check, is printed before a rollback). If any step
+above or the health check fails, the rollback stops the service, resets the code to the previous
+commit, deletes the database's `-wal` and `-shm` files, copies the step 1 backup over `prod_users.db`,
+reinstalls the previous requirements and unit, and restarts the service.
 
 The reserved `global` and `archive` classrooms are not a deploy step: `seed_global_data()` in
 `application/__init__.py` creates them (with the default store items and project templates) whenever

@@ -41,9 +41,18 @@ jobs:
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
+            set -e
             APP_DIR="$HOME/classroom-chat"
 
             cd $APP_DIR
+
+            # Move the code to the deployed commit here, before deploy.sh starts, so that
+            # the script that runs is the one just pushed and not the previous deploy's.
+            # deploy.sh gets the commit it replaced for its rollback.
+            DEPLOY_PREVIOUS_COMMIT="$(git rev-parse HEAD)"
+            export DEPLOY_PREVIOUS_COMMIT
+            git fetch origin
+            git reset --hard origin/deploy
 
             # Inject production environment variables. The file holds secrets and
             # is only read by the account that runs gunicorn (User=ubuntu in the
