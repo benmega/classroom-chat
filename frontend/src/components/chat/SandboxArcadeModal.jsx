@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { 
   X, 
@@ -10,6 +10,7 @@ import {
   Trophy
 } from 'lucide-react';
 import client from '../../api/client';
+import useModalA11y from '../../hooks/useModalA11y';
 import './SandboxArcadeModal.css';
 
 const SandboxArcadeModal = ({ isOpen, onClose, classId }) => {
@@ -58,19 +59,9 @@ const SandboxArcadeModal = ({ isOpen, onClose, classId }) => {
     }
   }, [isOpen, classId, fetchGames]);
 
-  // Handle ESC key
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  // Escape, a Tab trap, focus in on open and back on the opener on close
+  const dialogRef = useRef(null);
+  useModalA11y({ isOpen, onClose, containerRef: dialogRef });
 
   if (!isOpen) return null;
 
@@ -83,6 +74,8 @@ const SandboxArcadeModal = ({ isOpen, onClose, classId }) => {
           onClose();
         }
       }}
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="arcade-modal-title"
