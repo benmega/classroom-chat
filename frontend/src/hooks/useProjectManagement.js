@@ -515,19 +515,24 @@ export const useProjectManagement = () => {
 
             if (response.data.status === 'success') {
                 const savedProjectId = projectId || response.data.data?.project_id || response.data.data?.project?.id;
+                let videoFailed = false;
                 if (projectVideo && savedProjectId) {
                     const videoFormData = new FormData();
                     videoFormData.append('action', 'upload_video');
                     videoFormData.append('project_video', projectVideo);
-                    client.post(`/user/project/edit/${savedProjectId}`, videoFormData).catch((err) => {
-                        console.error('Background video upload error:', err);
+                    setUploadProgress(0);
+                    try {
+                        await client.post(`/user/project/edit/${savedProjectId}`, videoFormData, { onUploadProgress: trackUpload });
+                    } catch (err) {
+                        console.error('Video upload error:', err);
+                        videoFailed = true;
                         toast.error(getErrorMessage(err, 'Video upload failed, but your project was saved.'));
-                    });
+                    }
                 }
 
-                if (projectVideo || response.data.data?.video_processing) {
+                if (!videoFailed && (projectVideo || response.data.data?.video_processing)) {
                     toast.success(isResubmit ? 'Project resubmitted! Your video is being processed in the background.' : 'Project saved! Your video is being processed in the background.');
-                } else {
+                } else if (!videoFailed) {
                     toast.success(isResubmit ? 'Project resubmitted for review!' : (projectId ? 'Project updated!' : 'Project created!'));
                 }
 
