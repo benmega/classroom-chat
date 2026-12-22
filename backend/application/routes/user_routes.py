@@ -592,9 +592,11 @@ def edit_project(project_id):
 
         if action == "delete":
             image_url = project.image_url
+            video_url = project.video_url
             db.session.delete(project)
             db.session.commit()
             _delete_project_image_if_unreferenced(image_url)
+            _delete_project_video_if_unreferenced(video_url)
             return {"message": "Project deleted successfully."}
 
         if action == "upload_video":
@@ -1070,6 +1072,37 @@ def _delete_project_image_if_unreferenced(image_url):
         current_app.logger.exception(f"Could not clean up project image {filename}")
 
 
+def _uploaded_video_key(video_url):
+    """The S3 key behind a project video URL in the upload bucket, else None (YouTube, other hosts)."""
+    bucket = current_app.config["S3_UPLOAD_BUCKET"]
+    match = re.fullmatch(
+        rf"https://{re.escape(bucket)}\.s3\.[\w-]+\.amazonaws\.com/(projects/.+)", video_url or ""
+    )
+    return match.group(1) if match else None
+
+
+def _delete_project_video_if_unreferenced(video_url):
+    """
+    Removes a project's uploaded video from S3 once no project points at it.
+
+    Call it after the project row was deleted and committed. A failure is logged and
+    never blocks the caller.
+    """
+    key = _uploaded_video_key(video_url)
+    if not key:
+        return
+    try:
+        if db.session.query(Project.id).filter(Project.video_url == video_url).first():
+            return
+        s3_client = get_s3_client()
+        if not s3_client:
+            current_app.logger.error(f"Could not delete project video {key}: no S3 client")
+            return
+        s3_client.delete_object(Bucket=current_app.config["S3_UPLOAD_BUCKET"], Key=key)
+    except Exception:
+        current_app.logger.exception(f"Could not clean up project video {key}")
+
+
 _STREAM_CHUNK_BYTES = 64 * 1024
 
 
@@ -1173,6 +1206,9 @@ def _do_s3_upload(app, file_or_path, filename, content_type, project_name, proje
                     app.logger.info(
                         f"Background S3 upload complete for project {project_id}: {video_url}"
                     )
+                else:
+                    # The project was deleted while the upload ran: nothing will point at it
+                    s3_client.delete_object(Bucket=bucket, Key=s3_filename)
 
             except Exception as e:
                 # NOTE: If S3 uploads or the transcriber Lambda fail, ensure AWS credentials
