@@ -461,11 +461,14 @@ describe('useAdminUserDashboard', () => {
         const { result } = renderHook(() => useAdminUserDashboard(1));
         await act(async () => { await new Promise(r => setTimeout(r, 10)); });
 
+        client.get.mockClear();
         await act(async () => {
             await result.current.handleApproveUser();
         });
 
-        
+        expect(client.post).toHaveBeenCalledWith('/api/admin/approve_user/1');
+        expect(client.get).toHaveBeenCalledTimes(1);
+        expect(result.current.formLoading).toBe(false);
     });
 
     it('rejects user', async () => {
