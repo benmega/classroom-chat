@@ -374,6 +374,7 @@ def ingest_games_csv(file_content_or_stream, replace_all=True):
         # Step 4 — Discard (No Course)
         if course_id is None:
             logger.info(f"Row {row_idx}: Skipped game '{game_name}' - no associated course resolved.")
+            errors.append(f"Row {row_idx}: No course found for '{game_name}'.")
             continue
 
         platform = row.get("platform") or None
@@ -417,6 +418,15 @@ def ingest_games_csv(file_content_or_stream, replace_all=True):
             verified=verified,
         )
         games_to_insert.append(game)
+
+    if not games_to_insert:
+        # Nothing usable: leave the existing games alone
+        return {
+            "success": False,
+            "total_rows": total_rows,
+            "inserted": 0,
+            "errors": errors or ["No valid rows in the CSV."],
+        }
 
     try:
         if replace_all:

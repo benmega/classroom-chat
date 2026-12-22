@@ -999,3 +999,45 @@ def test_get_me_context_includes_sandbox_active(client, sample_user):
     assert cls_entry["sandbox_active"] is True
 
 
+
+
+def test_ingest_with_no_usable_rows_keeps_existing_games(init_db):
+    course = Course(id="course_cs1", name="CS1", domain="codecombat.com")
+    db.session.add(course)
+    db.session.add(
+        LevelGame(
+            course_id="course_cs1",
+            chapter=1,
+            lesson=1,
+            assigned_lesson="1.1a",
+            progression_order=10100,
+            game_name="Existing",
+            game_url="https://games.com/existing",
+        )
+    )
+    db.session.commit()
+
+    csv_data = """Title,Link,Assigned Lesson,Chapter,Chapter Name,Platform,Comment,RequiresAccount,Rating,Verified
+Orphan,https://games.com/orphan,General,,,Web,No course,False,4.0,True
+"""
+    result = ingest_games_csv(csv_data, replace_all=True)
+
+    assert result["success"] is False
+    assert result["inserted"] == 0
+    assert any("No course found" in e for e in result["errors"])
+    assert [g.game_name for g in LevelGame.query.all()] == ["Existing"]
+
+
+def test_ingest_reports_rows_skipped_for_no_course(init_db):
+    db.session.add(Course(id="course_cs1", name="CS1", domain="codecombat.com"))
+    db.session.commit()
+
+    csv_data = """Title,Link,Assigned Lesson,Chapter,Chapter Name,Platform,Comment,RequiresAccount,Rating,Verified
+Good,https://games.com/good,1.1a,1,CS1,Web,Ok,False,4.5,True
+Orphan,https://games.com/orphan,General,,,Web,No course,False,4.0,True
+"""
+    result = ingest_games_csv(csv_data, replace_all=True)
+
+    assert result["success"] is True
+    assert result["inserted"] == 1
+    assert any("Orphan" in e for e in result["errors"])

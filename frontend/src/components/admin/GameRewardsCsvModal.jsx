@@ -119,7 +119,7 @@ const GameRewardsCsvModal = ({ isOpen, onClose }) => {
         {/* Sample Download Toolbar */}
         <div className="csv-modal-intro">
           <p className="csv-modal-description">
-            Upload a CSV file to update game rewards.
+            Upload a CSV file. It replaces all game rewards.
           </p>
           <button
             type="button"

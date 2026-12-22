@@ -41,6 +41,8 @@ def upload_level_games_csv():
     try:
         result = ingest_games_csv(file, replace_all=replace_all)
         status_code = 200 if result.get("success") else 400
+        if status_code == 400 and result.get("errors"):
+            result["error"] = result["errors"][0]
         return jsonify(result), status_code
     except Exception as e:
         logger.exception("Unexpected error during level games CSV upload")
