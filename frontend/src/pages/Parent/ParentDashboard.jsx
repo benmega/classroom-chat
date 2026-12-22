@@ -178,13 +178,7 @@ const ParentDashboard = () => {
             });
         });
 
-        // Separate and prioritize projects over levels
-        const projects = events.filter(e => e.type === 'project');
-        const notes = events.filter(e => e.type === 'note');
-        const achievements = events.filter(e => e.type === 'achievement');
-        const challenges = events.filter(e => e.type === 'challenge');
-
-        return [...projects, ...notes, ...achievements, ...challenges]
+        return events
             .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
             .slice(0, 10);
     }, [children, childHistories]);
@@ -392,7 +386,8 @@ const ParentDashboard = () => {
                                 <div className="d-flex flex-col gap-1-25rem">
                                     {children.map((child) => {
                                         const history = childHistories[child.id];
-                                        const hasAnyActivityEver = history?.has_any_activity_ever ?? true;
+                                        const historyUnknown = !history;
+                                        const hasAnyActivityEver = !historyUnknown && (history.has_any_activity_ever ?? true);
                                         const displayName = child.nickname || child.username;
 
                                         return (
@@ -408,15 +403,17 @@ const ParentDashboard = () => {
                                                 }}
                                             >
                                                 <div className="d-flex gap-md align-start">
-                                                    <span className="text-1-75rem">{hasAnyActivityEver ? '☕' : '👋'}</span>
+                                                    <span className="text-1-75rem">{historyUnknown ? '⚠️' : hasAnyActivityEver ? '☕' : '👋'}</span>
                                                     <div>
                                                         <h4 style={{ margin: '0 0 0.35rem 0', color: hasAnyActivityEver ? '#b45309' : 'var(--primary-color)', fontSize: '1rem' }}>
-                                                            {hasAnyActivityEver ? `${displayName} inactive` : `Welcome!`}
+                                                            {historyUnknown ? displayName : hasAnyActivityEver ? `${displayName} inactive` : `Welcome!`}
                                                         </h4>
                                                         <p className="m-0 text-xs text-secondary lh-1-5">
-                                                            {hasAnyActivityEver 
-                                                                ? `No activity in 30 days. Encourage them to play or build!` 
-                                                                : `Encourage ${displayName} to start coding and earn Ducks!`
+                                                            {historyUnknown
+                                                                ? 'Could not load activity.'
+                                                                : hasAnyActivityEver
+                                                                    ? `No activity in 30 days. Encourage them to play or build!`
+                                                                    : `Encourage ${displayName} to start coding and earn Ducks!`
                                                             }
                                                         </p>
                                                     </div>

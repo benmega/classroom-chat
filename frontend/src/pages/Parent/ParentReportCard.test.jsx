@@ -228,12 +228,29 @@ describe('ParentReportCard Component', () => {
             expect(screen.queryByRole('heading', { name: /Tests/ })).not.toBeInTheDocument();
         });
 
-        it('is hidden when the attempts request fails', async () => {
+        it('is hidden, with a retry, when the attempts request fails', async () => {
             serve({ attemptsError: { response: { status: 403 } } });
             renderCard();
             expect(await screen.findByText('Bob')).toBeInTheDocument();
             await waitFor(() => expect(client.get).toHaveBeenCalledWith('/api/quizzes/students/1/attempts'));
             expect(screen.queryByRole('heading', { name: /Tests/ })).not.toBeInTheDocument();
+            expect(await screen.findByText(/Could not load tests/)).toBeInTheDocument();
+
+            serve({ attempts: [attempt()] });
+            fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+            expect(await screen.findByRole('heading', { name: /Tests/ })).toBeInTheDocument();
+            expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument();
+        });
+
+        it('shows a failed history, not the welcome state', async () => {
+            client.get.mockImplementation((url) => {
+                if (url.includes('/report')) return Promise.resolve({ data: { data: { ...mockReport, course_progress: {} } } });
+                if (url.includes('/history')) return Promise.reject({ response: { status: 500 } });
+                return Promise.resolve({ data: { data: { student: { id: 1 }, attempts: [] } } });
+            });
+            renderCard();
+            expect(await screen.findByText(/Could not load activity/)).toBeInTheDocument();
+            expect(screen.queryByText(/Welcome to the classroom chat/)).not.toBeInTheDocument();
         });
 
         it('lists submitted attempts with score and percent, linked to the result', async () => {

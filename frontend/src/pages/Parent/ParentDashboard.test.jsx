@@ -122,6 +122,21 @@ describe('ParentDashboard Component', () => {
         expect(disconnectBtns[0]).toBeInTheDocument();
     });
 
+    it('does not call a child inactive when their history failed to load', async () => {
+        client.get.mockImplementation((url) => {
+            if (url.includes('/api/parents/children')) return Promise.resolve({ data: { children: mockChildren } });
+            return Promise.reject(new Error('boom'));
+        });
+        render(
+            <MemoryRouter>
+                <ParentDashboard />
+            </MemoryRouter>
+        );
+
+        expect(await screen.findByText('Could not load activity.')).toBeInTheDocument();
+        expect(screen.queryByText(/inactive/)).not.toBeInTheDocument();
+    });
+
     describe('activity feed times', () => {
         afterEach(() => vi.useRealTimers());
 
