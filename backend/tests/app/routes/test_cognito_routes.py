@@ -288,3 +288,60 @@ def test_login_links_a_same_email_parent_and_keeps_the_session(
     with client.session_transaction() as sess:
         assert sess["user"] == parent.id
         assert sess.permanent is True
+
+
+@patch("application.routes.cognito_routes.get_unverified_claims")
+def test_a_new_cognito_parent_has_no_guessable_local_password(
+    mock_get_claims, client, mock_boto_client, init_db
+):
+    _cognito_login(client, mock_boto_client, mock_get_claims, "new@example.com", "sub-new")
+
+    user = User.query.filter_by(email="new@example.com").one()
+    assert not user.check_password("cognito_sub-new")
+
+
+def test_login_with_a_challenge_is_a_401_not_a_500(client, mock_boto_client, init_db):
+    mock_boto_client.initiate_auth.return_value = {
+        "ChallengeName": "NEW_PASSWORD_REQUIRED",
+        "Session": "s",
+    }
+
+    resp = client.post(
+        "/api/auth/cognito/login", json={"email": "p@example.com", "password": "Password123!"}
+    )
+
+    assert resp.status_code == 401
+    assert "error" in resp.json
+
+
+@patch("application.routes.cognito_routes.get_unverified_claims", side_effect=ValueError("bad"))
+def test_login_with_an_unreadable_token_is_a_502(_claims, client, mock_boto_client, init_db):
+    mock_boto_client.initiate_auth.return_value = {"AuthenticationResult": {"IdToken": "x"}}
+
+    resp = client.post(
+        "/api/auth/cognito/login", json={"email": "p@example.com", "password": "Password123!"}
+    )
+
+    assert resp.status_code == 502
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/auth/cognito/forgot-password", {"email": "p@example.com"}),
+        (
+            "/api/auth/cognito/confirm-forgot-password",
+            {"email": "p@example.com", "code": "1", "new_password": "Password123!"},
+        ),
+    ],
+)
+def test_password_reset_routes_answer_503_when_cognito_is_not_configured(
+    path, body, client, mock_boto_client, app
+):
+    app.config["COGNITO_CLIENT_ID"] = None
+
+    resp = client.post(path, json=body)
+
+    assert resp.status_code == 503
+    mock_boto_client.forgot_password.assert_not_called()
+    mock_boto_client.confirm_forgot_password.assert_not_called()
