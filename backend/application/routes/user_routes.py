@@ -36,7 +36,7 @@ from application.utilities.project_files import (
     store_project_files,
     uploads_from,
 )
-from application.utilities.stored_files import stored_file_path
+from application.utilities.stored_files import remove_unless_committed, stored_file_path
 from flask import (
     Blueprint,
     abort,
@@ -52,7 +52,9 @@ from flask import (
 )
 from flask_limiter.util import get_remote_address
 from flask_wtf import FlaskForm
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
+from werkzeug.datastructures import MultiDict
 from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField, SubmitField
 from wtforms.validators import DataRequired
@@ -130,6 +132,8 @@ def login():
             return "Invalid username or password.", 200
 
     if request.is_json or request.accept_mimetypes.accept_json:
+        if request.method == "POST":
+            return {"error": "Username and password are required."}, 400
         return {"error": "Method not allowed for JSON. Use POST to login."}, 405
     return "Login Page", 200
 
@@ -354,27 +358,28 @@ def view_user_profile(slug):
 def edit_profile():
     user_id = session.get("user")
     user_obj = db.session.get(User, user_id)
+    if not user_obj:
+        session.clear()  # the account behind this session is gone
+        return "Not authenticated.", 401
 
     if request.method == "POST":
         new_picture = None
+        data = request.get_json(silent=True) if request.is_json else request.form
+        if not isinstance(data, (dict, MultiDict)):
+            return "Invalid request body.", 400
+        skills = _submitted_skills(data)
+        if skills is _INVALID_SKILLS:
+            return "Skills must be a list of names.", 400
         try:
             old_picture = user_obj.profile_picture
-            data = request.get_json() if request.is_json else request.form
-            # 1. Update Basic Info (Password, IP, Online Status)
+            # 1. Update Basic Info (Password, IP)
             if not update_basic_user_info(user_obj, data):
                 return "Passwords do not match.", 400
 
             # 2. Update Skills (Clear and Re-add) - only when skills were sent
-            if "skills" in data or "skills[]" in data:
+            if skills is not None:
                 clear_user_skills(user_obj)
-                add_user_skills(
-                    user_obj,
-                    (
-                        data.getlist("skills[]")
-                        if hasattr(data, "getlist")
-                        else data.get("skills") or []
-                    ),
-                )
+                add_user_skills(user_obj, skills)
 
             # 3. Handle Profile Picture (if uploaded via this form, currently only form-data)
             if not request.is_json:
@@ -451,6 +456,20 @@ def _read_template_id(data):
     if not db.session.get(ProjectTemplate, template_id):
         return None, ("Invalid template.", 400)
     return template_id, None
+
+
+_PROJECT_SAVE_FAILED_MESSAGE = "Could not save the project right now. Please try again."
+
+
+def _commit_project():
+    """Commit a project save; False (rolled back, logged) when the database refuses it."""
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()  # the files written for the save go with it
+        current_app.logger.exception("Could not commit a project save")
+        return False
+    return True
 
 
 @user.route("/project/new", methods=["GET", "POST"])
@@ -536,13 +555,14 @@ def new_project():
                 except ImageUploadError as e:
                     db.session.rollback()  # the new project is not kept, nor the files stored for it
                     return e.message, e.status
+                remove_unless_committed(db.session, f"projects/{filename}")
                 new_proj.image_url = f"/user/project_images/{filename}"
 
-        db.session.commit()
+        if not _commit_project():
+            return _PROJECT_SAVE_FAILED_MESSAGE, 500
 
-        from application.services.achievement_engine import evaluate_user
-        evaluate_user(target_user)
-
+        # The project is saved: the video goes first, and a failed evaluation
+        # must not make the student resubmit.
         video_started = False
         if "project_video" in request.files:
             video_file = request.files["project_video"]
@@ -550,6 +570,9 @@ def new_project():
                 video_started = start_video_upload_thread(
                     video_file, user_obj, name, project_id=new_proj.id
                 )
+
+        from application.services.achievement_engine import evaluate_user_safely
+        evaluate_user_safely(target_user)
 
         return {
             "message": "Project created successfully!",
@@ -665,10 +688,12 @@ def edit_project(project_id):
                 except ImageUploadError as e:
                     db.session.rollback()  # none of the other edits is kept, nor the files stored for them
                     return e.message, e.status
+                remove_unless_committed(db.session, f"projects/{filename}")
                 replaced_image_url = project.image_url
                 project.image_url = f"/user/project_images/{filename}"
 
-        db.session.commit()
+        if not _commit_project():
+            return _PROJECT_SAVE_FAILED_MESSAGE, 500
         _delete_project_image_if_unreferenced(replaced_image_url)
 
         video_started = False
@@ -899,6 +924,10 @@ def project_file(file_id, filename):
     return response
 
 
+def _escape_like(text):
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @user.route("/api/users/search", methods=["GET"])
 @require_login
 @api_response
@@ -907,11 +936,13 @@ def search_users():
     if not query:
         return {"users": []}
 
-    # Search by username or nickname (case-insensitive)
+    # Search by username or nickname (case-insensitive); % and _ match themselves
+    pattern = f"%{_escape_like(query)}%"
     users = (
         User.query.filter(
             db.or_(
-                User._username.ilike(f"%{query}%"), User.nickname.ilike(f"%{query}%")
+                User._username.ilike(pattern, escape="\\"),
+                User.nickname.ilike(pattern, escape="\\"),
             )
         )
         .limit(10)
@@ -937,14 +968,9 @@ def search_users():
 
 
 def update_basic_user_info(user_obj, data):
-    """Updates basic user settings (IP, Online Status, Password, Bio)."""
+    """Updates basic user settings (IP, Password, Bio, Nickname)."""
     ip_address = request.headers.get("X-Forwarded-For", request.remote_addr)
     user_obj.ip_address = ip_address if ip_address else user_obj.ip_address
-    if "is_online" in data:
-        user_obj.is_online = (
-            data.get("is_online") == "true" or data.get("is_online") is True
-        )
-
     # Update bio if provided
     if "bio" in data:
         user_obj.bio = data.get("bio")
@@ -964,6 +990,29 @@ def update_basic_user_info(user_obj, data):
             return False  # Or raise an exception
         user_obj.set_password(password)
     return True
+
+
+_INVALID_SKILLS = object()
+
+
+def _submitted_skills(data):
+    """The skill names a profile edit sent under ``skills`` or ``skills[]``.
+
+    None when neither key is present (skills are left alone), ``_INVALID_SKILLS``
+    when the value is not a list of strings.
+    """
+    if hasattr(data, "getlist"):
+        if "skills" not in data and "skills[]" not in data:
+            return None
+        return [*data.getlist("skills[]"), *data.getlist("skills")]
+    if "skills" not in data and "skills[]" not in data:
+        return None
+    skills = data["skills"] if "skills" in data else data["skills[]"]
+    if skills is None:
+        return []
+    if not isinstance(skills, list) or not all(isinstance(name, str) for name in skills):
+        return _INVALID_SKILLS
+    return skills
 
 
 def clear_user_skills(user_obj):
@@ -1194,20 +1243,28 @@ def start_video_upload_thread(file, user_obj, project_name, project_id):
     # Stream to a temporary file on disk while the request (and its file object) is still open,
     # yielding between chunks so a large upload never starves the gevent worker or spikes RAM.
     file.seek(0)
-    with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp_file:
-        tmp_path = tmp_file.name
-        while True:
-            try:
-                chunk = file.read(_STREAM_CHUNK_BYTES)
-            except TypeError:
-                chunk = file.read()
-                if chunk:
-                    tmp_file.write(chunk)
-                break
-            if not chunk:
-                break
-            tmp_file.write(chunk)
-            time.sleep(0)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp_file:
+            tmp_path = tmp_file.name
+            while True:
+                try:
+                    chunk = file.read(_STREAM_CHUNK_BYTES)
+                except TypeError:
+                    chunk = file.read()
+                    if chunk:
+                        tmp_file.write(chunk)
+                    break
+                if not chunk:
+                    break
+                tmp_file.write(chunk)
+                time.sleep(0)
+    except BaseException:
+        # No upload thread will own the partial file, so it is removed here
+        if tmp_path:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_path)
+        raise
 
     content_type = getattr(file, "content_type", None) or "video/mp4"
 
