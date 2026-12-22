@@ -1036,3 +1036,15 @@ def test_touch_can_leave_the_commit_to_the_caller(sample_user):
     with patch.object(db.session, "commit") as commit:
         SessionLog.touch(sample_user.id, now=old + timedelta(minutes=1), commit=False)
         commit.assert_not_called()
+
+
+def test_save_new_user_skips_reserved_profile_slugs(init_db):
+    first = User(username="reservedone", nickname="Settings")
+    first.set_password("pwd")
+    save_new_user(first)
+    second = User(username="reservedtwo", nickname="Edit")
+    second.set_password("pwd")
+    save_new_user(second)
+
+    assert first.slug == "settings-1"
+    assert second.slug == "edit-1"
