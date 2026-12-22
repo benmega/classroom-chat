@@ -20,6 +20,7 @@ const KioskUpload = () => {
     const [uploadingFor, setUploadingFor] = useState(null);
     const [isCameraOpen, setIsCameraOpen] = useState(false);
     const fileInputRef = useRef(null);
+    const pendingStudentId = useRef(null);
 
     const isMobile = /Mobi|Android/i.test(navigator.userAgent);
 
@@ -39,7 +40,7 @@ const KioskUpload = () => {
     }, [classId]);
 
     const handleStudentClick = (studentId) => {
-        setUploadingFor(studentId);
+        pendingStudentId.current = studentId;
         if (isMobile) {
             if (fileInputRef.current) {
                 fileInputRef.current.click();
@@ -49,11 +50,13 @@ const KioskUpload = () => {
         }
     };
 
+    // The card shows as uploading only once a file exists, so cancelling the picker leaves nothing stuck
     const uploadNoteFile = async (file, studentId) => {
         if (!file || !studentId) {
             setUploadingFor(null);
             return;
         }
+        setUploadingFor(studentId);
 
         const formData = new FormData();
         formData.append('student_id', studentId);
@@ -81,11 +84,11 @@ const KioskUpload = () => {
 
     const handleFileChange = async (e) => {
         const file = e.target.files[0];
-        await uploadNoteFile(file, uploadingFor);
+        await uploadNoteFile(file, pendingStudentId.current);
     };
 
     const handleCameraCapture = async (file) => {
-        await uploadNoteFile(file, uploadingFor);
+        await uploadNoteFile(file, pendingStudentId.current);
     };
 
     const handleExit = () => {
@@ -173,7 +176,6 @@ const KioskUpload = () => {
                     isOpen={isCameraOpen}
                     onClose={() => {
                         setIsCameraOpen(false);
-                        setUploadingFor(null);
                     }}
                     onCapture={handleCameraCapture}
                 />

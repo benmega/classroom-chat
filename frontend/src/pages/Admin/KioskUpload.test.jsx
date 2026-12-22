@@ -102,6 +102,36 @@ describe('KioskUpload Component', () => {
         });
     });
 
+    describe('on a phone', () => {
+        const openPicker = async () => {
+            vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile');
+            const { container } = render(<KioskUpload />);
+            await screen.findByText('Alice');
+            fireEvent.click(screen.getByText('Alice'));
+            return container.querySelector('input[type="file"]');
+        };
+
+        it('leaves the card tappable when the picker is cancelled', async () => {
+            await openPicker();
+
+            expect(screen.getByText('Alice').closest('.kiosk-card')).not.toHaveClass('uploading');
+            expect(document.querySelector('.kiosk-upload-overlay')).toBeNull();
+        });
+
+        it('shows the card as uploading once a file is picked, and uploads for that student', async () => {
+            let finish;
+            client.post.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+            const input = await openPicker();
+
+            fireEvent.change(input, { target: { files: [new File(['x'], 'note.jpg', { type: 'image/jpeg' })] } });
+
+            await waitFor(() => expect(screen.getByText('Alice').closest('.kiosk-card')).toHaveClass('uploading'));
+            expect(client.post.mock.calls[0][1].get('student_id')).toBe('1');
+            finish({ data: { success: true } });
+            await waitFor(() => expect(screen.getByText('Alice').closest('.kiosk-card')).not.toHaveClass('uploading'));
+        });
+    });
+
     it('shows the reason the server gives when the classroom cannot be loaded', async () => {
         client.get.mockRejectedValue({ response: { status: 404, data: { error: 'Classroom not found' } } });
         vi.spyOn(console, 'error').mockImplementation(() => {});
