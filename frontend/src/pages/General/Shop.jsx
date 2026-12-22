@@ -10,7 +10,8 @@ import './Shop.css'; // Let's use a standard CSS file
 import WallpaperCropModal from '../../components/profile/WallpaperCropModal';
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
-import useMediaQuery from '../../hooks/useMediaQuery';
+
+const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 
 const hexToRgb = (hex) => {
     if (!hex || typeof hex !== 'string' || !hex.startsWith('#') || hex.length !== 7) return {r:250, g:204, b:21};
@@ -33,8 +34,8 @@ const Shop = () => {
     const { user, refreshUser } = useAuthStore();
     const [items, setItems] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [purchasingId, setPurchasingId] = useState(null);
-    const isPhone = useMediaQuery('(max-width: 800px)');
     const [infoId, setInfoId] = useState(null);
     const purchasingRef = React.useRef(false);
     const [chatColor, setChatColor] = useState('#fac815');
@@ -88,8 +89,10 @@ const Shop = () => {
                 return a.base_price - b.base_price;
             });
             setItems(sortedItems);
+            setLoadError(false);
         } catch {
             toast.error("Failed to load shop items");
+            setLoadError(true);
         } finally {
             setIsLoading(false);
         }
@@ -280,8 +283,20 @@ const Shop = () => {
         return item.is_crowdfunded ? <Shield size={24} /> : item.is_purchased ? <Unlock size={24} /> : <Star size={24} />;
     };
 
+    if (loadError && items.length === 0) {
+        return (
+            <div className="shop-page">
+                <div className="shop-empty">
+                    <p>Could not load the shop</p>
+                    <button type="button" className="shop-btn-purchase" onClick={() => { setIsLoading(true); fetchItems(); }}>Try again</button>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="shop-page">
+            {items.length === 0 && <p className="shop-empty">No items</p>}
             <div className="shop-items-grid">
                 {items.map(item => {
                     const isAffordable = user?.packets >= item.base_price;
@@ -299,25 +314,23 @@ const Shop = () => {
                                 <div
                                     title={item.description}
                                     className="shop-item-info-btn"
-                                    style={{ cursor: 'help', color: 'var(--text-muted)', display: 'flex', position: 'absolute', right: 0 }}
-                                    {...(isPhone ? {
-                                        role: 'button',
-                                        tabIndex: 0,
-                                        'aria-label': item.name,
-                                        'aria-expanded': infoId === item.id,
-                                        onClick: () => setInfoId(infoId === item.id ? null : item.id),
-                                        onKeyDown: (e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                e.preventDefault();
-                                                setInfoId(infoId === item.id ? null : item.id);
-                                            }
-                                        },
-                                    } : {})}
+                                    style={{ cursor: 'pointer', color: 'var(--text-muted)', display: 'flex', position: 'absolute', right: 0 }}
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-label={item.name}
+                                    aria-expanded={infoId === item.id}
+                                    onClick={() => setInfoId(infoId === item.id ? null : item.id)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            setInfoId(infoId === item.id ? null : item.id);
+                                        }
+                                    }}
                                 >
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
                                 </div>
                             </div>
-                            {isPhone && infoId === item.id && (
+                            {infoId === item.id && (
                                 <p className="shop-item-info">{item.description}</p>
                             )}
                             
@@ -389,6 +402,8 @@ const Shop = () => {
                                                                     onChange={(e) => handleRgbChange(channel, e.target.value)}
                                                                     onMouseUp={handleBorderColorSubmit}
                                                                     onTouchEnd={handleBorderColorSubmit}
+                                                                    onKeyUp={(e) => { if (SLIDER_KEYS.has(e.key)) handleBorderColorSubmit(); }}
+                                                                    onBlur={handleBorderColorSubmit}
                                                                     style={{ flex: 1, cursor: 'pointer' }}
                                                                 />
                                                                 <input 
