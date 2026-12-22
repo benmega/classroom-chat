@@ -77,6 +77,20 @@ def test_seed_creates_expected_curriculum(seeded):
         assert t.description and t.difficulty and t.concepts and t.goals
 
 
+def test_seed_counts_only_rows_it_changed(seeded):
+    unchanged = seed_three_d_track()
+    assert [v for k, v in unchanged.items() if k.endswith("_updated")] == [0, 0, 0]
+
+    Challenge.query.filter_by(slug="the-donut").one().sequence = 99
+    db.session.commit()
+    stats = seed_three_d_track()
+    assert (stats["courses_updated"], stats["challenges_updated"], stats["templates_updated"]) == (
+        0,
+        1,
+        0,
+    )
+
+
 def test_seed_is_idempotent_and_never_deletes(seeded):
     # Admin edits + extra rows an admin created in the 3D courses.
     donut = ProjectTemplate.query.filter_by(name="The Donut").one()
