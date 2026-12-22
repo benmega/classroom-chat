@@ -206,7 +206,7 @@ def submit_challenge():
 
         from application.services.achievement_engine import evaluate_user
 
-        new_awards = evaluate_user(user)
+        new_awards = evaluate_user(user, force=True)
         awards_payload = []
         if new_awards:
             awards_payload = [
@@ -503,7 +503,7 @@ def _log_challenge(details, user, helper=None):
         # 5. Create new log with the strictly validated data
         challenge_log = ChallengeLog(
             user_id=user.id,
-            domain=details["domain"],
+            domain=challenge.domain,
             challenge_slug=challenge.slug,
             course_id=actual_course_id,  # Verified parent course ID
             course_instance=course_instance.id,  # Verified instance ID
