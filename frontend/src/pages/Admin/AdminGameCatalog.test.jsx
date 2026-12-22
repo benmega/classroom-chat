@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AdminGameCatalog from './AdminGameCatalog';
 import client from '../../api/client';
@@ -75,6 +75,37 @@ describe('AdminGameCatalog Component', () => {
     render(<AdminGameCatalog />);
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Catalog unavailable'));
+  });
+
+  it('shows a retry, not the empty-catalog copy, when the load fails', async () => {
+    client.get.mockRejectedValueOnce(new Error('Network Error'));
+    client.get.mockResolvedValueOnce({ data: { games: [{ id: 1, game_name: '2048', game_url: 'https://play2048.co/' }] } });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<AdminGameCatalog />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+
+    expect(screen.queryByText(/catalog is empty/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('2048')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('marks a game that needs an account in its title cell', async () => {
+    client.get.mockResolvedValueOnce({
+      data: {
+        games: [
+          { id: 1, game_name: 'Needs Login', game_url: 'https://a.example/', requires_account: true },
+          { id: 2, game_name: 'Open Play', game_url: 'https://b.example/', requires_account: false },
+        ],
+      },
+    });
+
+    render(<AdminGameCatalog />);
+
+    const rows = await screen.findAllByRole('row');
+    expect(rows[1].querySelector('td:first-child .badge-account-inline')).toHaveTextContent('Account');
+    expect(rows[2].querySelector('.badge-account-inline')).toBeNull();
   });
 
   it('falls back to a generic message when the failure has no body', async () => {

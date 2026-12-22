@@ -179,6 +179,11 @@
   font-weight: 600;
 }
 
+.badge-account-inline {
+  display: none;
+  align-self: flex-start;
+}
+
 .badge-account-optional {
   color: var(--text-muted, #64748b);
   font-size: 0.8rem;
@@ -266,6 +271,11 @@
   .catalog-table tbody td:nth-child(4),
   .catalog-table tbody td:nth-child(6) {
     display: none;
+  }
+
+  /* The Account? column is hidden here, so the title cell carries the marker */
+  .badge-account-inline {
+    display: inline-flex;
   }
 
   .catalog-table tbody td:nth-child(1) {
