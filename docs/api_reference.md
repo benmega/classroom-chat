@@ -91,9 +91,9 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
-| `GET /api/classrooms/<id>/sandbox-status` | public | `{sandbox_active, activated_at}`; plain |
-| `GET /api/student/classrooms/<id>/sandbox-games` | login | Games unlocked for the student; plain |
-| `POST /api/admin/classrooms/<id>/sandbox/toggle` | admin | Toggle or set sandbox mode; emits `sandbox_status_changed`; CSRF-exempt |
+| `GET /api/classrooms/<id>/sandbox-status` | login | `{sandbox_active, activated_at}`; plain |
+| `GET /api/student/classrooms/<id>/sandbox-games` | login | Games unlocked for the student; enrolled student, admin or observer; plain |
+| `POST /api/admin/classrooms/<id>/sandbox/toggle` | admin | Toggle or set sandbox mode; emits `sandbox_status_changed` |
 | `GET`, `DELETE /api/admin/level-games` | admin | List or clear level games |
 | `POST /api/admin/level-games/upload-csv`, `GET /api/admin/level-games/sample-csv` | admin | Import from CSV; sample file |
 
@@ -118,7 +118,7 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 | :--- | :--- | :--- |
 | `POST /notes/upload` | login | Note image (`note` or `note_image`); 200/day |
 | `POST /notes/kiosk-upload` | admin | Upload a note for the student given in `student_id`; 500/day |
-| `GET /notes/view/<filename>` | login | Owner, linked parent, admin or observer; 500/minute |
+| `GET /notes/view/<filename>` | login | Owner, linked parent, admin or observer; a file with no note row is admin-only; 500/minute |
 | `POST /notes/delete/<id>` | owner or admin | Delete a note |
 
 ## Parents and observers (`/api/parents`)
