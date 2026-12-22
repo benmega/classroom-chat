@@ -293,6 +293,41 @@ describe('useProjectManagement', () => {
         expect(toast.success).toHaveBeenCalledWith('Generated thumbnail from video!');
     });
 
+    it('drops the cover made from a video when the video is removed', async () => {
+        client.get.mockResolvedValue(null);
+        const { result } = renderHook(() => useProjectManagement());
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        const file = new File([''], 'vid.mp4', { type: 'video/mp4' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_video', files: [file] } });
+        });
+        expect(result.current.imagePreview).toBe('blob:url');
+
+        act(() => { result.current.clearProjectVideo(); });
+
+        expect(result.current.projectVideo).toBeNull();
+        expect(result.current.imagePreview).toBeNull();
+    });
+
+    it('keeps a cover the student picked when the video is removed', async () => {
+        client.get.mockResolvedValue(null);
+        const { result } = renderHook(() => useProjectManagement());
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        const image = new File([''], 'cover.png', { type: 'image/png' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_image', files: [image] } });
+        });
+        const video = new File([''], 'vid.mp4', { type: 'video/mp4' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_video', files: [video] } });
+        });
+        act(() => { result.current.clearProjectVideo(); });
+
+        expect(result.current.imagePreview).toBe('blob:url');
+    });
+
     it('handles recorded video and triggers immediate download', async () => {
         client.get.mockResolvedValue(null);
         const { result } = renderHook(() => useProjectManagement());

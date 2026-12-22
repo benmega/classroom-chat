@@ -41,6 +41,7 @@ const Profile = () => {
         setIsCropping,
         cropImage,
         isUploadingPic,
+        isCropperReady,
         fileInputRef,
         cameraInputRef,
         pfpInputRef,
@@ -174,6 +175,7 @@ const Profile = () => {
                 cropImgRef={cropImgRef}
                 cropImage={cropImage}
                 isUploadingPic={isUploadingPic}
+                isCropperReady={isCropperReady}
                 onCancel={() => setIsCropping(false)}
                 onSave={handleSaveCrop}
             />

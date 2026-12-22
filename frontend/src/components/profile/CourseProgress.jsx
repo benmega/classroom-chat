@@ -4,23 +4,25 @@ import { Link, useNavigate } from 'react-router-dom';
 
 const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
     const navigate = useNavigate();
-    const activeCourses = [];
+    const inProgressCourses = [];
+    const completedCourses = [];
     if (target.course_progress) {
         const addActive = (breakdown, track) => {
             if (!breakdown) return;
             const started = breakdown.filter(c => c.levels_completed > 0).map(c => ({ ...c, track }));
-            const inProgress = started.filter(c => c.levels_total && c.levels_completed < c.levels_total);
-            inProgress.forEach(c => activeCourses.push(c));
-
-            // Append completed courses if we need more to fill top 3
-            const completed = started.filter(c => !c.levels_total || c.levels_completed >= c.levels_total);
-            completed.forEach(c => activeCourses.push(c));
+            started.forEach(c => {
+                const done = !c.levels_total || c.levels_completed >= c.levels_total;
+                (done ? completedCourses : inProgressCourses).push(c);
+            });
         };
 
         addActive(target.course_progress.codecombat?.breakdown, 'codecombat');
         addActive(target.course_progress.ozaria?.breakdown, 'ozaria');
         addActive(target.course_progress['3d-modeling']?.breakdown, '3d');
     }
+
+    // In-progress courses from every track first; completed ones only fill the spare slots
+    const activeCourses = [...inProgressCourses, ...completedCourses];
 
     // De-duplicate if needed and get top 3
     const displayCourses = activeCourses.slice(0, 3);
@@ -46,7 +48,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
         <section className="dashboard-panel panel-progress">
             <div role="button" tabIndex={0}
                 className="panel-header d-flex justify-between align-center cursor-pointer"
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
                 title="View Detailed Tree"
             >
                 <h2 className="pointer-events-none d-flex align-center gap-sm">

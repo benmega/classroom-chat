@@ -207,6 +207,54 @@ describe('useProfile', () => {
         });
     });
 
+    describe('after a save', () => {
+        it('clears the file input so the same file can be picked again', async () => {
+            const hook = await mountLoaded();
+            loadCropper.mockReturnValue(new Promise(() => {}));
+            const input = { files: [new File(['x'], 'pic', { type: 'image/png' })], value: 'pic.png' };
+
+            await act(async () => { hook.result.current.handlePfpChange({ target: input }); });
+            expect(input.value).toBe('');
+
+            const noteInput = { files: [new File(['n'], 'n.txt')], value: 'n.txt' };
+            client.post.mockResolvedValueOnce({ data: { status: 'error' } });
+            await act(async () => { await hook.result.current.handleFileUpload({ target: noteInput }); });
+            expect(noteInput.value).toBe('');
+        });
+
+        it('refetches the profile without swapping the page for the skeleton', async () => {
+            const hook = await mountLoaded();
+            client.post.mockResolvedValueOnce({ data: { status: 'success' } });
+            const seen = [];
+            client.get.mockImplementation(async () => {
+                seen.push(hook.result.current.isLoading);
+                return ok();
+            });
+
+            await act(async () => {
+                await hook.result.current.handleFileUpload({ target: { files: [new File(['n'], 'n.txt')], value: '' } });
+            });
+
+            await waitFor(() => expect(seen).toHaveLength(1));
+            expect(seen).toEqual([false]);
+            expect(hook.result.current.isLoading).toBe(false);
+        });
+
+        it('shows the skeleton again when the user retries a failed load', async () => {
+            client.get.mockRejectedValueOnce(httpError(500));
+            const hook = renderHook(() => useProfile());
+            await waitFor(() => expect(hook.result.current.loadError).toBe(true));
+            let finishLoad;
+            client.get.mockReturnValueOnce(new Promise((resolve) => { finishLoad = resolve; }));
+
+            act(() => { hook.result.current.retryProfile(); });
+            expect(hook.result.current.isLoading).toBe(true);
+
+            await act(async () => { finishLoad(ok()); });
+            expect(hook.result.current.profileData).toEqual(profile);
+        });
+    });
+
     describe('cropper lifecycle', () => {
         const openCropper = async (hook, deferredLoad) => {
             hook.result.current.cropImgRef.current = document.createElement('img');
@@ -223,6 +271,7 @@ describe('useProfile', () => {
             await waitFor(() => expect(instances).toHaveLength(1));
             expect(instances[0].element).toBe(hook.result.current.cropImgRef.current);
             expect(instances[0].options).toMatchObject({ aspectRatio: 1, viewMode: 2, minCropBoxWidth: 100 });
+            await waitFor(() => expect(hook.result.current.isCropperReady).toBe(true));
         });
 
         it('builds nothing if the dialog closes before the library has loaded', async () => {

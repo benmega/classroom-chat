@@ -106,3 +106,30 @@ describe.each([
         opener.remove();
     });
 });
+
+describe('PfpCropModal saving', () => {
+    const renderPfp = (props = {}) => {
+        const handlers = { onCancel: vi.fn(), onSave: vi.fn() };
+        render(
+            <PfpCropModal isCropping cropImgRef={React.createRef()} cropImage="blob:preview" isUploadingPic={false} {...handlers} {...props} />
+        );
+        return handlers;
+    };
+
+    it('cannot be cancelled while the picture uploads', async () => {
+        const user = userEvent.setup();
+        const { onCancel } = renderPfp({ isUploadingPic: true });
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+        await user.keyboard('{Escape}');
+
+        expect(onCancel).not.toHaveBeenCalled();
+    });
+
+    it('keeps Save disabled until the editor is ready', () => {
+        renderPfp({ isCropperReady: false });
+
+        expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    });
+});

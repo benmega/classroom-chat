@@ -402,7 +402,7 @@ const ManageProject = () => {
                                     <div className="media-input-card">
                                         <div className="media-card-header">
                                             <h4><FileCode size={16} /> Source Files</h4>
-                                            <InfoTooltip text="Add your code files, or a whole project folder to keep its folders. Hidden folders, node_modules, venv and __pycache__ are left out." />
+                                            <InfoTooltip text="Add your code files, or a whole project folder to keep its folders. Hidden files and folders, node_modules, venv and __pycache__ are left out." />
                                         </div>
                                         <div className="upload-actions-row">
                                             <label className="file-upload-btn secondary-upload">
