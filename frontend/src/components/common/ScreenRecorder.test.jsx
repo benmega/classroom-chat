@@ -3,8 +3,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import ScreenRecorder from './ScreenRecorder';
 import { showConfirm } from '../../utils/confirm';
+import toast from 'react-hot-toast';
 
 vi.mock('../../utils/confirm', () => ({ showConfirm: vi.fn() }));
+vi.mock('react-hot-toast', () => ({ default: vi.fn() }));
 
 const renderRecorder = () => render(
     <ScreenRecorder isOpen onClose={vi.fn()} onRecordingComplete={vi.fn()} />
@@ -173,6 +175,45 @@ describe('ScreenRecorder start and close', () => {
         fireEvent.click(screen.getByRole('button', { name: 'RECORD' }));
         await waitFor(() => expect(recorders[0]?.state).toBe('recording'));
     };
+
+    it('keeps the camera when only the microphone is refused', async () => {
+        stubBrowser(vi.fn().mockResolvedValue({
+            getTracks: () => [screenTrack],
+            getVideoTracks: () => [screenTrack],
+        }));
+        const camStream = { getTracks: () => [], getVideoTracks: () => [], getAudioTracks: () => [] };
+        navigator.mediaDevices.getUserMedia
+            .mockReset()
+            .mockRejectedValueOnce(new Error('no mic'))
+            .mockResolvedValueOnce(camStream);
+        render(<ScreenRecorder isOpen {...recordingProps()} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'RECORD' }));
+        await waitFor(() => expect(recorders[0]?.state).toBe('recording'));
+
+        expect(navigator.mediaDevices.getUserMedia).toHaveBeenLastCalledWith({ video: { width: 640, height: 480 } });
+        expect(toast).toHaveBeenCalledWith('Microphone unavailable, recording without sound');
+    });
+
+    it('says so when no camera can be used', async () => {
+        await startTake(recordingProps());
+
+        expect(toast).toHaveBeenCalledWith('Camera unavailable, recording screen only');
+    });
+
+    it('returns focus to the opener when the dialog closes', () => {
+        const opener = document.createElement('button');
+        document.body.appendChild(opener);
+        opener.focus();
+        const props = recordingProps();
+        const { rerender } = render(<ScreenRecorder isOpen {...props} />);
+        expect(opener).not.toHaveFocus();
+
+        rerender(<ScreenRecorder isOpen={false} {...props} />);
+
+        expect(opener).toHaveFocus();
+        opener.remove();
+    });
 
     it('ignores Escape and the backdrop while recording', async () => {
         const props = recordingProps();

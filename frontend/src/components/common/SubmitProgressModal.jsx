@@ -163,10 +163,12 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
             } else {
                 toast.error(getErrorMessage(error, 'An error occurred during submission.'));
                 // A certificate the server turned away (bad link, no matching course, wrong
-                // file type) keeps the form filled in so only that part needs fixing.
+                // file type) keeps the form filled in so only that part needs fixing. A challenge
+                // link is cleared only when the server rejected it: a dropped connection or a
+                // 5xx says nothing about the link, so it stays to be sent again.
                 const status = error.response?.status;
-                const rejectedCertificate = isCertificate && status >= 400 && status < 500;
-                if (!rejectedCertificate) setUrl('');
+                const rejectedByServer = status >= 400 && status < 500;
+                if (!isCertificate && rejectedByServer) setUrl('');
             }
         } finally {
             setIsSubmitting(false);

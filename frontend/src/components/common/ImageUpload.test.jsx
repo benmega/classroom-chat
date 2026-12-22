@@ -209,6 +209,18 @@ describe('ImageUpload Component', () => {
     });
   });
 
+  it('puts the saved image back when the upload fails', async () => {
+    axios.post.mockResolvedValueOnce({ data: { status: 'error', error: 'Image is corrupt.' } });
+    render(<ImageUpload uploadUrl="/api/upload" initialImage="/images/saved.jpg" />);
+
+    const input = document.querySelector('input[type="file"]');
+    fireEvent.change(input, { target: { files: [new File(['x'], 'pic.png', { type: 'image/png' })] } });
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Image is corrupt.'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByAltText('Upload preview').getAttribute('src')).toContain('saved.jpg');
+  });
+
   it('shows the message of a failed upload request, and a generic one without text', async () => {
     axios.post.mockRejectedValueOnce({ response: { data: { success: false, message: 'Quota exceeded.' } } });
     axios.post.mockRejectedValueOnce(new Error('Network Error'));

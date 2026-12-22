@@ -108,6 +108,13 @@
     animation: dropdownFade-common 0.15s ease;
 }
 
+.search-notice-common {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
 @keyframes dropdownFade-common {
     from { opacity: 0; }
     to { opacity: 1; }

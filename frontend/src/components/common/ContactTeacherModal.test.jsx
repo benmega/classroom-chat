@@ -177,6 +177,17 @@ describe('ContactTeacherModal', () => {
             expect(screen.getByLabelText(/Message/i)).toHaveValue('');
         });
 
+        it('announces the confirmation and moves focus to its Close button', async () => {
+            const user = userEvent.setup();
+            client.post.mockResolvedValueOnce({ data: { status: 'success' } });
+            render(<ContactTeacherModal isOpen={true} onClose={vi.fn()} />);
+            await user.type(screen.getByLabelText(/Message/i), 'Hello');
+            await user.click(screen.getByRole('button', { name: /Send Message/i }));
+
+            expect(await screen.findByRole('status')).toHaveTextContent('Message Sent!');
+            await waitFor(() => expect(document.querySelector('.ct-sent button')).toHaveFocus());
+        });
+
         it('keeps the draft after a failed send', async () => {
             const user = userEvent.setup();
             client.post.mockRejectedValueOnce(new Error('Network Error'));

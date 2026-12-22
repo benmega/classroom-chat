@@ -36,9 +36,14 @@ const ImageUpload = ({
   const fileInputRef = useRef(null);
   const abortControllerRef = useRef(null);
   const isMountedRef = useRef(true);
+  // The image that is actually stored: a failed upload puts the preview back to it
+  const savedImageRef = useRef(initialImage);
+  // Bumped per picked file and on failure, so a slow local read never lands over a reverted preview
+  const attemptRef = useRef(0);
 
   // Sync preview when initialImage changes from parent
   useEffect(() => {
+    savedImageRef.current = initialImage;
     setPreview(initialImage);
   }, [initialImage]);
 
@@ -63,9 +68,10 @@ const ImageUpload = ({
       return;
     }
 
+    const attempt = ++attemptRef.current;
     const reader = new FileReader();
     reader.onloadend = () => {
-      setPreview(reader.result);
+      if (attemptRef.current === attempt) setPreview(reader.result);
     };
     reader.readAsDataURL(file);
 
@@ -128,16 +134,21 @@ const ImageUpload = ({
       // Backend returns { status: 'success', data: { new_url, filename } }
       if (response.data.status === 'success') {
         const { new_url, filename } = response.data.data;
+        savedImageRef.current = new_url;
         setSuccess(true);
         toast.success('Image uploaded successfully');
         onUploadSuccess({ new_url, filename });
       } else {
+        attemptRef.current += 1;
+        setPreview(savedImageRef.current);
         toast.error(getErrorMessage({ response }, 'Upload failed'));
       }
     } catch (err) {
       if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return;
       if (!isMountedRef.current) return;
       console.error('Upload error:', err);
+      attemptRef.current += 1;
+      setPreview(savedImageRef.current);
       const errorMessage = getErrorMessage(err, 'Server error during upload');
       toast.error(errorMessage);
     } finally {
@@ -150,6 +161,7 @@ const ImageUpload = ({
   const clearPreview = (e) => {
     if (e) e.stopPropagation();
     abortControllerRef.current?.abort();
+    savedImageRef.current = null;
     setPreview(null);
     setSuccess(false);
     if (fileInputRef.current) fileInputRef.current.value = '';

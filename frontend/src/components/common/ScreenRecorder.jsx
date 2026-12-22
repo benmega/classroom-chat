@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import toast from 'react-hot-toast';
 import { X, Mic, MicOff, Settings, Monitor, Play, Pause, Square, Video } from 'lucide-react';
 import SetupTestRecorder from './SetupTestRecorder';
 import { showConfirm } from '../../utils/confirm';
+import useModalA11y from '../../hooks/useModalA11y';
 import './ScreenRecorder.css';
 
 class ScreenRecorderCore {
@@ -100,11 +102,21 @@ class ScreenRecorderCore {
       this.screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { ...qualityConstraints, frameRate: 30 }, audio: false });
       if (this.discarded) { this.cleanup(); return null; }
       
+      const camera = { video: { width: 640, height: 480 } };
       try {
-        this.camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: this.settings.includeMicrophone });
+        this.camStream = await navigator.mediaDevices.getUserMedia({ ...camera, audio: this.settings.includeMicrophone });
       } catch (e) {
         console.warn("Could not get camera/mic stream", e);
-        // Fallback or handle failure
+        // A missing or blocked microphone must not cost the camera overlay
+        if (this.settings.includeMicrophone) {
+          try {
+            this.camStream = await navigator.mediaDevices.getUserMedia(camera);
+            toast('Microphone unavailable, recording without sound');
+          } catch (retryError) {
+            console.warn("Could not get camera stream", retryError);
+          }
+        }
+        if (!this.camStream) toast('Camera unavailable, recording screen only');
       }
       if (this.discarded) { this.cleanup(); return null; }
 
@@ -298,59 +310,16 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
         recorderRef.current = null;
       }
       setTimeout(() => setStage('setup'), 0);
-      return;
     }
+  }, [isOpen]);
 
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        // A take in progress (or starting) is only ended by the X, after a confirmation
-        if (!recorderRef.current) onClose();
-      } else if (e.key === 'Tab') {
-        if (!modalRef.current) return;
-        const focusableElements = modalRef.current.querySelectorAll(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (focusableElements.length === 0) return;
-
-        const firstElement = focusableElements[0];
-        const lastElement = focusableElements[focusableElements.length - 1];
-
-        if (e.shiftKey) {
-          if (document.activeElement === firstElement) {
-            lastElement.focus();
-            e.preventDefault();
-          }
-        } else {
-          if (document.activeElement === lastElement) {
-            firstElement.focus();
-            e.preventDefault();
-          }
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    if (modalRef.current) {
-      const focusableElements = modalRef.current.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusableElements.length > 0) {
-        focusableElements[0].focus();
-      } else {
-        modalRef.current.focus();
-      }
-    }
-    
-    // The inline value, not the computed one: inside the signed-in shell a stylesheet rule already
-    // computes to hidden, and writing that back would leave the page locked after the shell is gone.
-    const originalStyle = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = originalStyle;
-    };
-  }, [isOpen, onClose]);
+  // A take in progress (or starting) is only ended by the X, after a confirmation
+  useModalA11y({
+    isOpen,
+    onClose: () => { if (!recorderRef.current) onClose(); },
+    containerRef: modalRef,
+    lockScroll: true,
+  });
 
   if (!isOpen) return null;
 

@@ -19,7 +19,8 @@ const ContentLoader = () => (
       width: '100%',
     }}
   >
-    <Loader2 style={{ animation: 'spin 1s linear infinite', color: 'var(--blue-600)' }} size={40} strokeWidth={1.5} />
+    <Loader2 aria-hidden="true" style={{ animation: 'spin 1s linear infinite', color: 'var(--blue-600)' }} size={40} strokeWidth={1.5} />
+    <span className="sr-only">Loading page</span>
   </div>
 );
 

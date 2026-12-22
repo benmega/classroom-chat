@@ -91,9 +91,11 @@ describe('Tutorial', () => {
         expect(dotCount()).toBe(3);
         expect(cutout()).toBeNull();
 
+        expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 3: Welcome!');
         await next();
         expect(title()).toBe('Rewards');
         expect(cutout().getAttribute('x')).toBe(String(400 - 8));
+        expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 3: Rewards');
 
         await next();
         expect(title()).toBe('Account');
