@@ -5,10 +5,22 @@ from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.challenge import Challenge
 from application.services.challenge_slug import SlugRenameError, rename_challenge_slug
+from application.utilities.db_helpers import resolve_course_id
 from flask import request
 from sqlalchemy.exc import IntegrityError
 
 from .blueprint import admin_bp
+
+
+def _canonical_course_id(raw):
+    """Store a course as its Mongo id, whatever form the admin typed (cs1, cs-1, or the id).
+
+    Claim and Pass Chapter compare against the Mongo id, so a slug-form row never matches.
+    Unknown ids pass through unchanged.
+    """
+    if not isinstance(raw, str):
+        return raw
+    return resolve_course_id(raw)
 
 
 def _reward_value(raw):
@@ -47,7 +59,7 @@ def bulk_add_challenges():
         description = item.get("description", "")
 
         # New required fields from CSV (with fallback to top-level payload)
-        course_id = item.get("course_id") or data.get("course_id")
+        course_id = _canonical_course_id(item.get("course_id") or data.get("course_id"))
         domain = item.get("domain") or data.get("domain")
         difficulty = item.get("difficulty") or "medium"
 
@@ -184,7 +196,7 @@ def add_challenge():
         return "No data provided", 400
     name = data.get("name")
     slug = data.get("slug")
-    course_id = data.get("course_id")
+    course_id = _canonical_course_id(data.get("course_id"))
     if not name or not slug or not course_id:
         return "name, slug, and course_id are required", 400
 
@@ -246,7 +258,7 @@ def edit_challenge(id):
             return e.message, e.status
 
     if "name" in data: c.name = data["name"]
-    if "course_id" in data: c.course_id = data["course_id"]
+    if "course_id" in data: c.course_id = _canonical_course_id(data["course_id"])
     if "domain" in data: c.domain = data["domain"]
     if "difficulty" in data: c.difficulty = data["difficulty"]
     if "value" in data: c.value = value

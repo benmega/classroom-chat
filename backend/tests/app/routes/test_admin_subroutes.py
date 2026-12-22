@@ -206,6 +206,47 @@ def test_add_and_edit_challenge_keep_fractional_values(client, sample_admin):
     assert db.session.get(Challenge, challenge_id).value == 1
 
 
+def test_challenge_course_slug_is_stored_as_canonical_id(client, sample_admin):
+    login_as_admin(client, sample_admin)
+    mongo_cs1 = "560f1a9f22961295f9427742"  # NODE_MAP["cs-1"] == NODE_MAP["cs1"]
+
+    resp = client.post(
+        "/api/admin/challenges/add",
+        json={"name": "Slug add", "slug": "slug-add", "course_id": "cs1"},
+    )
+    assert resp.status_code == 200
+    challenge_id = resp.json["data"]["id"]
+    assert db.session.get(Challenge, challenge_id).course_id == mongo_cs1
+
+    resp = client.post(
+        "/api/admin/challenges/bulk_add",
+        json={
+            "domain": "domain",
+            "challenges": [
+                {"name": "Slug bulk", "slug": "slug-bulk", "course_id": "cs-1"},
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json["data"]["added"] == 1
+    assert Challenge.query.filter_by(slug="slug-bulk").one().course_id == mongo_cs1
+
+    resp = client.put(
+        f"/api/admin/challenges/edit/{challenge_id}", json={"course_id": "CS-1"}
+    )
+    assert resp.status_code == 200
+    db.session.expire_all()
+    assert db.session.get(Challenge, challenge_id).course_id == mongo_cs1
+
+    # An id that is not a known slug is kept as typed, so existing data is unaffected
+    resp = client.post(
+        "/api/admin/challenges/add",
+        json={"name": "Unknown", "slug": "slug-unknown", "course_id": "1"},
+    )
+    assert resp.status_code == 200
+    assert Challenge.query.filter_by(slug="slug-unknown").one().course_id == "1"
+
+
 @pytest.mark.parametrize("value", ["lots", "nan", "inf", [1], {"a": 1}])
 def test_add_and_edit_challenge_reject_a_value_that_is_not_a_number(
     client, sample_admin, value
