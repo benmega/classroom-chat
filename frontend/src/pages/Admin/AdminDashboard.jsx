@@ -232,7 +232,7 @@ const AdminDashboard = () => {
                             </select>
                         </div>
                         <div className="chart-container chart-container-fixed">
-                            <Line data={chartConfig} options={clickableChartOptions} />
+                            <Line data={chartConfig} options={clickableChartOptions} aria-label="Activity over time" />
                         </div>
                     </div>
 
@@ -294,6 +294,7 @@ const AdminDashboard = () => {
                     </div>
                     <div className="chart-container chart-container-fixed">
                         <Pie
+                            aria-label="User breakdown by role"
                             data={userDistributionData}
                             options={isPhone ? phonePieOptions : {
                                 responsive: true,

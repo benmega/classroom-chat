@@ -13,9 +13,13 @@ import { getErrorMessage } from '../../utils/apiError';
 import GameRewardsCsvModal from '../../components/admin/GameRewardsCsvModal';
 import './AdminGameCatalog.css';
 
+// A row uploaded without a URL, or with another scheme, gets no Play link
+const isHttpUrl = (value) => /^https?:\/\/\S+$/i.test((value || '').trim());
+
 const AdminGameCatalog = () => {
   const [games, setGames] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [isDownloadingSample, setIsDownloadingSample] = useState(false);
 
@@ -24,9 +28,11 @@ const AdminGameCatalog = () => {
     try {
       const res = await client.get('/api/admin/level-games');
       setGames(res.data?.games || []);
+      setLoadFailed(false);
     } catch (err) {
       console.error('Failed to fetch level games:', err);
       toast.error(getErrorMessage(err, 'Failed to load game catalog.'));
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -94,6 +100,18 @@ const AdminGameCatalog = () => {
           <div className="text-center text-muted py-2rem">
             Loading game catalog...
           </div>
+        ) : games.length === 0 && loadFailed ? (
+          <div className="empty-state text-muted" role="alert" style={{ width: '100%', textAlign: 'center', padding: '30px 20px' }}>
+            <p style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>Failed to load game catalog</p>
+            <button
+              type="button"
+              className="secondary-btn"
+              style={{ margin: '1rem auto 0' }}
+              onClick={fetchGames}
+            >
+              <span>Retry</span>
+            </button>
+          </div>
         ) : games.length === 0 ? (
           <div className="empty-state text-muted" style={{ width: '100%', textAlign: 'center', padding: '30px 20px' }}>
             <p style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>No games found</p>
@@ -132,6 +150,11 @@ const AdminGameCatalog = () => {
                       <span className="game-title-text" title={game.game_name}>
                         {game.game_name}
                       </span>
+                      {game.requires_account && (
+                        <span className="badge-account-required badge-account-inline">
+                          <Lock size={12} /> Account
+                        </span>
+                      )}
                       {game.comment && (
                         <span className="game-comment-text" title={game.comment}>
                           {game.comment}
@@ -186,16 +209,20 @@ const AdminGameCatalog = () => {
                       )}
                     </td>
                     <td>
-                      <a
-                        href={game.game_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="game-launch-link"
-                        title={game.game_url}
-                      >
-                        <span>Play</span>
-                        <ExternalLink size={13} />
-                      </a>
+                      {isHttpUrl(game.game_url) ? (
+                        <a
+                          href={game.game_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="game-launch-link"
+                          title={game.game_url}
+                        >
+                          <span>Play</span>
+                          <ExternalLink size={13} />
+                        </a>
+                      ) : (
+                        <span className="cell-muted">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

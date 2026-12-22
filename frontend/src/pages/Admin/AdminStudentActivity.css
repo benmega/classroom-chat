@@ -22,6 +22,18 @@
     font-weight: 600;
 }
 
+.admin-student-activity .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.admin-student-activity .header-actions .secondary-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
 .admin-student-activity .toggle-label {
     display: flex;
     align-items: center;

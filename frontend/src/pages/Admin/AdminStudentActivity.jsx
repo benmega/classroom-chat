@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { Loader2, Activity, User } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Activity, User, RefreshCw } from 'lucide-react';
 import client from '../../api/client';
 import './AdminStudentActivity.css';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import { getApiUrl } from '../../utils/apiUrl';
+import SmartImage from '../../components/common/SmartImage';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
 const AdminStudentActivity = () => {
@@ -13,16 +14,22 @@ const AdminStudentActivity = () => {
     const [error, setError] = useState(null);
     const [showOnlineOnly, setShowOnlineOnly] = useState(false);
 
+    const latestRequest = useRef(0);
+
     const fetchActivity = React.useCallback(async () => {
+        const requestId = ++latestRequest.current;
         setIsLoading(true);
         setError(null);
         try {
             const response = await client.get(`/api/admin/student_activity?is_online=${showOnlineOnly}`);
+            if (requestId !== latestRequest.current) return;
             setStudents(response.data.data?.students || []);
         } catch (err) {
+            if (requestId !== latestRequest.current) return;
+            setStudents([]);
             setError(err.response?.data?.error || 'Failed to fetch student activity');
         } finally {
-            setIsLoading(false);
+            if (requestId === latestRequest.current) setIsLoading(false);
         }
     }, [showOnlineOnly]);
 
@@ -46,6 +53,9 @@ const AdminStudentActivity = () => {
                         />
                         <span className="toggle-text">Show Online Only</span>
                     </label>
+                    <button type="button" className="secondary-btn" onClick={fetchActivity} disabled={isLoading}>
+                        <RefreshCw size={16} /> Refresh
+                    </button>
                 </div>
             </header>
 
@@ -81,10 +91,11 @@ const AdminStudentActivity = () => {
                             <div key={student.id} className="activity-card">
                                 <div className="activity-card-header">
                                     <div className="avatar-container">
-                                        <img 
-                                            src={getApiUrl(student.profile_picture_url)} 
-                                            alt={student.username} 
+                                        <SmartImage
+                                            src={getApiUrl(student.profile_picture_url)}
+                                            alt={student.username}
                                             className="avatar-img"
+                                            fallbackType="avatar"
                                         />
                                         <div
                                             className={`status-dot ${student.is_online ? 'online' : 'offline'}`}

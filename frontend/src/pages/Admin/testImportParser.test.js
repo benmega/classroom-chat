@@ -226,6 +226,22 @@ describe('testImportParser', () => {
             expect(result.questions[1].answer).toBe(1);
         });
 
+        it('rejects a numeric answer that is both an option text and another option index', () => {
+            const json = JSON.stringify({
+                questions: [{ prompt: 'Q', options: ['1', '2', '3'], answer: 2 }],
+            });
+            expect(() => parseJsonTest({ content: json })).toThrow(
+                'Question 1: answer is ambiguous, use the option letter',
+            );
+        });
+
+        it('accepts a numeric answer whose text match is the same option as its index', () => {
+            const json = JSON.stringify({
+                questions: [{ prompt: 'Q', options: ['x', '1', 'z'], answer: 1 }],
+            });
+            expect(parseJsonTest({ content: json }).questions[0].answer).toBe(1);
+        });
+
         it('validates backend character limits on fields', () => {
             const tooLongOption = JSON.stringify({
                 questions: [{ prompt: 'Q', options: ['a'.repeat(501), 'b'], answer: 'A' }],

@@ -57,6 +57,10 @@ export const resolveAnswerIndex = (rawAnswer, options, prefix, optionKeys = null
     // 2. Matching option text (case-insensitive) - handles text answers and numeric option values like "20"
     const matchIdx = options.findIndex((opt) => opt.toLowerCase() === strAnswer.toLowerCase());
     if (matchIdx !== -1) {
+        // A JSON number that is also a valid index for another option could mean either
+        if (typeof rawAnswer === 'number' && Number.isInteger(rawAnswer) && rawAnswer >= 0 && rawAnswer < options.length && rawAnswer !== matchIdx) {
+            throw new Error(`${prefix}: answer is ambiguous, use the option letter`);
+        }
         return matchIdx;
     }
 

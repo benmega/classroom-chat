@@ -31,15 +31,16 @@ vi.mock('react-router-dom', async () => {
 });
 
 vi.mock('react-chartjs-2', () => ({
-  Line: ({ options }) => (
+  Line: ({ options, 'aria-label': ariaLabel }) => (
     <button 
       data-testid="line-chart" 
+      aria-label={ariaLabel}
       onClick={(e) => options.onClick(e, [{ datasetIndex: 1, index: 1 }])} 
       onMouseOver={(e) => options.onHover({ native: { target: e.target } }, [{ datasetIndex: 0, index: 1 }])}
       onFocus={(e) => options.onHover({ native: { target: e.target } }, [{ datasetIndex: 0, index: 1 }])}
     />
   ),
-  Pie: ({ data }) => <canvas data-testid="pie-chart" data-values={data.datasets[0].data.join(',')} />,
+  Pie: ({ data, 'aria-label': ariaLabel }) => <canvas data-testid="pie-chart" aria-label={ariaLabel} data-values={data.datasets[0].data.join(',')} />,
 }));
 
 vi.mock('../../hooks/useAdminDashboard');
@@ -170,6 +171,8 @@ describe('AdminDashboard', () => {
     expect(screen.getByText('0% of users are currently online')).toBeInTheDocument();
     expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '0,0,0,0,0');
     expect(screen.getByTestId('line-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('line-chart')).toHaveAccessibleName('Activity over time');
+    expect(screen.getByTestId('pie-chart')).toHaveAccessibleName('User breakdown by role');
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 

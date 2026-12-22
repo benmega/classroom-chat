@@ -30,6 +30,9 @@ import { BulkConnectionCardsModal, AddCourseModal, EnrollStudentModal } from '..
 import './AdminClassDashboard.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
+// Stored languages may be capitalised (the default is 'Python'); the toggle ids are lowercase
+const parseLanguages = (language) => [...new Set((language || '').split(',').map(l => l.trim().toLowerCase()).filter(Boolean))];
+
 const getLanguageIconUrl = (language) => {
     const lang = (language || '').toLowerCase();
     if (lang.includes('python')) return "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg";
@@ -49,8 +52,6 @@ const AdminClassDashboard = () => {
     const [formLoading, setFormLoading] = useState(false);
     const [allStudents, setAllStudents] = useState([]);
     const [selectedStudentId, setSelectedStudentId] = useState('');
-    // eslint-disable-next-line
-    const [rosterSearchQuery, setRosterSearchQuery] = useState('');
     const [activeTab, setActiveTab] = useState('stream');
     const [joinCode, setJoinCode] = useState(null);
     const [joinUrl, setJoinUrl] = useState(null);
@@ -101,8 +102,13 @@ const AdminClassDashboard = () => {
         };
     }, [classId]);
 
-    const fetchClassroomDetails = useCallback(async () => {
+    // Only the first load of a class shows the skeleton; later reloads refresh in place so Chat and open modals stay mounted
+    useEffect(() => {
+        setClassroom(null);
         setIsLoading(true);
+    }, [classId]);
+
+    const fetchClassroomDetails = useCallback(async () => {
         try {
             const res = await client.get(`/api/admin/classrooms/${classId}`);
             setClassroom(res.data.classroom);
@@ -115,6 +121,7 @@ const AdminClassDashboard = () => {
                 }
             } catch (err) {
                 console.error("Failed to fetch join code:", err);
+                toast.error('Failed to load the join code.');
             }
         } catch (err) {
             console.error('Failed to fetch classroom:', err);
@@ -127,11 +134,19 @@ const AdminClassDashboard = () => {
 
     const fetchAllStudents = useCallback(async () => {
         try {
-            const res = await client.get(`/api/admin/users?per_page=1000`);
-            const students = (res.data.users || []).filter(u => u.role === 'student');
+            const students = [];
+            let page = 1;
+            let pages = 1;
+            do {
+                const res = await client.get(`/api/admin/users?role=student&per_page=200&page=${page}`);
+                students.push(...(res.data.users || []).filter(u => u.role === 'student'));
+                pages = res.data.pages || 1;
+                page += 1;
+            } while (page <= pages);
             setAllStudents(students);
         } catch (err) {
             console.error('Failed to fetch students list', err);
+            toast.error('Failed to load the student list.');
         }
     }, []);
 
@@ -141,6 +156,7 @@ const AdminClassDashboard = () => {
             setCourses(res.data.data || []);
         } catch (err) {
             console.error('Failed to fetch courses list', err);
+            toast.error('Failed to load the course list.');
         }
     }, []);
 
@@ -153,9 +169,8 @@ const AdminClassDashboard = () => {
     const handleAddCourse = async ({ course_id, instance_id }) => {
         setFormLoading(true);
         try {
-            const finalInstanceId = instance_id || `ci_${classId}_${course_id}_${Date.now()}`;
             const res = await client.post('/api/admin/crud/courseinstances', {
-                id: finalInstanceId,
+                id: instance_id,
                 classroom_id: classId,
                 course_id: course_id
             });
@@ -204,13 +219,10 @@ const AdminClassDashboard = () => {
     }, [classId]);
 
     const handleToggleLanguage = async (langId) => {
-        const currentLangs = (classroom.language || '').split(',').map(l => l.trim()).filter(Boolean);
-        let newLangs = [...currentLangs];
-        if (newLangs.includes(langId)) {
-            newLangs = newLangs.filter(l => l !== langId);
-        } else {
-            newLangs.push(langId);
-        }
+        const currentLangs = parseLanguages(classroom.language);
+        const newLangs = currentLangs.includes(langId)
+            ? currentLangs.filter(l => l !== langId)
+            : [...currentLangs, langId];
         const newLanguageStr = newLangs.join(',');
 
         try {
@@ -320,13 +332,7 @@ const AdminClassDashboard = () => {
         );
     }
 
-    const filteredRoster = (classroom.students || []).filter(student => {
-        const query = rosterSearchQuery.toLowerCase();
-        return (
-            student.username?.toLowerCase().includes(query) ||
-            (student.nickname && student.nickname.toLowerCase().includes(query))
-        );
-    });
+    const roster = classroom.students || [];
 
     const enrolledIds = new Set((classroom.students || []).map(s => s.id));
     const availableStudents = allStudents.filter(s => !enrolledIds.has(s.id));
@@ -483,7 +489,7 @@ const AdminClassDashboard = () => {
 
             <div className="tab-content">
                 {activeTab === 'stream' && (
-                    <div className="tab-pane stream-pane">
+                    <div className="tab-pane stream-pane" id="pane-stream" role="tabpanel" aria-labelledby="tab-stream">
                         <div className="stream-chat-wrapper">
                             <Chat filterClassroomId={classId} />
                         </div>
@@ -491,7 +497,7 @@ const AdminClassDashboard = () => {
                 )}
 
                 {activeTab === 'classwork' && (
-                    <div className="tab-pane classwork-pane">
+                    <div className="tab-pane classwork-pane" id="pane-classwork" role="tabpanel" aria-labelledby="tab-classwork">
                         <div className="admin-class-grid single-column">
                             <div className="control-panel-card assignments-card">
                                 <div className="card-custom-header">
@@ -508,7 +514,7 @@ const AdminClassDashboard = () => {
                                         { id: 'java', label: 'Java', icon: getLanguageIconUrl('java') },
                                         { id: 'cpp', label: 'C++', icon: getLanguageIconUrl('cpp') }
                                     ].map(langOption => {
-                                        const isActive = (classroom.language || '').split(',').map(l => l.trim()).includes(langOption.id);
+                                        const isActive = parseLanguages(classroom.language).includes(langOption.id);
                                         return (
                                             <button
                                                 key={langOption.id}
@@ -585,7 +591,7 @@ const AdminClassDashboard = () => {
                 )}
 
                 {activeTab === 'people' && (
-                    <div className="tab-pane people-pane">
+                    <div className="tab-pane people-pane" id="pane-people" role="tabpanel" aria-labelledby="tab-people">
                         <div className="admin-class-grid single-column">
                             <div className="control-panel-card roster-card">
                                 <div className="card-custom-header">
@@ -604,9 +610,9 @@ const AdminClassDashboard = () => {
                                 </div>
 
                                 <div className="roster-list-container">
-                                    {filteredRoster.length > 0 ? (
+                                    {roster.length > 0 ? (
                                         <div className="roster-list">
-                                            {filteredRoster.map(student => (
+                                            {roster.map(student => (
                                                 <div key={student.id} className="roster-item">
                                                     <div role="button" tabIndex={0} className="student-info cursor-pointer" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => navigate(`/admin/users/${student.id}`)}>
                                                         <SmartImage 

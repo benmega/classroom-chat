@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../../components/common/Modal';
@@ -13,13 +13,21 @@ const studentName = (student) => student?.nickname || student?.username || '';
 
 // Who a test is open to: classrooms ticked and students added. None of either: everyone.
 const AssignTestDialog = ({ quiz, onClose, onSaved }) => {
+    // null until loaded: a failed load must not read as "no classes" while saved ones are still sent back
     const [classrooms, setClassrooms] = useState(null);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [classroomIds, setClassroomIds] = useState(
         () => new Set(quiz.assignments?.classrooms?.map((c) => c.id) || []),
     );
     const [students, setStudents] = useState(quiz.assignments?.students || []);
     const [search, setSearch] = useState('');
     const [saving, setSaving] = useState(false);
+
+    const [attempt, setAttempt] = useState(0);
+    const retry = useCallback(() => {
+        setLoadFailed(false);
+        setAttempt((n) => n + 1);
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -29,13 +37,13 @@ const AssignTestDialog = ({ quiz, onClose, onSaved }) => {
             })
             .catch((error) => {
                 if (cancelled) return;
-                setClassrooms([]);
+                setLoadFailed(true);
                 toast.error(getErrorMessage(error, 'Failed to load classes'));
             });
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [attempt]);
 
     const toggleClassroom = (id) =>
         setClassroomIds((prev) => {
@@ -73,7 +81,12 @@ const AssignTestDialog = ({ quiz, onClose, onSaved }) => {
             <div className="admin-tests-assign">
                 <fieldset className="admin-tests-assign-group">
                     <legend>Classes</legend>
-                    {classrooms === null ? (
+                    {loadFailed ? (
+                        <p className="admin-tests-muted">
+                            Failed to load{' '}
+                            <button type="button" className="admin-tests-btn" onClick={retry}>Retry</button>
+                        </p>
+                    ) : classrooms === null ? (
                         <p className="admin-tests-muted">Loading</p>
                     ) : classrooms.length === 0 ? (
                         <p className="admin-tests-muted">None</p>
@@ -126,7 +139,7 @@ const AssignTestDialog = ({ quiz, onClose, onSaved }) => {
                     <span className="admin-tests-muted">{everyone ? 'Everyone' : ''}</span>
                     <div className="admin-tests-assign-actions">
                         <button type="button" className="admin-tests-btn" onClick={onClose}>Cancel</button>
-                        <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
+                        <button type="button" className="btn-primary" onClick={handleSave} disabled={saving || classrooms === null}>
                             Save
                         </button>
                     </div>

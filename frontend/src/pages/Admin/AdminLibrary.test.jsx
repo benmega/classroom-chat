@@ -28,4 +28,17 @@ describe('AdminLibrary Component', () => {
     fireEvent.click(screen.getByText('Game Catalog'));
     expect(screen.getByTestId('AdminGameCatalog')).toBeInTheDocument();
   });
+
+  it('marks the open tab as selected and titles every tab', () => {
+    render(<AdminLibrary />);
+
+    expect(screen.getByRole('tab', { name: 'Standard Projects' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Game Catalog' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Game Catalog' })).toHaveAttribute('title', 'Game Catalog');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Game Catalog' }));
+
+    expect(screen.getByRole('tab', { name: 'Game Catalog' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'library-tab-games');
+  });
 });

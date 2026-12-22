@@ -1,6 +1,6 @@
 import adminCache from '../../utils/adminCache';
 import React from 'react';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import toast from 'react-hot-toast';
 import ToReview from './ToReview';
@@ -254,6 +254,16 @@ describe('ToReview Component', () => {
 
     beforeEach(() => {
       URL.createObjectURL.mockReturnValue(objectUrl);
+      // Every card counts as in view unless a test says otherwise
+      vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback) { this.callback = callback; }
+        observe() { this.callback([{ isIntersecting: true }]); }
+        disconnect() {}
+      });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
     });
 
     it('frames an object URL of the PDF fetched through the API client, not the API URL itself', async () => {
@@ -269,6 +279,26 @@ describe('ToReview Component', () => {
         expect.objectContaining({ responseType: 'blob' })
       );
       expect(URL.createObjectURL.mock.calls[0][0].type).toBe('application/pdf');
+    });
+
+    it('waits for the card to come near the viewport before fetching the PDF', async () => {
+      let notify;
+      const observe = vi.fn();
+      vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback) { notify = callback; }
+        observe(...args) { observe(...args); }
+        disconnect() {}
+      });
+      mockApi(() => Promise.resolve({ data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }) }));
+      render(<ToReview />);
+
+      await screen.findByRole('status', { name: 'Loading certificate preview' });
+      expect(client.get).not.toHaveBeenCalledWith('/api/achievements/view_certificate/7', expect.anything());
+
+      act(() => notify([{ isIntersecting: true }]));
+
+      expect(await screen.findByTitle('Certificate Preview')).toBeInTheDocument();
+      expect(client.get).toHaveBeenCalledWith('/api/achievements/view_certificate/7', expect.anything());
     });
 
     it('shows a loading placeholder until the PDF arrives', async () => {

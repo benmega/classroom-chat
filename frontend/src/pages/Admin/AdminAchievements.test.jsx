@@ -4,6 +4,11 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import AdminAchievements from './AdminAchievements';
 import client from '../../api/client';
 import toast from 'react-hot-toast';
+import { showConfirm } from '../../utils/confirm';
+
+vi.mock('../../utils/confirm', () => ({
+  showConfirm: vi.fn(),
+}));
 
 vi.mock('../../api/client', () => ({
   default: {
@@ -117,6 +122,49 @@ describe('AdminAchievements', () => {
       render(<AdminAchievements />);
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to load achievements.'));
       consoleError.mockRestore();
+    });
+
+    it('offers a retry instead of the empty state when loading fails', async () => {
+      client.get.mockRejectedValueOnce(new Error('down'));
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(<AdminAchievements />);
+      expect(await screen.findByText(/Failed to load achievements\./)).toBeInTheDocument();
+      expect(screen.queryByText('No achievements found.')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+      expect(await screen.findByText('Old Timer')).toBeInTheDocument();
+      consoleError.mockRestore();
+    });
+  });
+
+  describe('leaving the form', () => {
+    it('goes straight back when nothing was typed', async () => {
+      await openAddForm();
+      fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
+      expect(await screen.findByRole('button', { name: /Add Achievement/i })).toBeInTheDocument();
+      expect(showConfirm).not.toHaveBeenCalled();
+    });
+
+    it('asks before dropping typed edits and stays when declined', async () => {
+      await openAddForm();
+      fillAddForm();
+      showConfirm.mockResolvedValueOnce(false);
+
+      fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
+
+      await waitFor(() => expect(showConfirm).toHaveBeenCalled());
+      expect(screen.getByLabelText(/Achievement Name/i)).toHaveValue('Master Coder');
+    });
+
+    it('goes back when the discard is confirmed', async () => {
+      await openAddForm();
+      fillAddForm();
+      showConfirm.mockResolvedValueOnce(true);
+
+      fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
+
+      expect(await screen.findByRole('button', { name: /Add Achievement/i })).toBeInTheDocument();
     });
   });
 
