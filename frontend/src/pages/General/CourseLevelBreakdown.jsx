@@ -14,6 +14,7 @@ import { safeDate } from '../../utils/formatters';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useAuthStore from '../../store/useAuthStore';
 import useMediaQuery from '../../hooks/useMediaQuery';
+import useGoBack from '../../hooks/useGoBack';
 
 const COURSE_CONCEPTS = {
     'cc-junior': {
@@ -139,6 +140,8 @@ const CourseLevelBreakdown = () => {
     useDocumentTitle('Level breakdown');
     const location = useLocation();
     const navigate = useNavigate();
+    // Opened directly there is no previous page: go to this student's progress tree
+    const goBack = useGoBack(location.pathname.replace(/\/breakdown\/?$/, ''));
     const { slug } = useParams();
     const { user: authUser } = useAuthStore();
     const isPhone = useMediaQuery('(max-width: 800px)');
@@ -146,6 +149,7 @@ const CourseLevelBreakdown = () => {
 
     const [userObj, setUserObj] = useState(location.state?.userObj || null);
     const [projects, setProjects] = useState([]);
+    const [projectsFailed, setProjectsFailed] = useState(false);
 
     const is3D = selectedNode?.domain === '3d-modeling';
     const nodeConfig = ALIGNED_NODES.find(n => n.id === selectedNode?.id);
@@ -186,14 +190,17 @@ const CourseLevelBreakdown = () => {
                 const aliases = nodeAliasKey.split('|');
                 setProjects(templates.filter(t => t.chapter && matchCourse(t.chapter, aliases)));
             })
-            .catch(err => console.error('Failed to fetch project templates', err));
+            .catch(err => {
+                console.error('Failed to fetch project templates', err);
+                if (!cancelled) setProjectsFailed(true);
+            });
         return () => { cancelled = true; };
     }, [is3D, nodeAliasKey]);
 
     if (!selectedNode) {
         return (
             <div className="course-progress-container breakdown-empty p-2rem">
-                <button className="back-button mb-2rem" onClick={() => navigate(-1)}>
+                <button className="back-button mb-2rem" onClick={goBack}>
                     <ArrowLeft size={20} />
                     <span>Back</span>
                 </button>
@@ -236,6 +243,7 @@ const CourseLevelBreakdown = () => {
             }
         });
     }
+    const noProjectsText = projectsFailed ? 'Could not load projects' : 'Projects coming soon';
     const nextProject = is3D && nextLevel ? findProjectForLevel(nextLevel, projects) : null;
 
     // The student's own project for a template (null when not started) and its status label.
@@ -261,7 +269,7 @@ const CourseLevelBreakdown = () => {
 
     return (
         <div className="course-progress-container breakdown-page-wrapper p-2rem">
-            <button className="back-button mb-2rem cursor-pointer" onClick={() => navigate(-1)}>
+            <button className="back-button mb-2rem cursor-pointer" onClick={goBack}>
                 <ArrowLeft size={20} />
                 <span>Back</span>
             </button>
@@ -316,10 +324,14 @@ const CourseLevelBreakdown = () => {
                                 <span className="font-semibold text-primary text-md">{nextLevel.name}</span>
                                 <span className="text-secondary text-xs">{is3D ? 'Project' : 'Level'} {nextLevelIndex + 1} of {levels.length}</span>
                             </div>
+                        ) : totalLevelsCount === 0 ? (
+                            <p className="text-muted text-center p-1rem bg-surface-sec radius-md m-0">
+                                {is3D ? noProjectsText : 'No levels yet'}
+                            </p>
                         ) : (
                             <div className="breakdown-done-box text-center p-1-5rem bg-success-subtle radius-md border-success" style={{ borderColor: '#10b981' }}>
                                 <Trophy className="text-success mb-0-5rem" size={32} />
-                                <h4 className={`m-0 text-success font-bold ${is3D && totalLevelsCount === 0 ? '' : 'breakdown-done-text'}`}>{is3D && totalLevelsCount === 0 ? 'Projects coming soon' : '100% Done'}</h4>
+                                <h4 className="m-0 text-success font-bold breakdown-done-text">100% Done</h4>
                             </div>
                         )}
 
@@ -376,7 +388,8 @@ const CourseLevelBreakdown = () => {
                             >
                                 <Play size={18} fill="currentColor" />
                                 <span>Continue</span>
-                                <ExternalLink size={16} />
+                                <ExternalLink size={16} aria-hidden="true" />
+                                <span className="cpt-sr-only">(opens in new tab)</span>
                             </a>
                         )}
                     </div>
@@ -553,7 +566,7 @@ const CourseLevelBreakdown = () => {
                         })
                     ) : (
                         <p className="text-muted text-center p-2rem bg-surface-sec radius-md w-100">
-                            {is3D ? 'Projects coming soon' : 'Empty'}
+                            {is3D ? noProjectsText : 'Empty'}
                         </p>
                     )}
                 </div>

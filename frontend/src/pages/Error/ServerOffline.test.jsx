@@ -78,6 +78,15 @@ describe('ServerOffline', () => {
             expect(bar).toHaveAttribute('aria-valuenow', '50');
         });
 
+        it('moves keyboard focus to the progress view when the button is replaced', async () => {
+            render(<ServerOffline />);
+            wakeButton().focus();
+
+            await clickWake();
+
+            expect(screen.getByRole('status').parentElement).toHaveFocus();
+        });
+
         it('uses VITE_WAKEUP_API_URL when it is set', async () => {
             vi.stubEnv('VITE_WAKEUP_API_URL', 'https://wake.example.test/start');
             render(<ServerOffline />);
@@ -140,6 +149,7 @@ describe('ServerOffline', () => {
 
             expect(screen.getByRole('alert')).toHaveTextContent('Error waking server. Try again soon.');
             expect(wakeButton()).toBeInTheDocument();
+            expect(wakeButton()).toHaveFocus();
         });
 
         it('shows an error when the request rejects', async () => {

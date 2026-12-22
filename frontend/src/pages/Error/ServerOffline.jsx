@@ -35,6 +35,9 @@ const ServerOffline = () => {
   const pollIntervalRef = useRef(null);
   const startTimeRef = useRef(null);
   const wakeRequestRef = useRef(null);
+  const wakeButtonRef = useRef(null);
+  const wakingBoxRef = useRef(null);
+  const hasWokenRef = useRef(false);
 
   const formatTime = (sec) => {
     const mins = Math.floor(sec / 60);
@@ -118,6 +121,16 @@ const ServerOffline = () => {
     }
   };
 
+  // The wake-up button is replaced by the progress view and back again: keep keyboard focus on what is shown
+  useEffect(() => {
+    if (isWakingUp) {
+      hasWokenRef.current = true;
+      wakingBoxRef.current?.focus();
+    } else if (hasWokenRef.current) {
+      wakeButtonRef.current?.focus();
+    }
+  }, [isWakingUp]);
+
   useEffect(() => {
     return () => {
       if (wakeRequestRef.current) wakeRequestRef.current.abort();
@@ -145,6 +158,7 @@ const ServerOffline = () => {
               Wake it up so students can chat and earn ducks!
             </p>
             <button 
+              ref={wakeButtonRef}
               onClick={handleWakeUp}
               className="btn-premium server-offline-btn"
             >
@@ -157,7 +171,7 @@ const ServerOffline = () => {
             )}
           </div>
         ) : (
-          <div className="server-offline-waking-box">
+          <div className="server-offline-waking-box" ref={wakingBoxRef} tabIndex={-1}>
             <div className="server-offline-rocket">
               🚀
             </div>

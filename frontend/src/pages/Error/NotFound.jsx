@@ -4,9 +4,11 @@ import { FileQuestion, Home, ArrowLeft } from 'lucide-react';
 
 import './NotFound.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useGoBack from '../../hooks/useGoBack';
 
 const NotFound = ({ message = "The page or resource you are looking for doesn't exist or has been moved." }) => {
   useDocumentTitle('Page not found');
+  const goBack = useGoBack('/chat');
   return (
     <div className="not-found-container">
       <div className="not-found-card">
@@ -31,11 +33,11 @@ const NotFound = ({ message = "The page or resource you are looking for doesn't 
         <div className="not-found-actions">
           <Link to="/chat" className="not-found-btn-home">
             <Home size={20} />
-            Back to Dashboard
+            Back to Chat
           </Link>
           
           <button 
-            onClick={() => window.history.back()}
+            onClick={goBack}
             className="not-found-btn-back"
           >
             <ArrowLeft size={20} />
