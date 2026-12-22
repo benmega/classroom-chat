@@ -35,14 +35,14 @@ describe('AdminStats', () => {
     expect(card('Online Users')).toHaveTextContent('4');
   });
 
-  it('averages the ducks over all users', () => {
-    renderStats({ ...baseStats, total_ducks: 25, total_users_count: 10 });
+  it('shows the average balance the server worked out', () => {
+    renderStats({ ...baseStats, avg_balance: 2.5 });
 
     expect(card('Avg. Balance')).toHaveTextContent('2.5');
   });
 
-  it('shows a zero average instead of dividing by no users', () => {
-    renderStats({ ...baseStats, total_users_count: 0 });
+  it('shows a zero average when there is none', () => {
+    renderStats({ ...baseStats, total_users_count: 0, avg_balance: 0 });
 
     expect(card('Avg. Balance')).toHaveTextContent('0.0');
     expect(card('Total Users')).toHaveTextContent('0');

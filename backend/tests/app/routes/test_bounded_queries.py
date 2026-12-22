@@ -690,3 +690,14 @@ def test_pending_course_requests_show_the_size_of_each_classroom_of_the_student(
         (mine.id, "Mine", 2)
     ]
     assert empty.id not in {c["id"] for c in pending["student_classrooms"]}
+
+
+def test_dashboard_average_and_top_earners_cover_students_only(client, init_db, sample_admin):
+    UserFactory(duck_balance=6)
+    ParentFactory()
+
+    data = dashboard(client, sample_admin)
+
+    assert data["total_users_count"] == 3
+    assert data["avg_balance"] == pytest.approx(6)
+    assert [e["duck_balance"] for e in data["top_earners"]] == [6]

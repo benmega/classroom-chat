@@ -47,6 +47,8 @@ def dashboard_data():
     active_users = 0
     total_ducks = 0
     pending_users = 0
+    student_count = 0
+    student_ducks = 0
     user_distribution = {
         "active_students": 0,
         "inactive_students": 0,
@@ -60,6 +62,8 @@ def dashboard_data():
         if is_online:
             active_users += role_count
         if role == "student":
+            student_count += role_count
+            student_ducks += role_ducks or 0
             user_distribution["active_students" if is_online else "inactive_students"] += role_count
         elif role == "parent":
             user_distribution["parents"] += role_count
@@ -68,6 +72,7 @@ def dashboard_data():
 
     top_earners = (
         db.session.query(User.id, User._username, User.nickname, User.duck_balance)
+        .filter(User.role == "student")
         .order_by(User.duck_balance.desc(), User.id)
         .limit(TOP_EARNERS_COUNT)
         .all()
@@ -154,6 +159,7 @@ def dashboard_data():
         "pending_users_count": pending_users,
         "ducks_earned_this_week": ducks_earned_week,
         "total_users_count": total_users_count,
+        "avg_balance": student_ducks / student_count if student_count else 0,
         "user_distribution": user_distribution,
         "top_earners": [
             {
