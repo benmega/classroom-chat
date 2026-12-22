@@ -362,7 +362,8 @@
     flex-shrink: 0;
 }
 
-.chat-message-group:hover .delete-message-btn {
+.chat-message-group:hover .delete-message-btn,
+.delete-message-btn:focus-visible {
     opacity: 1;
 }
 
