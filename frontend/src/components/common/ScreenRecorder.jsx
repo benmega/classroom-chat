@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Mic, MicOff, Settings, Monitor, Play, Pause, Square, Video } from 'lucide-react';
 import SetupTestRecorder from './SetupTestRecorder';
+import { showConfirm } from '../../utils/confirm';
 import './ScreenRecorder.css';
 
 class ScreenRecorderCore {
@@ -25,6 +26,10 @@ class ScreenRecorderCore {
     this.onTimerUpdate = onTimerUpdate;
     this.screenVideo = null;
     this.camVideo = null;
+    this.stopping = false;
+    this.discarded = false;
+    this.resolveResult = null;
+    this.error = null;
   }
 
   getQualityConstraints() {
@@ -93,6 +98,7 @@ class ScreenRecorderCore {
       if (this.onStatusChange) this.onStatusChange('Initializing...');
       const qualityConstraints = this.getQualityConstraints();
       this.screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { ...qualityConstraints, frameRate: 30 }, audio: false });
+      if (this.discarded) { this.cleanup(); return null; }
       
       try {
         this.camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: this.settings.includeMicrophone });
@@ -100,6 +106,7 @@ class ScreenRecorderCore {
         console.warn("Could not get camera/mic stream", e);
         // Fallback or handle failure
       }
+      if (this.discarded) { this.cleanup(); return null; }
 
       this.screenVideo = document.createElement('video');
       this.screenVideo.srcObject = this.screenStream;
@@ -115,6 +122,7 @@ class ScreenRecorderCore {
         this.camVideo.playsInline = true;
         await this.camVideo.play();
       }
+      if (this.discarded) { this.cleanup(); return null; }
 
       this.canvas = document.createElement('canvas');
       const settings = this.screenStream.getVideoTracks()[0].getSettings();
@@ -171,7 +179,9 @@ class ScreenRecorderCore {
       
       // Return a promise that resolves with the blob when recording stops
       return new Promise((resolve) => {
+        this.resolveResult = resolve;
         this.mediaRecorder.onstop = () => {
+          this.resolveResult = null;
           this.cleanup();
           if (this.recordedChunks.length === 0) {
             if (this.onStatusChange) this.onStatusChange('Recording Error: No data');
@@ -188,7 +198,7 @@ class ScreenRecorderCore {
 
     } catch (e) {
       console.error(e); 
-      if (this.onStatusChange) this.onStatusChange('Error: ' + e.message); 
+      this.error = e;
       this.cleanup();
       return null;
     }
@@ -196,6 +206,7 @@ class ScreenRecorderCore {
 
   stopRecording() { 
     if(this.mediaRecorder && this.isRecording){ 
+      this.stopping = true;
       this.mediaRecorder.stop(); 
       this.isRecording=false; 
       this.stopTimer(); 
@@ -218,7 +229,27 @@ class ScreenRecorderCore {
     }
   }
 
+  // Ends the take without delivering it: stops the recorder and every track, and settles begin() with null
+  abort() {
+    // A take already being finished is delivered, not discarded
+    if (this.stopping) return;
+    this.discarded = true;
+    const resolve = this.resolveResult;
+    this.resolveResult = null;
+    this.cleanup();
+    if (resolve) resolve(null);
+  }
+
   cleanup() {
+    if (this.mediaRecorder) {
+      this.mediaRecorder.onstop = null;
+      this.mediaRecorder.ondataavailable = null;
+      if (this.mediaRecorder.state && this.mediaRecorder.state !== 'inactive') {
+        try { this.mediaRecorder.stop(); } catch (e) { console.warn('Could not stop the recorder', e); }
+      }
+    }
+    this.stopTimer();
+    if (this.canvasStream) this.canvasStream.getTracks().forEach(t => t.stop());
     if (this.animationFrameId) { clearTimeout(this.animationFrameId); this.animationFrameId = null; }
     if (this.screenStream) this.screenStream.getTracks().forEach(t => t.stop()); this.screenStream = null;
     if (this.camStream) this.camStream.getTracks().forEach(t => t.stop()); this.camStream = null;
@@ -227,6 +258,20 @@ class ScreenRecorderCore {
     this.isRecording = false; this.isPaused = false; this.mediaRecorder = null; this.canvas = null; this.ctx = null; this.canvasStream = null; this.combinedStream = null;
   }
 }
+
+const describeStartError = (error) => {
+  if (!error) return 'Nothing was recorded. Try again.';
+  switch (error.name) {
+    case 'NotAllowedError':
+    case 'AbortError':
+    case 'SecurityError':
+      return 'Screen sharing was cancelled or not allowed. Choose a screen or window to record.';
+    case 'NotFoundError':
+      return 'No screen to share was found.';
+    default:
+      return 'Could not start the recording. Try again.';
+  }
+};
 
 const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
   const [stage, setStage] = useState('setup'); // 'setup' | 'test' | 'recording'
@@ -240,6 +285,7 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
   const [status, setStatus] = useState('');
   const [timer, setTimer] = useState('00:00');
   const [isPaused, setIsPaused] = useState(false);
+  const [startError, setStartError] = useState('');
   
   const recorderRef = useRef(null);
   const previewVideoRef = useRef(null);
@@ -248,7 +294,7 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
   useEffect(() => {
     if (!isOpen) {
       if (recorderRef.current) {
-        recorderRef.current.cleanup();
+        recorderRef.current.abort();
         recorderRef.current = null;
       }
       setTimeout(() => setStage('setup'), 0);
@@ -257,7 +303,8 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        onClose();
+        // A take in progress (or starting) is only ended by the X, after a confirmation
+        if (!recorderRef.current) onClose();
       } else if (e.key === 'Tab') {
         if (!modalRef.current) return;
         const focusableElements = modalRef.current.querySelectorAll(
@@ -308,16 +355,37 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
   if (!isOpen) return null;
 
   const handleStartRecording = async () => {
+    setStartError('');
+    setIsPaused(false);
     setStage('recording');
-    recorderRef.current = new ScreenRecorderCore(settings, setStatus, setTimer);
+    const recorder = new ScreenRecorderCore(settings, setStatus, setTimer);
+    recorderRef.current = recorder;
     
     // We need to wait for the next render for previewVideoRef to be available
     setTimeout(async () => {
-      const blob = await recorderRef.current.begin(previewVideoRef.current);
+      const blob = await recorder.begin(previewVideoRef.current);
       if (blob) {
         onRecordingComplete(blob);
+      } else if (!recorder.discarded && recorderRef.current === recorder) {
+        recorderRef.current = null;
+        setStartError(describeStartError(recorder.error));
+        setStage('setup');
       }
     }, 100);
+  };
+
+  const handleClose = async () => {
+    const recorder = recorderRef.current;
+    if (recorder && recorder.isRecording) {
+      const discard = await showConfirm('The recording so far will be lost.', {
+        title: 'Discard recording?',
+        confirmText: 'Discard',
+        destructive: true,
+      });
+      if (!discard) return;
+    }
+    if (recorder) recorder.abort();
+    onClose();
   };
 
   const handleStopRecording = () => {
@@ -370,7 +438,7 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
   };
 
   const modalContent = (
-    <div className="screen-recorder-modal-overlay" onClick={onClose} role="presentation">
+    <div className="screen-recorder-modal-overlay" onClick={() => { if (stage !== 'recording') onClose(); }} role="presentation">
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events */}
       <div 
         className="screen-recorder-modal" 
@@ -385,7 +453,7 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
           <h1 id="screen-recorder-title">
             {stage === 'setup' ? 'Screen + Camera Setup' : stage === 'test' ? 'Test Camera + Mic' : status || 'Recording...'}
           </h1>
-          <button className="screen-recorder-close-btn" onClick={onClose} aria-label="Close recorder"><X size={32} /></button>
+          <button className="screen-recorder-close-btn" onClick={handleClose} aria-label="Close recorder"><X size={32} /></button>
         </header>
 
         {stage === 'setup' ? (
@@ -448,6 +516,7 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
                 </div>
               </div>
               
+              {startError && <p className="setup-test-error" role="alert">{startError}</p>}
               <button onClick={handleStartRecording} className="btn-record">RECORD</button>
               <button type="button" onClick={() => setStage('test')} className="btn-test-setup">
                 <Video size={18} /> Test camera + mic first
