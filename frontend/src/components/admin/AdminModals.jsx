@@ -3,6 +3,7 @@ import { Eye, EyeOff, Key, Copy, RefreshCw, HelpCircle, Printer } from 'lucide-r
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
 import SmartImage from '../common/SmartImage';
+import ConnectionQr from './ConnectionQr';
 import DuckIcon from '../Icons/DuckIcon';
 import { getApiUrl } from '../../utils/apiUrl';
 
@@ -259,8 +260,7 @@ export const AddBannedWordModal = ({ isOpen, onClose, onSubmit, newWord, setNewW
     </Modal>
 );
 
-export const ManageChildrenModal = ({ isOpen, onClose, parent, users, parentChildren, onToggleLink, loading }) => {
-    const students = users.filter(u => u.role === 'student');
+export const ManageChildrenModal = ({ isOpen, onClose, parent, students = [], parentChildren, onToggleLink, loading }) => {
     const childIds = new Set(parentChildren.map(c => c.id));
 
     return (
@@ -314,16 +314,13 @@ export const ManageChildrenModal = ({ isOpen, onClose, parent, users, parentChil
 export const ConnectionCardModal = ({ isOpen, onClose, student, connectionCode }) => {
     if (!student || !connectionCode) return null;
 
-    const qrData = encodeURIComponent(`${window.location.origin}/parent/connect?code=${connectionCode}`);
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${qrData}`;
-
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Connection Card">
             <div className="connection-card-container text-center p-1rem">
                 <div className="connection-card-preview">
                     <h3 className="m-0 mb-xs text-slate-800">{student.nickname || student.username}</h3>
                     <div className="text-sm text-muted mb-md">@{student.username}</div>
-                    <img src={qrUrl} alt="QR Code" className="w-150px h-150px" />
+                    <ConnectionQr code={connectionCode} alt="QR Code" className="w-150px h-150px" />
                     <div className="connection-code-container mt-md">
                         <span className="text-sm text-muted d-block mb-4px">Connection Code</span>
                         <span className="connection-code-text">{connectionCode}</span>
@@ -382,15 +379,12 @@ export const BulkConnectionCardsModal = ({ isOpen, onClose, classroomCards = [],
                         {/* On-screen preview and print container */}
                         <div className="bulk-cards-print-container">
                             {classroomCards.map(card => {
-                                const qrData = encodeURIComponent(`${window.location.origin}/parent/connect?code=${card.connection_code}`);
-                                const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${qrData}`;
-
                                 return (
                                     <div key={card.id} className="bulk-print-card">
                                         <h3 className="card-student-name mb-2px">{card.nickname || card.username}</h3>
                                         <div className="text-0-85rem text-muted mb-0-75rem text-center break-all">@{card.username}</div>
                                         <div className="card-qr-wrapper">
-                                            <img src={qrUrl} alt={`QR Code for ${card.username}`} className="card-qr-img" />
+                                            <ConnectionQr code={card.connection_code} alt={`QR Code for ${card.username}`} className="card-qr-img" />
                                         </div>
                                         <div className="card-code-wrapper">
                                             <span className="card-code-label">Connection Code</span>
@@ -688,10 +682,13 @@ export const EnrollStudentModal = ({
         return name.includes(query) || handle.includes(query);
     });
 
+    // A selection the search has filtered out is not submitted.
+    const visibleSelectedId = filteredStudents.some(s => s.id.toString() === selectedStudentId) ? selectedStudentId : '';
+
     const handleEnrollSubmit = (e) => {
         e.preventDefault();
-        if (!selectedStudentId) return;
-        onEnroll(selectedStudentId);
+        if (!visibleSelectedId) return;
+        onEnroll(visibleSelectedId);
     };
 
     const handleCopyCode = () => {
@@ -791,7 +788,7 @@ export const EnrollStudentModal = ({
                         <button 
                             type="submit" 
                             className="enroll-modal-btn-invite"
-                            disabled={loading || !selectedStudentId}
+                            disabled={loading || !visibleSelectedId}
                             name="Enroll Student"
                         >
                             {loading ? 'Enrolling...' : 'Invite'}

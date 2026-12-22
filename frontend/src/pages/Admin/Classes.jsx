@@ -292,6 +292,8 @@ const Classes = () => {
                 {classrooms.length > 0 ? (
                     <div className="classes-grid" aria-label="Classroom Directory Grid">
                         {classrooms.map((c, index) => (
+                            // The title link is the keyboard path; the card click is for the mouse
+                            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                             <div
                                 data-testid="class-card"
                                 className={`class-card ${draggedIndex === index ? 'is-dragging' : ''} ${dragOverIndex === index ? 'drag-over' : ''}`}
@@ -325,15 +327,6 @@ const Classes = () => {
                                 onClick={() => {
                                     if (isDraggingRef.current) return;
                                     navigate(`/admin/classes/${c.id}`);
-                                }}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                        if (e.target === e.currentTarget) {
-                                            navigate(`/admin/classes/${c.id}`);
-                                        }
-                                    }
                                 }}
                             >
                                 <div data-testid="class-card" className="class-card-header">

@@ -12,6 +12,7 @@ import pytest
 from application.extensions import db
 from application.models.duck_transaction import DuckTransaction
 from application.models.quiz import Quiz, QuizAssignment, QuizAttempt, QuizQuestion, QuizReward
+from application.routes import quiz_routes
 from application.utilities.helper_functions import utcnow_naive
 from tests.factories import AdminFactory, ClassroomFactory, ParentFactory, UserFactory
 
@@ -1089,6 +1090,26 @@ def test_admin_results_filter_by_quiz_status_and_classroom(client, admin, studen
     first = client.get("/api/quizzes/admin/results?status=submitted").get_json()["data"]["results"][1]
     assert first["student"]["id"] == student.id
     assert first["correct"] == 1
+
+
+def test_admin_results_flag_a_list_cut_at_the_limit(client, admin, monkeypatch):
+    make_quiz("quiz-one")
+    ids = [submitted_attempt(client, UserFactory(), {}) for _ in range(3)]
+    login(client, admin)
+
+    full = data(client.get("/api/quizzes/admin/results"))
+    assert full["truncated"] is False
+    assert len(full["results"]) == 3
+
+    monkeypatch.setattr(quiz_routes, "RESULTS_LIMIT", 2)
+    cut = data(client.get("/api/quizzes/admin/results"))
+    assert cut["truncated"] is True
+    assert [r["id"] for r in cut["results"]] == [ids[2], ids[1]]
+
+    monkeypatch.setattr(quiz_routes, "RESULTS_LIMIT", 3)
+    exact = data(client.get("/api/quizzes/admin/results"))
+    assert exact["truncated"] is False
+    assert len(exact["results"]) == 3
 
 
 def test_admin_results_reject_an_unknown_status(client, admin):

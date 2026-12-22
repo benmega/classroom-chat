@@ -69,7 +69,7 @@ Assignment: a test with no assignment rows is open to every student. With rows, 
 
 Creating a test: `/admin/tests/new` (`POST /api/quizzes/admin`) takes a title, description and questions with 2-8 lettered options, an answer, an optional topic (default "General") and explanation, up to 200 questions. A JSON or CSV file can be imported into the form (`testImportParser.js`). The slug is made from the title (`-2`, `-3` if taken). A new test is inactive, so assign it and switch it on. It has no diagrams.
 
-Results table: student, test, score, %, time, submitted date or "In progress", delete. Filters: test and status. The API returns the 500 newest attempts (`RESULTS_LIMIT`) and also takes `classroom_id`, which the page does not use.
+Results table: student, test, score, %, time, submitted date or "In progress", delete. Filters: test and status. The API returns the 500 newest attempts (`RESULTS_LIMIT`) with a `truncated` flag, which the page shows as a last row, and also takes `classroom_id`, which the page does not use.
 
 CSV: exports the rows shown (filters apply) as `test_results.csv` with Student, Username, Test, Correct, Total, Percent, Seconds, Submitted. Papa Parse `escapeFormulae: true` prefixes cells starting with `=`, `+`, `-` or `@`.
 
@@ -101,7 +101,7 @@ Blueprint `quiz_bp` (`routes/quiz_routes.py`) at `/api/quizzes`, login required;
 | `GET /students/<id>/attempts` | admin, observer, linked parent | A student's attempt summaries, newest first |
 | `GET /admin`, `POST /admin` | admin | List with settings and counts; create |
 | `PATCH /admin/<slug>`, `PUT /admin/<slug>/assignments` | admin | Settings; assignment |
-| `GET /admin/results` | admin | Query `quiz`, `status`, `classroom_id`; 500 newest |
+| `GET /admin/results` | admin | Query `quiz`, `status`, `classroom_id`; 500 newest, `truncated` flag |
 | `DELETE /admin/attempts/<id>` | admin | Delete an attempt |
 
 ## 9. Seed data

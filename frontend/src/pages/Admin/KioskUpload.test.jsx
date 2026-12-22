@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import KioskUpload from './KioskUpload';
 import client from '../../api/client';
 import toast from 'react-hot-toast';
@@ -103,6 +103,8 @@ describe('KioskUpload Component', () => {
     });
 
     describe('on a phone', () => {
+        afterEach(() => vi.restoreAllMocks());
+
         const openPicker = async () => {
             vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile');
             const { container } = render(<KioskUpload />);
@@ -130,6 +132,25 @@ describe('KioskUpload Component', () => {
             finish({ data: { success: true } });
             await waitFor(() => expect(screen.getByText('Alice').closest('.kiosk-card')).not.toHaveClass('uploading'));
         });
+    });
+
+    it('keeps the next student picked while an earlier upload finishes', async () => {
+        let finishFirst;
+        client.post.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
+        client.post.mockResolvedValueOnce({ data: { success: true } });
+
+        render(<KioskUpload />);
+        fireEvent.click(await screen.findByText('Alice'));
+        fireEvent.click(await screen.findByText('Mock Capture'));
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
+
+        fireEvent.click(screen.getByText('Bob'));
+        finishFirst({ data: { success: true } });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        fireEvent.click(screen.getByText('Mock Capture'));
+
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(2));
+        expect(client.post.mock.calls[1][1].get('student_id')).toBe('2');
     });
 
     it('shows the reason the server gives when the classroom cannot be loaded', async () => {

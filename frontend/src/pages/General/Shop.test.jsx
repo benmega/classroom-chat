@@ -362,8 +362,8 @@ describe('Shop', () => {
       expect(await previewAvatar('https://cdn.example.com/me.png')).toBe('https://cdn.example.com/me.png');
     });
 
-    it('falls back to a generated avatar when the user has no picture URL', async () => {
-      expect(await previewAvatar(undefined)).toContain('ui-avatars.com/api/?name=testuser');
+    it('falls back to the bundled default avatar when the user has no picture URL', async () => {
+      expect(await previewAvatar(undefined)).toBe('/static/images/Default_pfp.jpg');
     });
   });
 

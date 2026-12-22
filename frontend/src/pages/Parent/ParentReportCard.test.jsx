@@ -79,54 +79,6 @@ describe('ParentReportCard Component', () => {
         serve();
     });
 
-    it.skip('renders report header with accessible options button', async () => {
-        render(
-            <MemoryRouter initialEntries={['/parent/report/1']}>
-                <Routes>
-                    <Route path="/parent/report/:studentId" element={<ParentReportCard />} />
-                </Routes>
-            </MemoryRouter>
-        );
-
-        const studentName = await screen.findByText('Bob');
-        expect(studentName).toBeInTheDocument();
-
-        const optionsBtn = screen.getByRole('button', { name: /Options for Bob/i });
-        expect(optionsBtn).toBeInTheDocument();
-        expect(optionsBtn).toHaveAttribute('aria-expanded', 'false');
-    });
-
-    it.skip('opens options dropdown and triggers disconnect modal', async () => {
-        client.post.mockResolvedValueOnce({ data: { message: 'Successfully disconnected from Bob.' } });
-
-        render(
-            <MemoryRouter initialEntries={['/parent/report/1']}>
-                <Routes>
-                    <Route path="/parent/report/:studentId" element={<ParentReportCard />} />
-                    <Route path="/parent/dashboard" element={<div>Parent Dashboard Page</div>} />
-                </Routes>
-            </MemoryRouter>
-        );
-
-        const optionsBtn = await screen.findByRole('button', { name: /Options for Bob/i });
-        fireEvent.click(optionsBtn);
-
-        const disconnectBtn = screen.getByRole('menuitem', { name: /Disconnect Bob/i });
-        fireEvent.click(disconnectBtn);
-
-        const modalTitle = screen.getByRole('heading', { name: /Disconnect Student/i });
-        expect(modalTitle).toBeInTheDocument();
-
-        const confirmBtn = screen.getByRole('button', { name: 'Disconnect Student' });
-        fireEvent.click(confirmBtn);
-
-        await waitFor(() => {
-            expect(client.post).toHaveBeenCalledWith('/api/parents/disconnect/1');
-            
-            expect(screen.getByText('Parent Dashboard Page')).toBeInTheDocument();
-        });
-    });
-
     it('clears an error when another child is opened', async () => {
         client.get.mockImplementation((url) => {
             if (url.includes('/student/1/report')) return Promise.reject(new Error('boom'));

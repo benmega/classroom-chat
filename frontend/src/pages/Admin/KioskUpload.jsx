@@ -67,6 +67,7 @@ const KioskUpload = () => {
     const uploadNoteFile = async (file, studentId) => {
         if (!file || !studentId) {
             setUploadingFor(null);
+            if (file) toast.error('Pick a student first.');
             return;
         }
         setUploadingFor(studentId);
@@ -88,7 +89,8 @@ const KioskUpload = () => {
         } catch (error) {
             console.error('Upload error:', error);
         } finally {
-            setUploadingFor(null);
+            // Another student may have been picked while this upload ran; leave that choice alone.
+            setUploadingFor(current => (current === studentId ? null : current));
             if (fileInputRef.current) {
                 fileInputRef.current.value = '';
             }

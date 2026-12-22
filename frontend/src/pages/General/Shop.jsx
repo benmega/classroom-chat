@@ -363,7 +363,7 @@ const Shop = () => {
                                                 '--border-color': borderColor || 'var(--accent-color)'
                                             }}
                                         >
-                                            <img src={`https://ui-avatars.com/api/?name=${user?.username || 'User'}&background=random`} alt="Avatar" />
+                                            <img src="/static/images/Default_pfp.jpg" alt="Avatar" />
                                         </div>
                                         {item.is_purchased && (
                                             <div style={{ marginTop: '15px', width: '100%' }}>
@@ -438,7 +438,7 @@ const Shop = () => {
                                             ></div>
                                             <div className="mini-header-content">
                                                 <div className="mini-avatar">
-                                                    <img src={user?.profile_picture_url ? getApiUrl(user.profile_picture_url) : `https://ui-avatars.com/api/?name=${user?.username || 'User'}&background=random`} alt="Avatar" />
+                                                    <img src={user?.profile_picture_url ? getApiUrl(user.profile_picture_url) : '/static/images/Default_pfp.jpg'} alt="Avatar" />
                                                 </div>
                                                 <div className="mini-info">
                                                     <div className="mini-name">{user?.nickname || user?.username || 'Student'}</div>

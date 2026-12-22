@@ -1170,8 +1170,6 @@
     }
 
     .to-review-page .review-tab-item:not(.active) .tab-label-group > span,
-    .to-review-page .reward-field .field-label,
-    .to-review-page .btn-generate-comment .btn-label,
     .to-review-page .project-review-card .card-actions .btn-label {
         position: absolute;
         width: 1px;
@@ -1343,6 +1341,7 @@
     }
 
     .to-review-page .feedback-label-row {
+        flex-wrap: wrap;
         margin-bottom: 8px;
     }
 

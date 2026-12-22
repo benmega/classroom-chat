@@ -144,6 +144,7 @@ describe('useAdminUserActions', () => {
             expect(formData.get('ducks')).toBe('5');
             expect(formData.get('role')).toBe('student');
             expect(onSuccess).toHaveBeenCalledTimes(1);
+            expect(toast.success).toHaveBeenCalledWith('User created.');
             expect(setFormErrors).toHaveBeenCalledWith({});
             expect(setFormLoading.mock.calls).toEqual([[true], [false]]);
         });
@@ -282,9 +283,9 @@ describe('useAdminUserActions', () => {
     });
 
     describe.each([
-        ['adjustDucks', '/api/admin/adjust_ducks', 'Failed to adjust ducks.'],
-        ['adjustPackets', '/api/admin/adjust_packets', 'Failed to adjust packets.'],
-    ])('%s', (name, endpoint, fallback) => {
+        ['adjustDucks', '/api/admin/adjust_ducks', 'Failed to adjust ducks.', 'Ducks adjusted.'],
+        ['adjustPackets', '/api/admin/adjust_packets', 'Failed to adjust packets.', 'Packets adjusted.'],
+    ])('%s', (name, endpoint, fallback, success) => {
         it('posts the form and reports success', async () => {
             client.post.mockResolvedValueOnce({ data: { success: true } });
             const actions = setup();
@@ -296,6 +297,7 @@ describe('useAdminUserActions', () => {
             expect(ok).toBe(true);
             expect(client.post).toHaveBeenCalledWith(endpoint, formData);
             expect(onSuccess).toHaveBeenCalledTimes(1);
+            expect(toast.success).toHaveBeenCalledWith(success);
             expect(setFormErrors).toHaveBeenCalledWith({});
         });
 
@@ -352,6 +354,7 @@ describe('useAdminUserActions', () => {
             expect(ok).toBe(true);
             expect(client.post).toHaveBeenCalledWith('/api/admin/reset_password', { username: 'kid', new_password: 'secret' });
             expect(onSuccess).toHaveBeenCalledTimes(1);
+            expect(toast.success).toHaveBeenCalledWith('Password reset.');
         });
 
         it.each([
@@ -408,6 +411,7 @@ describe('useAdminUserActions', () => {
             expect(url).toBe('/api/admin/remove_user');
             expect(body.get('username')).toBe('kid');
             expect(onSuccess).toHaveBeenCalledTimes(1);
+            expect(toast.success).toHaveBeenCalledWith('User removed.');
         });
 
         it('does nothing when the confirmation is cancelled', async () => {

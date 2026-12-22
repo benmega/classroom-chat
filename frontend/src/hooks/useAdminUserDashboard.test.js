@@ -552,6 +552,37 @@ describe('useAdminUserDashboard', () => {
         expect(result.current.user.nickname).toBe('newnick');
     });
 
+    it('resolves handleUpdateUser to the saved user, or null when the save fails', async () => {
+        client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student' } } });
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        client.put.mockResolvedValueOnce({ data: { message: 'ok', user: { id: 1, nickname: 'n' } } });
+        let saved;
+        await act(async () => { saved = await result.current.handleUpdateUser({ nickname: 'n' }); });
+        expect(saved).toEqual({ id: 1, nickname: 'n' });
+
+        client.put.mockRejectedValueOnce(new Error('boom'));
+        await act(async () => { saved = await result.current.handleUpdateUser({ nickname: 'x' }); });
+        expect(saved).toBeNull();
+    });
+
+    it('refreshes after an action without the skeleton and stays on the page when the refresh fails', async () => {
+        client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student' } } });
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+        expect(result.current.isLoading).toBe(false);
+
+        client.get.mockRejectedValue(new Error('offline'));
+        await act(async () => { await result.current.handleApproveUser(); });
+
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.user).toEqual({ id: 1, role: 'student' });
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledWith('Failed to refresh user details.');
+    });
+
     it.each([
         ['refunds the packets', true, { has_auto_claimer: false, refund_packets: true }],
         ['keeps the packets', 'alt', { has_auto_claimer: false, refund_packets: false }],

@@ -81,7 +81,7 @@ describe('AdminAssignProject', () => {
         fireEvent.change(searchInput, { target: { value: 'test' } });
         
         await waitFor(() => {
-            expect(client.get).toHaveBeenCalledWith(expect.stringContaining('/api/admin/users?search=test'));
+            expect(client.get).toHaveBeenCalledWith(expect.stringContaining('/api/admin/users?role=student&search=test'));
         });
         
         await waitFor(() => {
@@ -170,6 +170,7 @@ describe('AdminAssignProject', () => {
         });
         
         expect(mockNavigate).toHaveBeenCalledWith('/admin/to-review');
+        expect(toast.success).toHaveBeenCalledWith('Project assigned to Test User.');
     });
 
     it('navigates between tabs and updates form values from standard project', async () => {
@@ -200,6 +201,58 @@ describe('AdminAssignProject', () => {
         // Code Tab
         fireEvent.click(screen.getByText('Code Showcase'));
         expect(screen.getByPlaceholderText(/def my_awesome_logic/)).toHaveValue('code');
+    });
+
+    describe('student search', () => {
+        const openPage = async () => {
+            client.get.mockResolvedValueOnce({ data: { status: 'success', data: { templates: {} } } });
+            renderWithRouter(<AdminAssignProject />);
+            await waitFor(() => expect(client.get).toHaveBeenCalledWith('/api/project-templates'));
+        };
+
+        it('says so when no student matches', async () => {
+            await openPage();
+            client.get.mockResolvedValueOnce({ data: { users: [] } });
+            fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'nobody' } });
+
+            expect(await screen.findByText('No students found')).toBeInTheDocument();
+        });
+
+        it('says so when the search fails', async () => {
+            await openPage();
+            client.get.mockRejectedValueOnce(new Error('down'));
+            fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'nobody' } });
+
+            expect(await screen.findByText('Search failed')).toBeInTheDocument();
+        });
+
+        it('drops an answer that arrives after the query changed', async () => {
+            await openPage();
+            let answerFirst;
+            client.get.mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }));
+            const input = screen.getByPlaceholderText(/search/i);
+            fireEvent.change(input, { target: { value: 'ann' } });
+            await waitFor(() => expect(client.get).toHaveBeenCalledWith(expect.stringContaining('search=ann')));
+
+            fireEvent.change(input, { target: { value: 'a' } });
+            answerFirst({ data: { users: [{ id: 7, username: 'ann', nickname: 'Ann' }] } });
+
+            await waitFor(() => expect(screen.queryByText('Ann (ann) - #7')).not.toBeInTheDocument());
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(screen.queryByText('Ann (ann) - #7')).not.toBeInTheDocument();
+        });
+    });
+
+    it('returns to the core tab when a required field is missing', async () => {
+        client.get.mockResolvedValueOnce({ data: { status: 'success', data: { templates: {} } } });
+        renderWithRouter(<AdminAssignProject />);
+
+        fireEvent.click(screen.getByText('Code Showcase'));
+        expect(screen.queryByLabelText(/Assign to Student/)).not.toBeInTheDocument();
+        fireEvent.submit(screen.getByRole('button', { name: /Assign Project/ }).closest('form'));
+
+        expect(toast.error).toHaveBeenCalledWith('Please select a student.');
+        expect(screen.getByLabelText(/Assign to Student/)).toBeInTheDocument();
     });
 
     it('shows the reason the server gives when the assignment fails', async () => {

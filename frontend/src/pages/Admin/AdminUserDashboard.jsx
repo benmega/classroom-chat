@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
     ChevronLeft, Shield, Check, Trash2,
     Save, Key, Plus, Copy, Eye, EyeOff, Activity, ExternalLink,
@@ -11,6 +11,7 @@ import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import Modal from '../../components/common/Modal';
 import { getApiUrl } from '../../utils/apiUrl';
+import { formatRelativeTime } from '../../utils/formatters';
 import { PRONOUN_OPTIONS } from '../../utils/pronouns';
 import './AdminUserDashboard.css';
 import { useAdminUserDashboard } from '../../hooks/useAdminUserDashboard';
@@ -21,6 +22,7 @@ import codecombatLogo from '../../assets/codecombat-logo.png';
 import ozariaLogo from '../../assets/ozaria-logo.png';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
+import ConnectionQr from '../../components/admin/ConnectionQr';
 
 const TRACKS = [
     { id: 'cs', label: 'Computer Science', short: 'CS', type: 'image', logo: codecombatLogo, desc: 'Core Programming & Algorithms' },
@@ -39,11 +41,27 @@ const PERKS = [
     { field: 'has_custom_wallpaper', title: 'Custom Wallpaper', desc: 'Unlock custom dashboard backgrounds' }
 ];
 
+const formFromUser = (user) => ({
+    username: user.username || '',
+    nickname: user.nickname || '',
+    pronouns: user.pronouns || '',
+    active_track: user.active_track || 'cs',
+    role: user.role || 'student',
+    bio: user.bio || '',
+    email: user.email || '',
+    can_chat: user.can_chat ?? true,
+    // The API reports admins through `role`; it has no is_admin field.
+    is_admin: user.role === 'admin',
+    is_approved: !!user.is_approved
+});
+
 const AdminUserDashboard = () => {
     useDocumentTitle('User · Admin');
     const isPhone = useMediaQuery('(max-width: 800px)');
     const { userId } = useParams();
     const navigate = useNavigate();
+    // The list the user was opened from; its query string holds the role tab.
+    const usersPath = `/admin/users${useLocation().state?.usersSearch || ''}`;
 
     const {
         user, isLoading, formLoading, parentChildren, connectionCode, allUsers,
@@ -55,7 +73,7 @@ const AdminUserDashboard = () => {
         handleAdjustPackets, handleResetPassword, handleRemoveUser,
         handleApproveUser, handleRejectUser, handleToggleChildLink, handleToggleParentLink,
         handleAssignProjectSubmit, handleUpdateUser, handleTogglePerk, handleGenerateManualCertificate
-    } = useAdminUserDashboard(userId);
+    } = useAdminUserDashboard(userId, usersPath);
 
     const [editForm, setEditForm] = useState({
         username: '',
@@ -71,7 +89,7 @@ const AdminUserDashboard = () => {
     });
 
     const [duckAmountInput, setDuckAmountInput] = useState('');
-    const [activeTab, setActiveTab] = useState('standard');
+    const [chosenTab, setActiveTab] = useState(null);
     const [selectedCertCourse, setSelectedCertCourse] = useState('cs-1');
     const [showAssignProjectModal, setShowAssignProjectModal] = useState(false);
     const [showAwardCertificateModal, setShowAwardCertificateModal] = useState(false);
@@ -79,6 +97,8 @@ const AdminUserDashboard = () => {
     const [testAttempts, setTestAttempts] = useState([]);
 
     const isStudent = user?.role === 'student';
+    // The Standard tab only holds student panels, so other roles open on Account
+    const activeTab = chosenTab ?? (isStudent ? 'standard' : 'account');
     useEffect(() => {
         if (!isStudent) return undefined;
         let cancelled = false;
@@ -94,24 +114,21 @@ const AdminUserDashboard = () => {
         };
     }, [isStudent, userId]);
 
+    // The form follows the user being viewed and the saved profile, not every refetch,
+    // so edits that are not saved yet survive an action on another tab.
     useEffect(() => {
         if (user) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            setEditForm({
-                username: user.username || '',
-                nickname: user.nickname || '',
-                pronouns: user.pronouns || '',
-                active_track: user.active_track || 'cs',
-                role: user.role || 'student',
-                bio: user.bio || '',
-                email: user.email || '',
-                can_chat: user.can_chat ?? true,
-                // The API reports admins through `role`; it has no is_admin field.
-                is_admin: user.role === 'admin',
-                is_approved: !!user.is_approved
-            });
+            setEditForm(formFromUser(user));
         }
-    }, [user]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.id]);
+
+    useEffect(() => {
+        if (user) {
+            setEditForm(prev => ({ ...prev, is_approved: !!user.is_approved }));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.is_approved]);
 
     if (isLoading) {
         return (
@@ -133,10 +150,17 @@ const AdminUserDashboard = () => {
 
 
 
-    const handleToggleChat = () => {
-        const nextState = !editForm.can_chat;
+    const handleToggleChat = async () => {
+        const previous = editForm.can_chat;
+        const nextState = !previous;
         setEditForm(prev => ({ ...prev, can_chat: nextState }));
-        handleUpdateUser({ can_chat: nextState });
+        const saved = await handleUpdateUser({ can_chat: nextState });
+        if (!saved) setEditForm(prev => ({ ...prev, can_chat: previous }));
+    };
+
+    const handleSaveProfile = async () => {
+        const saved = await handleUpdateUser(editForm);
+        if (saved) setEditForm(formFromUser(saved));
     };
 
     const handlePresetDuck = (amount) => {
@@ -190,7 +214,7 @@ const AdminUserDashboard = () => {
             )}
 
             <div className="user-hero-bar">
-                <button type="button" className="btn-icon small hero-back" onClick={() => navigate('/admin/users')} title="Back to Users" aria-label="Back to users">
+                <button type="button" className="btn-icon small hero-back" onClick={() => navigate(usersPath)} title="Back to Users" aria-label="Back to users">
                     <ChevronLeft size={18} aria-hidden="true" />
                 </button>
                 <SmartImage
@@ -210,7 +234,7 @@ const AdminUserDashboard = () => {
                     <div className="hero-meta-badges">
                         <span className={`status-pill ${user.is_online ? 'online' : 'offline'}`}>
                             <span className="status-dot"></span>
-                            {user.is_online ? 'Online Now' : user.last_activity_time ? `Last active ${new Date(user.last_activity_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Offline'}
+                            {user.is_online ? 'Online Now' : user.last_activity_time ? `Last active ${formatRelativeTime(user.last_activity_time)}` : 'Offline'}
                         </span>
                         {user.role === 'student' && recentTrack && (
                             <span className="course-badge" title={`Most Recently Completed: ${recentCourseTitle}`}>
@@ -245,7 +269,7 @@ const AdminUserDashboard = () => {
                     )}
                     <button
                         className="btn-compact action-green save-hero-btn"
-                        onClick={() => handleUpdateUser(editForm)}
+                        onClick={handleSaveProfile}
                         disabled={formLoading}
                     >
                         <Save size={14} /> Save Profile
@@ -297,7 +321,7 @@ const AdminUserDashboard = () => {
 
                             <div className="compact-panel economy-panel">
                                 <div className="panel-head">Balances & Locker</div>
-                                <form onSubmit={handleAdjustDucks} className="economy-row-card">
+                                <form onSubmit={(e) => handleAdjustDucks(e, () => setDuckAmountInput(''))} className="economy-row-card">
                                     <div className="econ-header">
                                         <span className="econ-label">🦆 Ducks</span>
                                         <span className="econ-balance">{formatBaseTen(user.duck_balance)}</span>
@@ -425,6 +449,9 @@ const AdminUserDashboard = () => {
                                     <option value="student">Student</option>
                                     <option value="parent">Parent</option>
                                     <option value="observer">Observer</option>
+                                    {!['student', 'parent', 'observer'].includes(editForm.role) && (
+                                        <option value={editForm.role} disabled>{editForm.role === 'admin' ? 'Administrator' : editForm.role}</option>
+                                    )}
                                 </select>
                             </div>
                         </div>
@@ -546,7 +573,7 @@ const AdminUserDashboard = () => {
                 <div className="print-only">
                     <h2>{user.nickname || user.username}</h2>
                     <div>@{user.username}</div>
-                    <img src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`${window.location.origin}/parent/connect?code=${connectionCode}`)}`} alt="QR" />
+                    <ConnectionQr code={connectionCode} alt="QR" width="200" height="200" />
                     <div>Connection Code: {connectionCode}</div>
                 </div>
             )}

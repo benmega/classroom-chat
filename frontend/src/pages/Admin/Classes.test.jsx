@@ -231,19 +231,6 @@ describe('Classes Admin Page', () => {
             expect(client.get.mock.calls.length).toBe(loads);
             expect(screen.getByText('Math 101')).toBeInTheDocument();
         });
-
-        it('opens the classroom on Enter or Space on the card, not on other keys', async () => {
-            await mathOnly();
-            const card = document.querySelector('.class-card');
-
-            fireEvent.keyDown(card, { key: 'a' });
-            expect(mockNavigate).not.toHaveBeenCalled();
-
-            fireEvent.keyDown(card, { key: 'Enter' });
-            fireEvent.keyDown(card, { key: ' ' });
-            expect(mockNavigate).toHaveBeenCalledTimes(2);
-            expect(mockNavigate).toHaveBeenCalledWith('/admin/classes/c1');
-        });
     });
 
     it('loads classrooms in order preserved in localStorage', async () => {

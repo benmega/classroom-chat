@@ -103,6 +103,52 @@ describe('useUsersManagement', () => {
     expect(result.current.totalUsers).toBe(1);
   });
 
+  it('returns to page 1 when the role changes', async () => {
+    const pages = [];
+    server.use(
+      http.get('*/api/admin/users', ({ request }) => {
+        const url = new URL(request.url);
+        pages.push(`${url.searchParams.get('role') || 'all'}:${url.searchParams.get('page')}`);
+        return HttpResponse.json({ users: [], total: 120, pages: 3, current_page: 1 });
+      })
+    );
+    const { result, rerender } = renderHook(({ role }) => useUsersManagement(role), { initialProps: { role: '' } });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.setPage(3));
+    await waitFor(() => expect(pages).toContain('all:3'));
+
+    rerender({ role: 'parent' });
+
+    await waitFor(() => expect(pages).toContain('parent:1'));
+    expect(pages).not.toContain('parent:3');
+    expect(result.current.page).toBe(1);
+  });
+
+  it('falls back to the last page when the list shrank below the page shown', async () => {
+    server.use(
+      http.get('*/api/admin/users', () => HttpResponse.json({ users: [], total: 2, pages: 1, current_page: 1 }))
+    );
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => result.current.setPage(3));
+
+    await waitFor(() => expect(result.current.page).toBe(1));
+  });
+
+  it('reports whether a child link change went through', async () => {
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let done;
+    await act(async () => { done = await result.current.handleToggleChildLink(1, 2, true); });
+    expect(done).toBe(true);
+
+    server.use(http.post('*/api/admin/parents/:id/:action/:childId', () => new HttpResponse(null, { status: 500 })));
+    await act(async () => { done = await result.current.handleToggleChildLink(1, 2, true); });
+    expect(done).toBe(false);
+  });
+
   it('handles user creation', async () => {
     const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
@@ -139,6 +185,34 @@ describe('useUsersManagement', () => {
     });
     
     expect(result.current.formErrors.username).toBe('Username is required');
+  });
+
+  it('starts each modal without the error of the one before', async () => {
+    const { result } = renderHook(() => useUsersManagement());
+    window.FormData = class { get() { return ''; } };
+
+    act(() => { result.current.setActiveModal('adjust'); });
+    await act(async () => {
+      await result.current.handleAdjustDucks({ preventDefault: vi.fn(), target: {} });
+    });
+    expect(result.current.formErrors.amount).toBe('Adjustment amount is required');
+
+    act(() => { result.current.setActiveModal(null); });
+    act(() => { result.current.setActiveModal('adjust_packets'); });
+
+    expect(result.current.formErrors).toEqual({});
+  });
+
+  it('reports a failed load until a later one succeeds', async () => {
+    server.use(http.get('*/api/admin/users', () => new HttpResponse(null, { status: 500 })));
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+    expect(result.current.isLoading).toBe(false);
+
+    server.use(http.get('*/api/admin/users', () => HttpResponse.json({ users: [], total: 0, pages: 1 })));
+    await act(async () => { await result.current.fetchUsers(1); });
+
+    expect(result.current.loadFailed).toBe(false);
   });
 
   it('handles adjust ducks', async () => {
@@ -248,6 +322,25 @@ describe('useUsersManagement', () => {
     
     expect(result.current.parentChildren.length).toBe(1);
     expect(result.current.parentChildren[0].username).toBe('child');
+  });
+
+  it('loads every student when Manage Children opens, whatever role the page lists', async () => {
+    const urls = [];
+    server.use(
+      http.get('*/api/admin/users', ({ request }) => {
+        urls.push(request.url);
+        const students = new URL(request.url).searchParams.get('role') === 'student';
+        return HttpResponse.json({ users: students ? [{ id: 7, username: 'kid', role: 'student' }] : [], total: 0, pages: 1, current_page: 1 });
+      })
+    );
+    const { result } = renderHook(() => useUsersManagement('parent'));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.students).toEqual([]);
+
+    act(() => result.current.setActiveModal('manage_children'));
+
+    await waitFor(() => expect(result.current.students).toHaveLength(1));
+    expect(urls.some((u) => u.includes('role=student') && u.includes('per_page=1000'))).toBe(true);
   });
 
   it('toggles child link', async () => {
