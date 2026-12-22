@@ -78,7 +78,8 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
 
     const createUser = (formData, onSuccess) => {
         const username = formData.get('username')?.trim() || '';
-        const password = formData.get('password')?.trim() || '';
+        // As typed, like the reset and the login: the person signing in types it as given
+        const password = formData.get('password') || '';
         const role = formData.get('role')?.trim() || 'student';
         formData.set('username', username);
         formData.set('password', password);
@@ -87,7 +88,7 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
         const errors = {};
         const usernameError = validateUsername(username);
         if (usernameError) errors.username = usernameError;
-        if (!password) errors.password = 'Initial password is required';
+        if (!password.trim()) errors.password = 'Initial password is required';
         if (!['student', 'parent', 'observer', 'admin'].includes(role)) {
             errors.role = 'Invalid role';
         }

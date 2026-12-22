@@ -2,7 +2,10 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import toast from 'react-hot-toast';
 import { CreateUserModal, AdjustDucksModal, AdjustPacketsModal, ResetPasswordModal, ManageChildrenModal, ConnectionCardModal, BulkConnectionCardsModal, AddCourseModal, EnrollStudentModal } from './AdminModals';
+
+vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 describe('AdminModals', () => {
   beforeEach(() => {
@@ -405,6 +408,43 @@ describe('AdminModals', () => {
         loading={false}
       />
     );
+
+    describe('copying the invite link', () => {
+      const renderLink = () => render(
+        <EnrollStudentModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onEnroll={vi.fn()}
+          availableStudents={[]}
+          joinCode="ABC123"
+          joinUrl="https://app.example.test/join-class?code=ABC123"
+          onRegenerateJoinCode={vi.fn()}
+          loading={false}
+        />
+      );
+
+      it('copies the link shown, then says so', async () => {
+        const user = userEvent.setup();
+        const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+        renderLink();
+
+        await user.click(screen.getByRole('button', { name: 'Copy Invite Link' }));
+
+        expect(write).toHaveBeenCalledWith('https://app.example.test/join-class?code=ABC123');
+        expect(toast.success).toHaveBeenCalledWith('Invite link copied');
+      });
+
+      it('reports a refused clipboard write instead of claiming success', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+        renderLink();
+
+        await user.click(screen.getByRole('button', { name: 'Copy Invite Link' }));
+
+        expect(toast.error).toHaveBeenCalledWith('Could not copy');
+        expect(toast.success).not.toHaveBeenCalled();
+      });
+    });
 
     it('loads each student avatar from the API host and falls back to the bundled default', () => {
       vi.stubEnv('VITE_API_URL', 'https://api.example.com');

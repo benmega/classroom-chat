@@ -693,10 +693,13 @@ export const EnrollStudentModal = ({
         onEnroll(selectedStudentId);
     };
 
-    const handleCopyCode = () => {
-        if (joinCode) {
-            navigator.clipboard.writeText(joinCode);
-            toast.success('Join code copied to clipboard!');
+    const handleCopyLink = async () => {
+        if (!joinCode) return;
+        try {
+            await navigator.clipboard.writeText(joinUrl || joinCode);
+            toast.success('Invite link copied');
+        } catch {
+            toast.error('Could not copy');
         }
     };
 
@@ -712,10 +715,10 @@ export const EnrollStudentModal = ({
                             <button 
                                 type="button"
                                 className="regenerate-link-btn"
-                                onClick={handleCopyCode}
+                                onClick={handleCopyLink}
                                 disabled={!joinCode}
                                 title="Copy Invite Link"
-                                aria-label="Copy Join Code"
+                                aria-label="Copy Invite Link"
                             >
                                 <Copy size={16} />
                             </button>
