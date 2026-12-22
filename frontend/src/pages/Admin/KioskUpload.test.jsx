@@ -142,6 +142,49 @@ describe('KioskUpload Component', () => {
             expect(toast.error).toHaveBeenCalledWith('Classroom not found');
         });
     });
+
+    it('says the classroom is missing only for a 404', async () => {
+        client.get.mockRejectedValue({ response: { status: 404, data: { error: 'Classroom not found' } } });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        render(<KioskUpload />);
+
+        expect(await screen.findByText('Classroom not found.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    });
+
+    it('offers a retry when the classroom fails to load for another reason', async () => {
+        client.get.mockRejectedValueOnce({ response: { status: 500, data: {} } });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        render(<KioskUpload />);
+
+        expect(await screen.findByText('Failed to load classroom.')).toBeInTheDocument();
+        expect(screen.queryByText('Classroom not found.')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        expect(await screen.findByText('Alice')).toBeInTheDocument();
+    });
+
+    it.each([
+        [413, 'Photo too large.'],
+        [400, 'Photo not accepted.'],
+        [500, 'Failed to upload note.'],
+        [undefined, 'Failed to upload note.'],
+    ])('shows a short kiosk message for a %s upload failure', async (status, text) => {
+        client.post.mockRejectedValueOnce(status ? { response: { status, data: { error: 'raw server text' } } } : new Error('Network Error'));
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0)');
+        render(<KioskUpload />);
+        await screen.findByText('Alice');
+        fireEvent.click(screen.getByText('Alice'));
+        fireEvent.click(await screen.findByText('Mock Capture'));
+
+        await waitFor(() => expect(toast.promise).toHaveBeenCalled());
+        const failure = status ? { response: { status } } : new Error('Network Error');
+        expect(toast.promise.mock.calls[0][1].error(failure)).toBe(text);
+    });
 });
 describe('KioskUpload loading state', () => {
     it('announces that the kiosk is loading', () => {
