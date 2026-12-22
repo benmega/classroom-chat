@@ -2,7 +2,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 import Login from './Login';
 import { renderWithProviders } from '../../test/test-utils';
@@ -172,11 +172,38 @@ describe('Login Component', () => {
 
     it('finishes connecting a parent to a child when a connection code is waiting', async () => {
       localStorage.setItem('pendingConnectionCode', 'ABC123');
+      server.use(loginResponse({ username: 'mum', role: 'parent' }));
+      renderLoginAt(undefined);
+
+      signInAs('mum', 'password123');
+
+      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/parent/connect?code=ABC123'));
+    });
+
+    it('drops a waiting connection code for a student instead of sending them to the parent page', async () => {
+      localStorage.setItem('pendingConnectionCode', 'ABC123');
       renderLoginAt(undefined);
 
       signInAs('testuser', 'password123');
 
-      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/parent/connect?code=ABC123'));
+      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/chat'));
+      expect(localStorage.getItem('pendingConnectionCode')).toBeNull();
+    });
+
+    it('keeps the join link when a new student signs up from the login page', () => {
+      const Signup = () => <div data-testid="from">{useLocation().state?.from}</div>;
+      render(
+        <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: '/join-class?code=XYZ' } }]}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole('link', { name: 'New Student' }));
+
+      expect(screen.getByTestId('from')).toHaveTextContent('/join-class?code=XYZ');
     });
 
     it('takes the login page out of history, so Back leaves it behind instead of returning to it', async () => {

@@ -35,6 +35,7 @@ const ConnectChild = () => {
         }
 
         if (user?.role !== 'parent') {
+            localStorage.removeItem('pendingConnectionCode');
             setTimeout(() => {
                 setStatus('error');
                 setMessage('You must be logged in as a parent to use this connection code.');

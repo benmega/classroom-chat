@@ -41,6 +41,20 @@ describe('ConnectChild', () => {
         expect(client.post).toHaveBeenCalledTimes(1);
     });
 
+    it('drops the stored connection code for a user who is not a parent', async () => {
+        localStorage.setItem('pendingConnectionCode', 'KID123');
+        useAuthStore.mockReturnValue({
+            user: { id: 3, role: 'student' },
+            isAuthenticated: true,
+            completeTutorial,
+        });
+        render(renderPage());
+
+        await waitFor(() => expect(screen.getByText('Connection Failed')).toBeInTheDocument());
+        expect(localStorage.getItem('pendingConnectionCode')).toBeNull();
+        expect(client.post).not.toHaveBeenCalled();
+    });
+
     it('shows success for an already-linked answer', async () => {
         client.post.mockResolvedValue({ data: { data: { already_linked: true, student: { id: 2 } } } });
         render(renderPage());

@@ -25,8 +25,11 @@ const Login = () => {
             toast.success(`Welcome! ${reward} awarded.`, { icon: '🦆' });
         }
 
+        // A stored connection code is a parent's: any other role drops it instead of being sent to it
         const pendingCode = localStorage.getItem('pendingConnectionCode');
-        const fromPath = location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : null);
+        if (result.role !== 'parent') localStorage.removeItem('pendingConnectionCode');
+        const fromPath = location.state?.from
+            || (pendingCode && result.role === 'parent' ? `/parent/connect?code=${pendingCode}` : null);
 
         // replace: the sign-in page must not stay in history, and the route guard may already
         // have replaced it with the destination, which a plain push would then duplicate.
@@ -233,7 +236,7 @@ const Login = () => {
 
                 <div className="auth-footer auth-footer-container">
                     <div className="auth-footer-links">
-                        <Link to="/signup" className="auth-link auth-link-no-margin">New Student</Link>
+                        <Link to="/signup" state={location.state} className="auth-link auth-link-no-margin">New Student</Link>
                         <span className="auth-divider">|</span>
                         <Link to="/signup?role=parent" className="auth-link auth-link-no-margin">New Parent</Link>
                     </div>
