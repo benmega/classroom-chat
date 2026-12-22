@@ -196,7 +196,8 @@ def connect_via_code():
     # Check rate limits
     is_allowed, error_msg = ConnectionAttempt.check_rate_limits(user_id)
     if not is_allowed:
-        ConnectionAttempt.log_attempt(user_id, code, success=False)
+        # Not logged: a refused request tests no code, and logging it would keep the
+        # lockout window and the lifetime count growing while the parent waits
         return error_msg, 429
 
     student = User.query.filter_by(connection_code=code).first()
