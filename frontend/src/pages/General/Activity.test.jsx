@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Activity from './Activity';
 import client from '../../api/client';
@@ -83,5 +83,22 @@ describe('Activity Component', () => {
 
     const expected = new Date('2024-05-01T23:30:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
     await waitFor(() => expect(screen.getAllByText(expected, { exact: false })).toHaveLength(2));
+  });
+
+  it('shows a retry instead of the empty state when the first load fails', async () => {
+    client.get.mockRejectedValueOnce(new Error('offline'));
+    client.get.mockResolvedValueOnce({
+      data: { data: { items: [{ id: 1, kind: 'challenge', status: 'approved', title: 'Done Challenge', detail: 'ok', reward: 5 }], total: 1, has_more: false, page: 1 } },
+    });
+
+    render(<Activity />);
+
+    expect(await screen.findByText("We couldn't load your activity.")).toBeInTheDocument();
+    expect(screen.queryByText('Keep Up the Great Work!')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Done Challenge')).toBeInTheDocument();
+    expect(screen.queryByText("We couldn't load your activity.")).not.toBeInTheDocument();
   });
 });
