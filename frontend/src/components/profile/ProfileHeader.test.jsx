@@ -73,7 +73,7 @@ describe('ProfileHeader Component', () => {
         };
 
         it('is a named button for the owner that opens the file picker with the mouse', () => {
-            const pfpInputRef = renderHeader({ isOwner: true });
+            const pfpInputRef = renderHeader({ isOwner: true, isTargetUser: true });
             const clickSpy = vi.spyOn(pfpInputRef.current, 'click').mockImplementation(() => {});
 
             fireEvent.click(screen.getByRole('button', { name: 'Change profile photo' }));
@@ -83,7 +83,7 @@ describe('ProfileHeader Component', () => {
 
         it('opens the file picker from the keyboard for the owner', async () => {
             const user = userEvent.setup();
-            const pfpInputRef = renderHeader({ isOwner: true });
+            const pfpInputRef = renderHeader({ isOwner: true, isTargetUser: true });
             const clickSpy = vi.spyOn(pfpInputRef.current, 'click').mockImplementation(() => {});
 
             await user.tab();
@@ -93,6 +93,22 @@ describe('ProfileHeader Component', () => {
             await user.keyboard(' ');
 
             expect(clickSpy).toHaveBeenCalledTimes(2);
+        });
+
+        it('gives an admin viewing someone else no photo button and no join button', () => {
+            const onJoinClassroomClick = vi.fn();
+            renderHeader({ isOwner: true, isTargetUser: false, editLink: '/admin/edit', onJoinClassroomClick });
+
+            expect(screen.queryByRole('button', { name: 'Change profile photo' })).not.toBeInTheDocument();
+            expect(screen.queryByText('Change Photo')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: /Join/ })).not.toBeInTheDocument();
+            expect(screen.getByRole('link', { name: /edit profile/i })).toHaveAttribute('href', '/admin/edit');
+        });
+
+        it('offers the join button to the user themselves when they have no classroom', () => {
+            renderHeader({ isOwner: true, isTargetUser: true, onJoinClassroomClick: vi.fn() });
+
+            expect(screen.getByRole('button', { name: /Join/ })).toBeInTheDocument();
         });
 
         it('is not a button or tab stop for visitors, who cannot change it', () => {

@@ -146,6 +146,7 @@ const Profile = () => {
                     <DigitalNotebook 
                         notes={target.notes}
                         isOwner={isOwner}
+                        canUpload={isTargetUser}
                         onFileUpload={handleFileUpload}
                         onDeleteNote={handleDeleteNote}
                         setSlideshowIndex={setSlideshowIndex}

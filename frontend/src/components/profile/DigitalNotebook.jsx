@@ -3,13 +3,13 @@ import { StickyNote, Camera, Upload, Trash2 } from 'lucide-react';
 import SmartImage from '../common/SmartImage';
 import CameraModal from './CameraModal';
 
-const DigitalNotebook = ({ notes, isOwner, onFileUpload, onDeleteNote, setSlideshowIndex, fileInputRef, cameraInputRef }) => {
+const DigitalNotebook = ({ notes, isOwner, canUpload, onFileUpload, onDeleteNote, setSlideshowIndex, fileInputRef, cameraInputRef }) => {
     const [isCameraOpen, setIsCameraOpen] = useState(false);
     
     // Desktop browsers don't natively support <input capture="environment"> so we must use a WebRTC modal fallback.
     const isMobile = /Mobi|Android/i.test(navigator.userAgent);
 
-    if ((!notes || notes.length === 0) && !isOwner) return null;
+    if ((!notes || notes.length === 0) && !canUpload) return null;
 
     const handleModalCapture = (file) => {
         onFileUpload({ target: { files: [file] } }, 'camera');
@@ -19,7 +19,7 @@ const DigitalNotebook = ({ notes, isOwner, onFileUpload, onDeleteNote, setSlides
         <section className="dashboard-panel panel-notebook">
             <div className="panel-header between">
                 <h2><StickyNote size={20} /> Digital Notebook</h2>
-                {isOwner && (
+                {canUpload && (
                     <div className="note-actions">
                         {isMobile ? (
                             <label className="btn-icon" htmlFor="camera-upload-input" title="Scan Note" aria-label="Scan note" style={{ cursor: 'pointer' }}>
