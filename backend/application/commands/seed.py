@@ -39,7 +39,11 @@ def seed_command(overwrite):
     Challenges and standard project templates are insert-only: a row that already
     exists (a challenge is matched by its slug, a template by its name) is left as
     it is, so values edited in the admin UI survive every deploy. Pass --overwrite
-    to rewrite those rows from the files instead."""
+    to rewrite those rows from the files instead.
+
+    Every section runs even when an earlier one fails. If any section fails, the
+    command exits with status 1 after the last one, so a deploy that runs it can
+    stop. Skipped rows are reported but do not fail the command."""
     from application.extensions import db
     from application.models.challenge import Challenge
     from application.models.classroom import Classroom
@@ -53,6 +57,9 @@ def seed_command(overwrite):
     )
     challenges_csv = os.path.join(base_dir, "level_seed_data.csv")
     instances_csv = os.path.join(base_dir, "course_instances_seed.csv")
+    # Names of the sections that raised. Each section still runs after a failure;
+    # the command exits non-zero at the end if this is not empty.
+    failed_sections = []
 
     # Courses come first: the course instances below are checked against them.
     for label, filename, seed_rows in (
@@ -73,6 +80,7 @@ def seed_command(overwrite):
             )
         except Exception as e:
             db.session.rollback()
+            failed_sections.append(label)
             click.echo(f"Error seeding {label}: {e}")
 
     if os.path.exists(instances_csv):
@@ -123,6 +131,7 @@ def seed_command(overwrite):
             )
         except Exception as e:
             db.session.rollback()
+            failed_sections.append("course instances")
             click.echo(f"Error seeding course instances: {e}")
     else:
         click.echo(f"File not found: {instances_csv}")
@@ -215,6 +224,7 @@ def seed_command(overwrite):
             click.echo(summary)
         except Exception as e:
             db.session.rollback()
+            failed_sections.append("challenges")
             click.echo(f"Error seeding challenges: {e}")
     else:
         click.echo(f"File not found: {challenges_csv}")
@@ -251,6 +261,7 @@ def seed_command(overwrite):
         )
     except Exception as e:
         db.session.rollback()
+        failed_sections.append("project templates")
         click.echo(f"Error seeding project templates: {e}")
 
     click.echo("Seeding 3D modeling track...")
@@ -264,6 +275,7 @@ def seed_command(overwrite):
         )
     except Exception as e:
         db.session.rollback()
+        failed_sections.append("3D modeling track")
         click.echo(f"Error seeding 3D modeling track: {e}")
 
     click.echo("Seeding student tests...")
@@ -280,7 +292,14 @@ def seed_command(overwrite):
         )
     except Exception as e:
         db.session.rollback()
+        failed_sections.append("student tests")
         click.echo(f"Error seeding student tests: {e}")
+
+    if failed_sections:
+        raise click.ClickException(
+            "Seeding did not finish: " + ", ".join(failed_sections) + " failed."
+            " The other sections ran; see the errors above."
+        )
 
 
 def _overwrite_fields(row, **values):

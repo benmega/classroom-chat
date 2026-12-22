@@ -538,11 +538,13 @@ def _run_seed(
     courses_csv=_COURSE_CSV_HEADER,
     achievements_csv=_ACHIEVEMENT_CSV_HEADER,
     overwrite=False,
+    expect_failure=False,
 ):
     """Run `flask seed` with its seed files replaced by the given CSV text.
 
     The default for each file is a header with no rows. A file given as None is
     read from the repository as it is. ``overwrite`` passes ``--overwrite``.
+    ``expect_failure`` asserts the exit status 1 that a failed section gives.
     """
     from io import StringIO
 
@@ -564,7 +566,7 @@ def _run_seed(
         result = test_app.test_cli_runner().invoke(
             seed_command, ["--overwrite"] if overwrite else []
         )
-    assert result.exit_code == 0
+    assert result.exit_code == (1 if expect_failure else 0), result.output
     return result.output
 
 
@@ -1100,6 +1102,7 @@ def test_a_definition_file_that_cannot_be_used_does_not_stop_the_rest(test_app):
         achievements_csv=_ACHIEVEMENT_CSV_HEADER
         + "fine,Fine,,ducks,1,1,\n"
         + "broken,Broken,,ducks,1,many,\n",
+        expect_failure=True,
     )
 
     assert "Successfully inserted 1 new courses" in output
@@ -1153,8 +1156,25 @@ def test_seed_command_csv_exception(test_app):
     runner = test_app.test_cli_runner()
     with patch("os.path.exists", return_value=True), patch("builtins.open", side_effect=IOError("Disk read error")):
         result = runner.invoke(seed_command)
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "Error seeding" in result.output
+
+    with test_app.app_context():
+        db.session.rollback()
+
+
+def test_seed_command_exits_non_zero_when_a_section_fails(test_app):
+    """A failed section is reported, the sections after it still run, and the
+    command exits 1 so a deploy that runs `flask seed` can stop."""
+    with patch(
+        "application.commands.seed.seed_three_d_track", side_effect=RuntimeError("boom")
+    ):
+        result = test_app.test_cli_runner().invoke(seed_command)
+
+    assert result.exit_code == 1
+    assert "Error seeding 3D modeling track: boom" in result.output
+    # The student tests come after the failed section and still ran
+    assert "Student tests: quizzes" in result.output
 
     with test_app.app_context():
         db.session.rollback()
