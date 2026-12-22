@@ -72,6 +72,7 @@ const AdminDashboard = () => {
         pendingToggle,
         timeframe,
         setTimeframe,
+        isChartStale,
         fetchDashboardData,
         handleToggleMessages,
         handleUpdateMultiplier,
@@ -230,8 +231,8 @@ const AdminDashboard = () => {
                                 <option value="all">All Time</option>
                             </select>
                         </div>
-                        <div className="chart-container chart-container-fixed">
-                            <Line data={chartConfig} options={clickableChartOptions} />
+                        <div className="chart-container chart-container-fixed" aria-busy={isChartStale}>
+                            {!isChartStale && <Line data={chartConfig} options={clickableChartOptions} />}
                         </div>
                     </div>
 

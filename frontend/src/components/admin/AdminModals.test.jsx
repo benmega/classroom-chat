@@ -392,6 +392,24 @@ describe('AdminModals', () => {
     });
   });
 
+  describe('BulkConnectionCardsModal after a failed load', () => {
+    it('says the cards failed instead of calling the classroom empty', () => {
+      render(
+        <BulkConnectionCardsModal
+          isOpen={true}
+          onClose={vi.fn()}
+          classroomCards={[]}
+          isFetchingCards={false}
+          cardsFailed={true}
+          fetchClassroomCards={vi.fn()}
+        />
+      );
+
+      expect(screen.getByText('Cards failed to load.')).toBeInTheDocument();
+      expect(screen.queryByText('No students found in this classroom.')).not.toBeInTheDocument();
+    });
+  });
+
   describe('EnrollStudentModal', () => {
     afterEach(() => {
       vi.unstubAllEnvs();
@@ -428,7 +446,7 @@ describe('AdminModals', () => {
         const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
         renderLink();
 
-        await user.click(screen.getByRole('button', { name: 'Copy Invite Link' }));
+        await user.click(screen.getByRole('button', { name: 'Copy Link' }));
 
         expect(write).toHaveBeenCalledWith('https://app.example.test/join-class?code=ABC123');
         expect(toast.success).toHaveBeenCalledWith('Invite link copied');
@@ -439,7 +457,7 @@ describe('AdminModals', () => {
         vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
         renderLink();
 
-        await user.click(screen.getByRole('button', { name: 'Copy Invite Link' }));
+        await user.click(screen.getByRole('button', { name: 'Copy Link' }));
 
         expect(toast.error).toHaveBeenCalledWith('Could not copy');
         expect(toast.success).not.toHaveBeenCalled();

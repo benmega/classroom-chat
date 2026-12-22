@@ -58,6 +58,7 @@ const AdminClassDashboard = () => {
     const [activeModal, setActiveModal] = useState(null);
     const [classroomCards, setClassroomCards] = useState([]);
     const [isFetchingCards, setIsFetchingCards] = useState(false);
+    const [cardsFailed, setCardsFailed] = useState(false);
     const [courses, setCourses] = useState([]);
     
     const [isEditingName, setIsEditingName] = useState(false);
@@ -189,6 +190,7 @@ const AdminClassDashboard = () => {
 
     const fetchClassroomCards = useCallback(async () => {
         setIsFetchingCards(true);
+        setCardsFailed(false);
         try {
             const response = await client.get(`/api/admin/classrooms/${classId}/connection_cards`);
             setClassroomCards(response.data.data?.cards || response.data.cards || []);
@@ -197,6 +199,7 @@ const AdminClassDashboard = () => {
             console.error('Error fetching cards:', error);
             toast.error('Failed to load connection cards.');
             setClassroomCards([]);
+            setCardsFailed(true);
             return false;
         } finally {
             setIsFetchingCards(false);
@@ -653,6 +656,7 @@ const AdminClassDashboard = () => {
                 onClose={() => setActiveModal(null)}
                 classroomCards={classroomCards}
                 isFetchingCards={isFetchingCards}
+                cardsFailed={cardsFailed}
                 fetchClassroomCards={fetchClassroomCards}
             />
             <AddCourseModal

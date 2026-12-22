@@ -347,7 +347,7 @@ export const ConnectionCardModal = ({ isOpen, onClose, student, connectionCode }
     );
 };
 
-export const BulkConnectionCardsModal = ({ isOpen, onClose, classroomCards = [], isFetchingCards, fetchClassroomCards }) => {
+export const BulkConnectionCardsModal = ({ isOpen, onClose, classroomCards = [], isFetchingCards, fetchClassroomCards, cardsFailed = false }) => {
     useEffect(() => {
         if (isOpen) {
             if (fetchClassroomCards) fetchClassroomCards();
@@ -363,7 +363,7 @@ export const BulkConnectionCardsModal = ({ isOpen, onClose, classroomCards = [],
                     </div>
                 ) : classroomCards.length === 0 ? (
                     <div className="text-center p-3rem text-muted no-print">
-                        <p>No students found in this classroom.</p>
+                        <p>{cardsFailed ? 'Cards failed to load.' : 'No students found in this classroom.'}</p>
                     </div>
                 ) : (
                     <div>
@@ -717,8 +717,8 @@ export const EnrollStudentModal = ({
                                 className="regenerate-link-btn"
                                 onClick={handleCopyLink}
                                 disabled={!joinCode}
-                                title="Copy Invite Link"
-                                aria-label="Copy Invite Link"
+                                title="Copy Link"
+                                aria-label="Copy Link"
                             >
                                 <Copy size={16} />
                             </button>
