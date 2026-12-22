@@ -338,6 +338,22 @@
     box-shadow: var(--shadow-soft);
 }
 
+.achievement-card[role="button"] {
+    cursor: pointer;
+}
+
+.achievement-card[role="button"]:focus-visible {
+    outline: 2px solid var(--primary-accessible);
+    outline-offset: 2px;
+}
+
+.ach-desc {
+    margin: 0;
+    padding: 0 1rem 0.75rem;
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+
 .achievement-card.earned {
     border-color: var(--green-100);
     background: linear-gradient(180deg, var(--bg-primary) 0%, var(--green-50) 100%);
@@ -531,15 +547,6 @@
     .achievement-card:hover {
         transform: none;
         box-shadow: none;
-    }
-
-    .achievement-card[role="button"] {
-        cursor: pointer;
-    }
-
-    .achievement-card[role="button"]:focus-visible {
-        outline: 2px solid var(--primary-accessible);
-        outline-offset: 2px;
     }
 
     .ach-card-top {
