@@ -95,9 +95,11 @@ export const useProfile = () => {
 
                 fetchProfile();
             }
-        } catch {
-            toast.error('Upload failed.');
+        } catch (err) {
+            toast.error(getErrorMessage(err, 'Upload failed.'));
         } finally {
+            // Without this, picking the same file again after a failure fires no change event
+            event.target.value = '';
             noteUploadInFlightRef.current = false;
             setIsUploadingNote(false);
         }

@@ -48,6 +48,7 @@ const Profile = () => {
         isOwner,
         handleDeleteNote,
         handleFileUpload,
+        isUploadingNote,
         handlePfpChange,
         handleSaveCrop
     } = useProfile();
@@ -147,6 +148,7 @@ const Profile = () => {
                         notes={target.notes}
                         isOwner={isOwner}
                         canUpload={isTargetUser}
+                        isUploading={isUploadingNote}
                         onFileUpload={handleFileUpload}
                         onDeleteNote={handleDeleteNote}
                         setSlideshowIndex={setSlideshowIndex}

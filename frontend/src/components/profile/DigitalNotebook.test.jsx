@@ -48,6 +48,14 @@ describe('DigitalNotebook', () => {
         expect(container).toBeEmptyDOMElement();
     });
 
+    it('disables the pickers and shows the upload as busy while a note uploads', () => {
+        renderNotebook({ canUpload: true, isUploading: true });
+
+        expect(document.getElementById('file-upload-input')).toBeDisabled();
+        expect(document.getElementById('camera-upload-input')).toBeDisabled();
+        expect(screen.getByLabelText('Upload note', { selector: 'label' })).toHaveAttribute('aria-busy', 'true');
+    });
+
     describe('note thumbnails', () => {
         it('are buttons named by their position that open the slideshow', () => {
             const { setSlideshowIndex } = renderNotebook();
