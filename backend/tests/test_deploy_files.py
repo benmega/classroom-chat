@@ -111,6 +111,33 @@ def test_deploy_workflow_restricts_the_env_file_before_writing_secrets():
 
 
 @pytest.mark.skipif(not NGINX_API_CONF.exists(), reason="nginx config is not present")
+def test_nginx_allows_large_bodies_only_on_the_video_upload_urls(app):
+    """A 2 GB server-wide limit lets anyone make nginx spool 2 GB to disk before Flask can refuse it."""
+    conf = _text(NGINX_API_CONF)
+    server = conf[conf.index("listen 443") :]
+
+    limits = re.findall(r"client_max_body_size\s+(\S+);", server)
+    assert limits[0] == "26m"
+    assert limits[1:] == ["2048M"]
+
+    large = re.search(r"location ~ (\S+) \{(.*?)\n    \}", server, re.S)
+    assert large and "client_max_body_size 2048M" in large.group(2)
+    assert "proxy_request_buffering off" in large.group(2)
+    # It comes first: the first matching regex location wins.
+    assert server.index(large.group(0)) < server.index("# Backend API Proxy")
+
+    urls = {
+        rule.rule.replace("<int:project_id>", "1")
+        for rule in app.url_map.iter_rules()
+        if rule.endpoint in app.config["LARGE_UPLOAD_ENDPOINTS"]
+    }
+    pattern = re.compile(large.group(1))
+    assert urls
+    assert all(pattern.match(url) for url in urls), urls
+    assert not pattern.match("/user/login")
+
+
+@pytest.mark.skipif(not NGINX_API_CONF.exists(), reason="nginx config is not present")
 def test_nginx_proxies_exactly_the_url_prefixes_the_app_serves(app):
     """A prefix missing from nginx never reaches Flask; a stale one proxies a path nothing serves."""
     match = re.search(r"location ~ \^/\(([^)]*)\)\(/\|\$\)", _text(NGINX_API_CONF))

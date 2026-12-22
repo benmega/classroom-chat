@@ -192,10 +192,12 @@ def create_app(config_class=None):
     # endpoints, which get the larger limit. This hook must be registered
     # before csrf.init_app: Flask-WTF's CSRF check reads request.form for
     # multipart POSTs, which parses the body under whatever limit is in force,
-    # so setting the limit inside the view would be too late.
+    # so setting the limit inside the view would be too late. Only a logged-in
+    # caller gets the larger limit: an anonymous one is refused at the global limit
+    # before any of the body is read.
     @app.before_request
     def allow_large_uploads():
-        if request.endpoint in app.config["LARGE_UPLOAD_ENDPOINTS"]:
+        if request.endpoint in app.config["LARGE_UPLOAD_ENDPOINTS"] and session.get("user"):
             request.max_content_length = app.config["LARGE_UPLOAD_MAX_CONTENT_LENGTH"]
 
     csrf.init_app(app)

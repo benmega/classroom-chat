@@ -188,8 +188,20 @@ def test_csrf_check_rejects_oversized_bodies_on_ordinary_routes(csrf_client):
 
 def test_csrf_check_does_not_trip_the_global_limit_on_video_endpoints(csrf_client):
     """The CSRF hook reads request.form first; the raised limit must already be in force."""
+    with csrf_client.session_transaction() as sess:
+        sess["user"] = 1
     for url in ("/user/project/new", "/user/project/edit/1", "/api/submissions"):
         response = csrf_client.post(url, data=_big_video_form({"name": "x"}))
 
         # Rejected for the missing CSRF token (400), not for the body size (413).
         assert response.status_code == 400, url
+
+
+def test_anonymous_caller_keeps_the_global_limit_on_the_video_endpoints(csrf_client):
+    """Without a session the body is refused at 25 MB, before the CSRF check parses it."""
+    with csrf_client.session_transaction() as sess:
+        sess.clear()
+    for url in ("/user/project/new", "/user/project/edit/1", "/api/submissions"):
+        response = csrf_client.post(url, data=_big_video_form({"name": "x"}))
+
+        assert response.status_code == 413, url

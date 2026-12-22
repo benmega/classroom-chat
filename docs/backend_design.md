@@ -16,7 +16,7 @@ Flask 3, Flask-SQLAlchemy, Flask-Migrate (Alembic), Flask-SocketIO on gevent, Fl
 - registers the blueprints (`routes/__init__.py`, plus `sandbox_bp` under `/api`) and the `flask seed` and `flask two-factor-reset` commands;
 - loads the logged-in user into `g.user` in `before_request` (signing out an admin session that has not passed two-factor), sets the readable `csrf_token_v2` cookie in `after_request`, and maps `RequestEntityTooLarge` to 413 and `RateLimitExceeded` to a JSON 429.
 
-`MAX_CONTENT_LENGTH` is 25 MB. The endpoints in `LARGE_UPLOAD_ENDPOINTS` (project create and edit, work submissions) get 2 GB. The hook that raises the limit is registered before `csrf.init_app`, because CSRF parses multipart bodies under whatever limit is in force.
+`MAX_CONTENT_LENGTH` is 25 MB. The endpoints in `LARGE_UPLOAD_ENDPOINTS` (project create and edit, work submissions) get 2 GB for a logged-in caller (anonymous callers keep 25 MB). The hook that raises the limit is registered before `csrf.init_app`, because CSRF parses multipart bodies under whatever limit is in force.
 
 ### Schema ownership
 

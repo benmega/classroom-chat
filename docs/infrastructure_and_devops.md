@@ -226,9 +226,12 @@ needed and reloads nginx, so edit the repo file, not the server copy. It covers:
 - Security headers (HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`)
 - CORS preflight: `OPTIONS` to the API routes is answered by nginx, ahead of Flask
 - Proxying of the API prefixes (`api`, `user`, `message`, `challenge`, `duck_trade`, `notes`, `server`)
-  to `127.0.0.1:8000` with 600 s read/send timeouts and a 2 GB request body limit. Flask caps bodies at
+  to `127.0.0.1:8000` with 600 s read/send timeouts and a 26 MB request body limit. Flask caps bodies at
   25 MB (`MAX_CONTENT_LENGTH`) except `user.new_project`, `user.edit_project` and
-  `submission.submit_work`, which allow 2 GB (`LARGE_UPLOAD_ENDPOINTS` in `config.py`).
+  `submission.submit_work` for a logged-in caller, which allow 2 GB (`LARGE_UPLOAD_ENDPOINTS` in
+  `config.py`). Those three URLs have their own nginx location with the 2 GB limit and
+  `proxy_request_buffering off`, so an anonymous request is refused by Flask without nginx spooling it
+  to disk.
 - `/socket.io` proxying with the `Upgrade` headers and a 120 s read timeout
 
 `/dev-login` is deliberately not proxied; it is disabled in production. A new top-level URL prefix in
