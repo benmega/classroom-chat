@@ -40,6 +40,20 @@ const PERKS = [
     { field: 'has_custom_wallpaper', title: 'Custom Wallpaper', desc: 'Unlock custom dashboard backgrounds' }
 ];
 
+const formFromUser = (user) => ({
+    username: user.username || '',
+    nickname: user.nickname || '',
+    pronouns: user.pronouns || '',
+    active_track: user.active_track || 'cs',
+    role: user.role || 'student',
+    bio: user.bio || '',
+    email: user.email || '',
+    can_chat: user.can_chat ?? true,
+    // The API reports admins through `role`; it has no is_admin field.
+    is_admin: user.role === 'admin',
+    is_approved: !!user.is_approved
+});
+
 const AdminUserDashboard = () => {
     useDocumentTitle('User · Admin');
     const isPhone = useMediaQuery('(max-width: 800px)');
@@ -95,24 +109,21 @@ const AdminUserDashboard = () => {
         };
     }, [isStudent, userId]);
 
+    // The form follows the user being viewed and the saved profile, not every refetch,
+    // so edits that are not saved yet survive an action on another tab.
     useEffect(() => {
         if (user) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            setEditForm({
-                username: user.username || '',
-                nickname: user.nickname || '',
-                pronouns: user.pronouns || '',
-                active_track: user.active_track || 'cs',
-                role: user.role || 'student',
-                bio: user.bio || '',
-                email: user.email || '',
-                can_chat: user.can_chat ?? true,
-                // The API reports admins through `role`; it has no is_admin field.
-                is_admin: user.role === 'admin',
-                is_approved: !!user.is_approved
-            });
+            setEditForm(formFromUser(user));
         }
-    }, [user]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.id]);
+
+    useEffect(() => {
+        if (user) {
+            setEditForm(prev => ({ ...prev, is_approved: !!user.is_approved }));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.is_approved]);
 
     if (isLoading) {
         return (
@@ -134,10 +145,17 @@ const AdminUserDashboard = () => {
 
 
 
-    const handleToggleChat = () => {
-        const nextState = !editForm.can_chat;
+    const handleToggleChat = async () => {
+        const previous = editForm.can_chat;
+        const nextState = !previous;
         setEditForm(prev => ({ ...prev, can_chat: nextState }));
-        handleUpdateUser({ can_chat: nextState });
+        const saved = await handleUpdateUser({ can_chat: nextState });
+        if (!saved) setEditForm(prev => ({ ...prev, can_chat: previous }));
+    };
+
+    const handleSaveProfile = async () => {
+        const saved = await handleUpdateUser(editForm);
+        if (saved) setEditForm(formFromUser(saved));
     };
 
     const handlePresetDuck = (amount) => {
@@ -246,7 +264,7 @@ const AdminUserDashboard = () => {
                     )}
                     <button
                         className="btn-compact action-green save-hero-btn"
-                        onClick={() => handleUpdateUser(editForm)}
+                        onClick={handleSaveProfile}
                         disabled={formLoading}
                     >
                         <Save size={14} /> Save Profile

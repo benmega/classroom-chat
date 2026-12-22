@@ -32,17 +32,34 @@ export const useAdminUserDashboard = (userId) => {
     const [selectedChapterId, setSelectedChapterId] = useState('');
     const [passPreview, setPassPreview] = useState(null);
 
+    const loadUser = async () => {
+        const res = await client.get(`/api/admin/user/${userId}`);
+        const fetchedUser = res.data.user;
+        setUser(fetchedUser);
+        return fetchedUser;
+    };
+
+    // First load of the page: shows the skeleton and leaves for the list when the user cannot be read.
     const fetchUser = async () => {
         setIsLoading(true);
         try {
-            const res = await client.get(`/api/admin/user/${userId}`);
-            const fetchedUser = res.data.user;
-            setUser(fetchedUser);
+            return await loadUser();
         } catch {
             toast.error('Failed to load user details.');
             navigate('/admin/users');
+            return null;
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    // Reload after an action: the page stays mounted and a failure does not undo the action's result.
+    const refreshUser = async () => {
+        try {
+            return await loadUser();
+        } catch {
+            toast.error('Failed to refresh user details.');
+            return null;
         }
     };
 
@@ -93,7 +110,7 @@ export const useAdminUserDashboard = (userId) => {
                 
                 setPassPreview(null);
                 setSelectedChapterId('');
-                fetchUser();
+                refreshUser();
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to pass chapter'));
@@ -110,7 +127,7 @@ export const useAdminUserDashboard = (userId) => {
         await adjustDucks(new FormData(form), () => {
             form.reset();
             onDone?.();
-            fetchUser();
+            refreshUser();
         });
     };
 
@@ -119,7 +136,7 @@ export const useAdminUserDashboard = (userId) => {
         const form = e.target;
         await adjustPackets(new FormData(form), () => {
             form.reset();
-            fetchUser();
+            refreshUser();
         });
     };
 
@@ -140,7 +157,7 @@ export const useAdminUserDashboard = (userId) => {
             const response = await client.post(`/api/admin/approve_user/${user.id}`);
             if (response.data.status === 'success') {
                 
-                fetchUser();
+                refreshUser();
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to approve user.'));
@@ -240,7 +257,7 @@ export const useAdminUserDashboard = (userId) => {
             if (response.data.status === 'success') {
                 
                 setSelectedTemplateName('');
-                fetchUser();
+                refreshUser();
             }
         } catch (error) {
             console.error('Assign error:', error);
@@ -282,23 +299,24 @@ export const useAdminUserDashboard = (userId) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.id]);
 
+    // Resolves to the saved user, or null when the save failed.
     const handleUpdateUser = async (updatedFields) => {
         setFormLoading(true);
         try {
             const res = await client.put(`/api/admin/user/${userId}`, updatedFields);
             const responseData = res.data?.data || res.data;
             if (responseData.user || responseData.message) {
-                
                 if (responseData.user) {
                     setUser(responseData.user);
-                } else {
-                    fetchUser();
+                    return responseData.user;
                 }
-            } else {
-                toast.error(responseData.error || 'Failed to update user profile');
+                return await refreshUser();
             }
+            toast.error(responseData.error || 'Failed to update user profile');
+            return null;
         } catch (err) {
             toast.error(getErrorMessage(err, 'Failed to update user profile.'));
+            return null;
         } finally {
             setFormLoading(false);
         }
