@@ -5,7 +5,9 @@ Matching rules:
     combining marks), so they cannot be used to split a banned word.
   - Case-insensitive, with common leet-speak substitutions normalized
     (e.g. "b4d" matches a banned word "bad").
-  - Separator characters may appear between letters ("b a d", "b.a.d").
+  - A short run of non-alphanumeric characters may appear between letters
+    ("b a d", "b.a.d", "b,a,d"), and Cyrillic and Greek look-alikes of Latin
+    letters are folded to the Latin letter.
   - Word boundaries are enforced so innocent words that merely contain a
     banned substring (e.g. "class", "grass") are not flagged.
 
@@ -36,8 +38,20 @@ _LEET_MAP = str.maketrans(
     }
 )
 
-# Separators tolerated between the letters of a banned word.
-_SEPARATOR_CLASS = r"[\s.\-_*]*"
+# Separators tolerated between the letters of a banned word: a run of anything that is
+# not a letter or digit, so it can never reach across to another word.
+_SEPARATOR_CLASS = r"[^a-z0-9]{0,4}"
+
+# Cyrillic and Greek lowercase letters that look like a Latin one (NFKC leaves them alone).
+_CONFUSABLES = str.maketrans(
+    {
+        "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c",
+        "\u0443": "y", "\u0445": "x", "\u0456": "i", "\u0458": "j", "\u0455": "s",
+        "\u043a": "k", "\u04bb": "h", "\u0501": "d",
+        "\u03b1": "a", "\u03b5": "e", "\u03bf": "o", "\u03c1": "p", "\u03bd": "v",
+        "\u03b9": "i", "\u03ba": "k", "\u03c5": "u",
+    }
+)
 
 # Unicode categories that render as nothing: format characters (zero-width
 # space/joiner, BOM, soft hyphen) and combining marks.
@@ -61,7 +75,7 @@ def _now():
 def _clean(text: str) -> str:
     """Fold look-alike forms and strip invisible characters from the text."""
     # Case folding can itself produce combining marks (a dotted capital I), so strip last
-    text = unicodedata.normalize("NFKC", text).casefold()
+    text = unicodedata.normalize("NFKC", text).casefold().translate(_CONFUSABLES)
     return "".join(ch for ch in text if unicodedata.category(ch) not in _INVISIBLE_CATEGORIES)
 
 

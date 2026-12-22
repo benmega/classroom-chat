@@ -42,6 +42,18 @@ class TestIsAppropriate:
     def test_dotted_letters_blocked(self):
         assert not is_appropriate("b.a.d.w.o.r.d", banned_words=["badword"])
 
+    def test_other_punctuation_between_letters_blocked(self):
+        for separator in (",", "/", "+", "#", ", ", "..", "|"):
+            message = separator.join("badword")
+            assert not is_appropriate(message, banned_words=["badword"]), repr(separator)
+
+    def test_cyrillic_and_greek_lookalikes_blocked(self):
+        assert not is_appropriate("b\u0430dw\u043erd", banned_words=["badword"])
+        assert not is_appropriate("B\u0391DW\u039fRD", banned_words=["badword"])
+
+    def test_punctuated_innocent_text_passes(self):
+        assert is_appropriate("a bad day, or so... word!", banned_words=["badword"])
+
     def test_zero_width_characters_blocked(self):
         for hidden in ("\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u00ad"):
             message = f"b{hidden}a{hidden}d{hidden}word"

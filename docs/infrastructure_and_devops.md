@@ -89,7 +89,7 @@ aborts when it is missing. `backend/.env.example` is the template for developmen
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `config.py` | `ADMIN_PASSWORD` required in production; placeholders rejected |
 | `DATABASE_URL` | `config.py` (production) | Default is `backend/instance/prod_users.db`; `deploy.yml` writes the same path |
 | `DEV_DATABASE_URI` | `config.py` (development) | Optional dev override |
-| `WEBHOOK_SECRET` | `routes/api_webhooks.py` | Webhook calls are rejected while unset |
+| `WEBHOOK_SECRET` | `routes/api_webhooks.py` | Webhook calls are rejected (and logged) while unset; a production boot without it logs a warning |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | `services/comment_generator.py` | Admin "Generate comment" button; answers 503 while the key is unset. Model defaults to `gpt-4o-mini` |
 | `WEBHOOK_URL` | `infrastructure/lambda_transcriber/lambda_function.py` | Lambda environment, not the Flask app |
 | `CORS_ORIGINS` | `config.py` (production) | Comma-separated. Not written by `deploy.yml`, so the code default applies. Localhost origins are defaults outside production only |

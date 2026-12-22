@@ -24,6 +24,21 @@ def get_certificate_templates_dir():
     return DEFAULT_TEMPLATES_DIR
 
 
+NAME_FONT_SIZE = 44
+NAME_MIN_FONT_SIZE = 12
+NAME_SIDE_MARGIN = 40
+
+
+def _name_font_size(font, name, page_width):
+    """The largest font size, up to NAME_FONT_SIZE, at which the name fits the page."""
+    available = page_width - 2 * NAME_SIDE_MARGIN
+    size = NAME_FONT_SIZE
+    width = font.text_length(name, fontsize=size)
+    if width > available:
+        size = max(NAME_MIN_FONT_SIZE, size * available / width)
+    return size
+
+
 def _build_default_certificate(new_name):
     doc = pymupdf.open()
     page = doc.new_page(width=842, height=595)  # A4 landscape
@@ -35,7 +50,7 @@ def _build_default_certificate(new_name):
     title_width = font.text_length(title, fontsize=font_size_title)
     page.insert_text(pymupdf.Point((842 - title_width) / 2, 100), title, fontname="helv", fontsize=font_size_title)
 
-    font_size = 44
+    font_size = _name_font_size(font, new_name, 842)
     text_length = font.text_length(new_name, fontsize=font_size)
     x = (842 - text_length) / 2
     y = 235
@@ -45,8 +60,9 @@ def _build_default_certificate(new_name):
 
 def generate_certificate(template_path_or_course_id, output_path, new_name):
     """
-    Generates a new certificate by redacting the old name from the template
-    and inserting the new name.
+    Generates a certificate by writing the name, centred, on the template's first page
+    (or on a default page when there is no usable template). A long name is
+    shrunk to fit the page.
     If output_path is None, returns the generated PDF as bytes.
     """
     template_path = template_path_or_course_id
@@ -74,8 +90,8 @@ def generate_certificate(template_path_or_course_id, output_path, new_name):
             width = page.rect.width
 
             # Insert new text, centered.
-            font_size = 44
             font = pymupdf.Font(fontname="helv")
+            font_size = _name_font_size(font, new_name, width)
             text_length = font.text_length(new_name, fontsize=font_size)
             x = (width - text_length) / 2
             y = 235  # Baseline
