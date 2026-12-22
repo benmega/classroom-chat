@@ -271,7 +271,8 @@ sudo systemctl reload nginx
   `.python-version`.
 - `pip-audit.yml`: `pip-audit` on `backend/requirements.txt` when a requirements file changes, weekly
   and on demand; fails on any known vulnerability. No deploy waits for it.
-- `.github/dependabot.yml`: weekly update PRs for `backend/` (pip), `frontend/` (npm) and the workflows,
+- `.github/dependabot.yml`: weekly update PRs for `backend/`, `.github/scripts/` and the transcriber Lambda (pip), the Lambda
+  image (docker), `frontend/` (npm) and the workflows,
   minor and patch updates grouped per ecosystem.
 - `ai-coder.yml`: runs when the repository owner puts the `ai-plan` (plan, then code) or `ai-draft` (code
   directly) label on an issue or PR; do not add those labels casually. The `analyze` and `code` jobs
