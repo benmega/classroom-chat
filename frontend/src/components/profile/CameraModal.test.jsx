@@ -45,6 +45,28 @@ describe('CameraModal Component', () => {
     });
   });
 
+  it('stops a stream that arrives after the dialog was closed', async () => {
+    let resolveStream;
+    navigator.mediaDevices.getUserMedia.mockReturnValueOnce(new Promise((resolve) => { resolveStream = resolve; }));
+
+    const { rerender } = render(<CameraModal isOpen={true} onClose={mockOnClose} onCapture={mockOnCapture} />);
+    rerender(<CameraModal isOpen={false} onClose={mockOnClose} onCapture={mockOnCapture} />);
+    resolveStream({ getTracks: () => [{ stop: mockTrackStop }] });
+
+    await waitFor(() => expect(mockTrackStop).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the camera running when the parent passes a new onClose', async () => {
+    navigator.mediaDevices.getUserMedia.mockResolvedValue({ getTracks: () => [{ stop: mockTrackStop }] });
+
+    const { rerender } = render(<CameraModal isOpen={true} onClose={() => {}} onCapture={mockOnCapture} />);
+    await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1));
+    rerender(<CameraModal isOpen={true} onClose={() => {}} onCapture={mockOnCapture} />);
+
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(mockTrackStop).not.toHaveBeenCalled();
+  });
+
   it('handles camera error gracefully', async () => {
     navigator.mediaDevices.getUserMedia.mockRejectedValueOnce(new Error('Permission denied'));
 

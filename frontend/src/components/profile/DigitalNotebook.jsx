@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { StickyNote, Camera, Upload, Trash2, Loader2 } from 'lucide-react';
 import SmartImage from '../common/SmartImage';
 import CameraModal from './CameraModal';
 
 const DigitalNotebook = ({ notes, isOwner, canUpload, isUploading = false, onFileUpload, onDeleteNote, setSlideshowIndex, fileInputRef, cameraInputRef }) => {
     const [isCameraOpen, setIsCameraOpen] = useState(false);
+    const closeCamera = useCallback(() => setIsCameraOpen(false), []);
     
     // Desktop browsers don't natively support <input capture="environment"> so we must use a WebRTC modal fallback.
     const isMobile = /Mobi|Android/i.test(navigator.userAgent);
@@ -70,7 +71,7 @@ const DigitalNotebook = ({ notes, isOwner, canUpload, isUploading = false, onFil
             {isCameraOpen && (
                 <CameraModal 
                     isOpen={isCameraOpen} 
-                    onClose={() => setIsCameraOpen(false)} 
+                    onClose={closeCamera} 
                     onCapture={handleModalCapture} 
                 />
             )}
