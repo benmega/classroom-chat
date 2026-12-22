@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from application.extensions import db
 from application.models.store_item import StoreItem
@@ -130,7 +132,7 @@ def test_purchase_all_store_items(client, init_db):
         assert getattr(user, attr) is True
 
 
-def test_configure_perk_wallpaper_and_animated_border(client, init_db):
+def test_configure_perk_wallpaper_and_animated_border(client, init_db, app):
     user = User(username="perk_configurator", packets=100.0, is_approved=True)
     user.set_password("pass1234")
     db.session.add(user)
@@ -152,6 +154,19 @@ def test_configure_perk_wallpaper_and_animated_border(client, init_db):
 
     user.has_custom_wallpaper = True
     db.session.commit()
+
+    for bad in ("https://attacker.example/pixel.png", "../secret.jpg", "missing.jpg", 5, None, ""):
+        resp = client.put(
+            "/api/shop/configure", json={"perk_name": "profile_wallpaper", "value": bad}
+        )
+        assert resp.status_code == 400
+    db.session.refresh(user)
+    assert user.profile_wallpaper != "https://attacker.example/pixel.png"
+
+    wallpapers = os.path.join(app.config["UPLOAD_FOLDER"], "profile_wallpapers")
+    os.makedirs(wallpapers, exist_ok=True)
+    with open(os.path.join(wallpapers, "my_bg.jpg"), "wb") as f:
+        f.write(b"x")
 
     resp = client.put(
         "/api/shop/configure", json={"perk_name": "profile_wallpaper", "value": "my_bg.jpg"}

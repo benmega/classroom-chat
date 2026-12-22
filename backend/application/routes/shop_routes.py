@@ -1,9 +1,11 @@
+import os
+
 from application.decorators.login_required import require_login
 from application.extensions import db
 from application.models.store_item import PERK_FLAGS, StoreItem
 from application.models.user import User
 from application.models.user_item_purchase import UserItemPurchase
-from flask import Blueprint, jsonify, session
+from flask import Blueprint, current_app, jsonify, session
 from sqlalchemy import or_, update
 from sqlalchemy.exc import IntegrityError
 
@@ -142,6 +144,16 @@ def configure_perk():
     elif perk_name == "profile_wallpaper":
         if not current_user.has_custom_wallpaper:
             return jsonify({"message": "You do not own this perk."}), 403
+
+        # Only a file already uploaded through the wallpaper endpoint: no URLs
+        upload_dir = os.path.join(current_app.config["UPLOAD_FOLDER"], "profile_wallpapers")
+        if (
+            not isinstance(value, str)
+            or not value
+            or os.path.basename(value) != value
+            or not os.path.isfile(os.path.join(upload_dir, value))
+        ):
+            return jsonify({"message": "Invalid wallpaper."}), 400
 
         current_user.profile_wallpaper = value
         db.session.commit()
