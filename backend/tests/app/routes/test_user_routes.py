@@ -10,7 +10,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from application import create_app, db
@@ -1527,6 +1527,75 @@ def test_video_key_is_per_project_not_per_name_or_uploader(init_db, test_app, na
     for project in projects:
         db.session.refresh(project)
         assert project.video_url.endswith(f"/projects/{project.id}/{slug}.mp4")
+
+
+class _DummyVideo:
+    filename = "demo.mp4"
+    content_type = "video/mp4"
+
+    def seek(self, pos): pass
+
+    def read(self): return b"fake video bytes"
+
+
+def _read_project(project_id):
+    return db.session.query(Project).filter_by(id=project_id).populate_existing().one()
+
+
+def _upload_video(test_app, user, project, s3_client):
+    from application.routes.user_routes import start_video_upload_thread
+
+    # Capture the status the request leaves behind, before the background thread runs
+    seen = {}
+    project_id, project_name = project.id, project.name
+
+    def start_after_recording(thread):
+        seen["before_thread"] = _read_project(project_id).video_status
+        thread.run()
+
+    with patch("application.routes.user_routes.threading.Thread.start", start_after_recording):
+        with patch("application.routes.user_routes.get_s3_client", return_value=s3_client):
+            with test_app.app_context():
+                assert start_video_upload_thread(_DummyVideo(), user, project_name, project_id) is True
+    return seen["before_thread"], _read_project(project_id)
+
+
+def _project_for_upload():
+    user = UserFactory()
+    project = Project(name="Status Proj", user_id=user.id)
+    db.session.add(project)
+    db.session.commit()
+    return user, project
+
+
+def test_video_status_is_processing_until_the_upload_succeeds(init_db, test_app):
+    user, project = _project_for_upload()
+
+    before_thread, project = _upload_video(test_app, user, project, MagicMock())
+
+    assert before_thread == "processing"
+    assert project.video_status is None
+    assert project.video_url
+
+
+def test_video_status_is_failed_when_the_upload_raises(init_db, test_app):
+    user, project = _project_for_upload()
+    s3 = MagicMock()
+    s3.upload_fileobj.side_effect = RuntimeError("expired credentials")
+
+    _, project = _upload_video(test_app, user, project, s3)
+
+    assert project.video_status == "failed"
+    assert project.video_url is None
+    assert project.to_dict()["video_status"] == "failed"
+
+
+def test_video_status_is_failed_without_an_s3_client(init_db, test_app):
+    user, project = _project_for_upload()
+
+    _, project = _upload_video(test_app, user, project, None)
+
+    assert project.video_status == "failed"
 
 
 def test_new_and_edit_project_video_upload(client, init_db):

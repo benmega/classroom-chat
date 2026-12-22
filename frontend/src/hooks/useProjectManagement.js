@@ -76,6 +76,7 @@ export const useProjectManagement = () => {
     const [pendingModelPreviewUrl, setPendingModelPreviewUrl] = useState(null);
     // Percent of the request body sent while a save carries files, else null
     const [uploadProgress, setUploadProgress] = useState(null);
+    const [videoStatus, setVideoStatus] = useState(null);
     // The object URL behind the current image preview, if it was made from a local file
     // (a preview of the saved server image is a plain URL and needs no cleanup).
     const previewBlobRef = useRef(null);
@@ -166,6 +167,7 @@ export const useProjectManagement = () => {
                         setIsCustomImage(true);
                         customCoverRef.current = true;
                     }
+                    setVideoStatus(p.video_status || null);
                     setExistingFiles(Array.isArray(p.files) ? p.files : []);
                     
                     initialTemplateIdRef.current = p.template_id ?? null;
@@ -492,20 +494,30 @@ export const useProjectManagement = () => {
 
             if (response.data.status === 'success') {
                 const savedProjectId = projectId || response.data.data?.project_id || response.data.data?.project?.id;
+                let videoAccepted = Boolean(response.data.data?.video_processing);
+                let videoRejected = false;
                 if (projectVideo && savedProjectId) {
                     const videoFormData = new FormData();
                     videoFormData.append('action', 'upload_video');
                     videoFormData.append('project_video', projectVideo);
-                    client.post(`/user/project/edit/${savedProjectId}`, videoFormData).catch((err) => {
-                        console.error('Background video upload error:', err);
+                    setUploadProgress(0);
+                    try {
+                        await client.post(`/user/project/edit/${savedProjectId}`, videoFormData, { onUploadProgress: trackUpload });
+                        videoAccepted = true;
+                    } catch (err) {
+                        console.error('Video upload error:', err);
+                        videoRejected = true;
                         toast.error(getErrorMessage(err, 'Video upload failed, but your project was saved.'));
-                    });
+                    }
                 }
 
-                if (projectVideo || response.data.data?.video_processing) {
-                    toast.success(isResubmit ? 'Project resubmitted! Your video is being processed in the background.' : 'Project saved! Your video is being processed in the background.');
-                } else {
-                    toast.success(isResubmit ? 'Project resubmitted for review!' : (projectId ? 'Project updated!' : 'Project created!'));
+                // A rejected video already got its own error toast, which says the project was saved
+                if (!videoRejected) {
+                    if (videoAccepted) {
+                        toast.success(isResubmit ? 'Project resubmitted! Your video is being processed in the background.' : 'Project saved! Your video is being processed in the background.');
+                    } else {
+                        toast.success(isResubmit ? 'Project resubmitted for review!' : (projectId ? 'Project updated!' : 'Project created!'));
+                    }
                 }
 
                 if (currentUser?.role === 'admin' && projectData.student_id) {
@@ -582,6 +594,7 @@ export const useProjectManagement = () => {
         fileCounts,
         pendingModelPreviewUrl,
         uploadProgress,
+        videoStatus,
         handleInputChange,
         handleTemplateChange,
         handleFileChange,

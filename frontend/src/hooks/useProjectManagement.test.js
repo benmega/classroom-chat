@@ -1223,24 +1223,34 @@ describe('useProjectManagement', () => {
         });
     });
 
-    describe('non-blocking video upload on save', () => {
-        it('creates the project without blocking on the video upload and uploads the video in the background', async () => {
+    describe('video upload on save', () => {
+        const mountWithVideo = async (videoPost) => {
             mockParams = {};
             mockUser = { id: 2, role: 'student' };
             serveProject();
-            let resolveVideoUpload;
             client.post
                 .mockResolvedValueOnce({ data: { status: 'success', data: { project_id: 42 } } })
-                .mockImplementationOnce(() => new Promise((resolve) => { resolveVideoUpload = resolve; }));
+                .mockImplementationOnce(videoPost);
 
             const { result } = await mountProject();
             const videoFile = new File(['video-bytes'], 'demo.mp4', { type: 'video/mp4' });
-
             await act(async () => {
                 await result.current.handleFileChange({ target: { name: 'project_video', files: [videoFile] } });
             });
+            toast.success.mockClear(); // the thumbnail toast
+            return { result, videoFile };
+        };
 
-            await submitForm(result);
+        it('sends the video after creating the project and waits for the server to accept it', async () => {
+            let resolveVideoUpload;
+            const { result, videoFile } = await mountWithVideo(
+                () => new Promise((resolve) => { resolveVideoUpload = resolve; })
+            );
+
+            let submitted;
+            await act(async () => {
+                submitted = result.current.handleSubmit({ preventDefault: vi.fn() });
+            });
 
             expect(client.post).toHaveBeenCalledTimes(2);
             const [createUrl, createBody] = client.post.mock.calls[0];
@@ -1253,12 +1263,29 @@ describe('useProjectManagement', () => {
             expect(videoBody.get('action')).toBe('upload_video');
             expect(videoBody.get('project_video')).toBe(videoFile);
 
-            // Navigation and saving state complete immediately without waiting for the video upload promise
+            // Nothing is claimed or navigated until the server has answered
+            expect(result.current.isSaving).toBe(true);
+            expect(toast.success).not.toHaveBeenCalled();
+            expect(mockNavigate).not.toHaveBeenCalled();
+
+            await act(async () => {
+                resolveVideoUpload({ data: { status: 'success' } });
+                await submitted;
+            });
+
             expect(result.current.isSaving).toBe(false);
             expect(mockNavigate).toHaveBeenCalledWith('/profile');
             expect(toast.success).toHaveBeenCalledWith('Project saved! Your video is being processed in the background.');
+        });
 
-            resolveVideoUpload({ data: { status: 'success' } });
+        it('reports a rejected video without claiming it is processing', async () => {
+            const { result } = await mountWithVideo(() => Promise.reject(new Error('bad format')));
+
+            await submitForm(result);
+
+            expect(toast.error).toHaveBeenCalledTimes(1);
+            expect(toast.success).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalledWith('/profile');
         });
     });
 

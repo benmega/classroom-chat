@@ -1093,6 +1093,18 @@ class _YieldingFileReader:
         return self._file.close()
 
 
+def _set_video_status(project_id, status):
+    """Record the state of a project's background video upload (None clears it)."""
+    try:
+        project = db.session.get(Project, project_id)
+        if project:
+            project.video_status = status
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(f"Could not record video status for project {project_id}")
+
+
 def _do_s3_upload(app, file_or_path, filename, content_type, project_name, project_id):
     """
     Performs the S3 upload in a background thread.
@@ -1112,6 +1124,7 @@ def _do_s3_upload(app, file_or_path, filename, content_type, project_name, proje
             s3_client = get_s3_client()
             if not s3_client:
                 app.logger.error("S3 client not initialized. Check AWS credentials.")
+                _set_video_status(project_id, "failed")
                 return
 
             try:
@@ -1155,6 +1168,7 @@ def _do_s3_upload(app, file_or_path, filename, content_type, project_name, proje
                 project = db.session.get(Project, project_id)
                 if project:
                     project.video_url = video_url
+                    project.video_status = None
                     db.session.commit()
                     app.logger.info(
                         f"Background S3 upload complete for project {project_id}: {video_url}"
@@ -1165,6 +1179,8 @@ def _do_s3_upload(app, file_or_path, filename, content_type, project_name, proje
                 # and S3 bucket permissions are correctly configured. The Lambda trigger might
                 # need to be manually re-enabled if it was detached.
                 app.logger.exception(f"Background S3 Upload Error for project {project_id}: {e}")
+                db.session.rollback()
+                _set_video_status(project_id, "failed")
     finally:
         if isinstance(file_or_path, str):
             with contextlib.suppress(OSError):
@@ -1211,6 +1227,8 @@ def start_video_upload_thread(file, user_obj, project_name, project_id):
             time.sleep(0)
 
     content_type = getattr(file, "content_type", None) or "video/mp4"
+
+    _set_video_status(project_id, "processing")
 
     app = current_app._get_current_object()  # unwrap LocalProxy for the thread
 
