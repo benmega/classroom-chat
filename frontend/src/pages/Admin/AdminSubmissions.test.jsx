@@ -82,12 +82,6 @@ describe('AdminSubmissions Component', () => {
     const input = screen.getByPlaceholderText(/optional note/i);
     fireEvent.change(input, { target: { value: 'Good job!' } });
 
-    client.post.mockResolvedValueOnce({ data: { status: 'success' } });
-    fireEvent.click(screen.getByTitle(/Mark Reviewed/i));
-
-    showConfirm.mockResolvedValue(true);
-    client.delete.mockResolvedValueOnce({ data: { status: 'success' } });
-    fireEvent.click(screen.getByTitle(/Delete/i));
   });
 
   it('initializes from admin_submissions cache immediately and fetches in background', async () => {
@@ -135,9 +129,67 @@ describe('AdminSubmissions Component', () => {
     expect(adminCache.get('admin_submissions_pending')).toBeDefined();
   });
 
+  describe('successful actions', () => {
+    beforeEach(() => {
+      client.get.mockReset();
+      client.post.mockReset();
+      client.delete.mockReset();
+    });
+
+    const pending = {
+      id: 1,
+      username: 'testuser',
+      nickname: 'Test User',
+      status: 'pending',
+      timestamp: '2023-01-01T00:00:00Z',
+      original_filename: 'test.pdf',
+      file_size: 1024,
+    };
+    const renderPending = async () => {
+      client.get.mockResolvedValueOnce({ data: { status: 'success', data: { submissions: [pending] } } });
+      render(<AdminSubmissions />);
+      await waitFor(() => expect(screen.getByText('test.pdf')).toBeInTheDocument());
+    };
+
+    it('marks a submission reviewed with the teacher note and removes it from the pending list', async () => {
+      await renderPending();
+      client.post.mockResolvedValueOnce({ data: { status: 'success' } });
+
+      fireEvent.change(screen.getByPlaceholderText(/optional note/i), { target: { value: 'Good job!' } });
+      fireEvent.click(screen.getByTitle(/Mark Reviewed/i));
+
+      await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/admin/submissions/1/mark-reviewed', { teacher_note: 'Good job!' }));
+      await waitFor(() => expect(screen.queryByText('test.pdf')).not.toBeInTheDocument());
+      expect(toast.success).toHaveBeenCalledWith('Marked as reviewed.');
+    });
+
+    it('deletes a submission after confirmation and removes the row', async () => {
+      await renderPending();
+      showConfirm.mockResolvedValue(true);
+      client.delete.mockResolvedValueOnce({ data: { status: 'success' } });
+
+      fireEvent.click(screen.getByTitle(/Delete/i));
+
+      await waitFor(() => expect(client.delete).toHaveBeenCalledWith('/api/admin/submissions/1'));
+      expect(showConfirm).toHaveBeenCalledWith(expect.stringContaining('test.pdf'), expect.objectContaining({ destructive: true }));
+      await waitFor(() => expect(screen.queryByText('test.pdf')).not.toBeInTheDocument());
+      expect(toast.success).toHaveBeenCalledWith('Submission deleted.');
+    });
+
+    it('sends no delete when the confirmation is declined', async () => {
+      await renderPending();
+      showConfirm.mockResolvedValue(false);
+
+      fireEvent.click(screen.getByTitle(/Delete/i));
+
+      await waitFor(() => expect(showConfirm).toHaveBeenCalled());
+      expect(client.delete).not.toHaveBeenCalled();
+      expect(screen.getByText('test.pdf')).toBeInTheDocument();
+    });
+  });
+
   describe('failed actions', () => {
     beforeEach(() => {
-      // The test above leaves unconsumed one-shot responses behind.
       client.get.mockReset();
       client.post.mockReset();
       client.delete.mockReset();

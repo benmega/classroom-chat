@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 vi.mock('../../api/client', () => ({
     default: {
         get: vi.fn(),
+        post: vi.fn(),
         delete: vi.fn(),
     }
 }));
@@ -23,6 +24,7 @@ vi.mock('../../hooks/useSidebar', () => ({
 
 vi.mock('react-hot-toast', () => ({
     default: {
+        success: vi.fn(),
         error: vi.fn(),
     }
 }));
@@ -149,52 +151,86 @@ describe('Classes Admin Page', () => {
     });
 
 
-    it('opens create modal and handles deletion', async () => {
-        const mockClassrooms = [
-            { id: 'c1', name: 'Math 101', language: 'English', student_count: 20 }
-        ];
+    describe('with one classroom', () => {
+        const mathOnly = () => {
+            client.get.mockResolvedValue({
+                data: { classrooms: [{ id: 'c1', name: 'Math 101', language: 'English', student_count: 20 }] }
+            });
+            renderWithRouter(<Classes />);
+            return screen.findByText('Math 101');
+        };
+        const clickDelete = () => {
+            fireEvent.click(screen.getByTestId('kebab-trigger'));
+            fireEvent.click(screen.getByText(/Delete Class/i));
+        };
 
-        client.get.mockResolvedValue({
-            data: { classrooms: mockClassrooms }
+        it('opens and closes the create modal', async () => {
+            await mathOnly();
+
+            fireEvent.click(screen.getByText(/Add Classroom/i));
+            expect(await screen.findByTestId('modal-overlay')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByLabelText('Close modal'));
+            expect(screen.queryByTestId('modal-overlay')).not.toBeInTheDocument();
         });
 
-        renderWithRouter(<Classes />);
-        
-        await waitFor(() => {
+        it('creates a classroom and reloads the list', async () => {
+            await mathOnly();
+            client.post.mockResolvedValueOnce({ data: { success: true } });
+            const loads = client.get.mock.calls.length;
+            client.get.mockResolvedValue({ data: { classrooms: [{ id: 'c2', name: 'Science', language: 'Python', student_count: 0 }] } });
+
+            fireEvent.click(screen.getByText(/Add Classroom/i));
+            fireEvent.change(await screen.findByLabelText('Classroom ID (Unique Identifier)'), { target: { value: 'sci' } });
+            fireEvent.change(screen.getByLabelText('Classroom Name'), { target: { value: 'Science' } });
+            fireEvent.submit(screen.getByRole('button', { name: 'Create Classroom' }).closest('form'));
+
+            await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/admin/crud/classroom', { id: 'sci', name: 'Science', language: 'Python' }));
+            await waitFor(() => expect(client.get.mock.calls.length).toBe(loads + 1));
+            expect(await screen.findByText('Science')).toBeInTheDocument();
+            expect(screen.queryByText('Math 101')).not.toBeInTheDocument();
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+
+        it('deletes a classroom after confirmation and reloads the list', async () => {
+            await mathOnly();
+            showConfirm.mockResolvedValue(true);
+            client.delete.mockResolvedValueOnce({ data: { success: true, message: 'Classroom deleted' } });
+            client.get.mockResolvedValue({ data: { classrooms: [] } });
+
+            clickDelete();
+
+            await waitFor(() => expect(client.delete).toHaveBeenCalledWith('/api/admin/classrooms/c1'));
+            expect(showConfirm).toHaveBeenCalledWith(expect.stringContaining('Math 101'), expect.objectContaining({ destructive: true }));
+            await waitFor(() => expect(screen.queryByText('Math 101')).not.toBeInTheDocument());
+            expect(toast.success).toHaveBeenCalledWith('Classroom deleted');
+        });
+
+        it('deletes nothing when the confirmation is declined', async () => {
+            await mathOnly();
+            showConfirm.mockResolvedValue(false);
+            const loads = client.get.mock.calls.length;
+
+            clickDelete();
+
+            await waitFor(() => expect(showConfirm).toHaveBeenCalled());
+            expect(client.delete).not.toHaveBeenCalled();
+            expect(client.get.mock.calls.length).toBe(loads);
             expect(screen.getByText('Math 101')).toBeInTheDocument();
         });
 
-        const addBtn = screen.getByText(/Add Classroom/i);
-        fireEvent.click(addBtn);
-        await waitFor(() => {
-            expect(screen.getByTestId("modal-overlay")).toBeInTheDocument();
+        it('opens the classroom on Enter or Space on the card, not on other keys', async () => {
+            await mathOnly();
+            const card = document.querySelector('.class-card');
+
+            fireEvent.keyDown(card, { key: 'a' });
+            expect(mockNavigate).not.toHaveBeenCalled();
+
+            fireEvent.keyDown(card, { key: 'Enter' });
+            fireEvent.keyDown(card, { key: ' ' });
+            expect(mockNavigate).toHaveBeenCalledTimes(2);
+            expect(mockNavigate).toHaveBeenCalledWith('/admin/classes/c1');
         });
-        
-        const closeBtn = screen.getByLabelText('Close modal');
-        fireEvent.click(closeBtn);
-
-        const kebabBtn = screen.getByTestId("kebab-trigger");
-        if (kebabBtn) {
-            fireEvent.click(kebabBtn);
-
-            const deleteBtn = screen.getByText(/Delete Class/i);
-            
-            showConfirm.mockResolvedValue(true);
-            client.delete.mockResolvedValueOnce({ data: { success: true } });
-            
-            fireEvent.click(deleteBtn);
-            
-            await waitFor(() => {
-                expect(showConfirm).toHaveBeenCalled();
-            });
-        }
-
-        const classCard = screen.queryAllByTestId("class-card")[0];
-        if (classCard) {
-            fireEvent.keyDown(classCard, { key: 'Enter', target: classCard });
-            fireEvent.keyDown(classCard, { key: ' ', target: classCard });
-            fireEvent.keyDown(classCard, { key: 'a' });
-        }
     });
 
     it('loads classrooms in order preserved in localStorage', async () => {
@@ -241,6 +277,7 @@ describe('Classes Admin Page', () => {
         fireEvent.dragStart(cards[0]);
         fireEvent.dragEnter(cards[1]);
         fireEvent.dragOver(cards[1]);
+        fireEvent.drop(cards[1]);
         fireEvent.dragEnd(cards[0]);
 
         await waitFor(() => {
@@ -250,6 +287,28 @@ describe('Classes Admin Page', () => {
         });
 
         expect(JSON.parse(localStorage.getItem('admin_classes_order'))).toEqual(['c2', 'c1']);
+    });
+
+    it('keeps the order and saves nothing when a drag is cancelled', async () => {
+        client.get.mockResolvedValueOnce({
+            data: { classrooms: [
+                { id: 'c1', name: 'Math 101', language: 'English', student_count: 20 },
+                { id: 'c2', name: 'Science', language: 'Spanish', student_count: 15 }
+            ] }
+        });
+
+        renderWithRouter(<Classes />);
+        await waitFor(() => expect(screen.getByText('Math 101')).toBeInTheDocument());
+
+        const cards = document.querySelectorAll('.class-card');
+        fireEvent.dragStart(cards[0]);
+        fireEvent.dragEnter(cards[1]);
+        fireEvent.dragOver(cards[1]);
+        fireEvent.dragEnd(cards[0]);
+
+        const links = screen.getAllByRole('link', { name: /Manage classroom/i });
+        expect(links[0]).toHaveTextContent('Math 101');
+        expect(localStorage.getItem('admin_classes_order')).toBeNull();
     });
 
     it('supports keyboard reordering via drag handle arrow keys', async () => {
@@ -338,14 +397,6 @@ describe('Classes Admin Page', () => {
             expect(screen.getByText('Fresh Classroom')).toBeInTheDocument();
         });
         expect(adminCache.get('admin_classes')).toEqual(freshClassrooms);
-    });
-
-    it('invalidates admin_classes cache on create and delete', async () => {
-        adminCache.set('admin_classes', [{ id: 'c1', name: 'Class 1' }]);
-        expect(adminCache.get('admin_classes')).not.toBeNull();
-
-        adminCache.invalidate('admin_classes');
-        expect(adminCache.get('admin_classes')).toBeNull();
     });
 
     it('shows the reason the server gives when a classroom cannot be deleted', async () => {
