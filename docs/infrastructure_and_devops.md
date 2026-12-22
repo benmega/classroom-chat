@@ -96,7 +96,7 @@ aborts when it is missing. `backend/.env.example` is the template for developmen
 | `FRONTEND_URL` | `config.py`, `utilities/spa.py` | Public address of the React app, for links in emails and API responses. Default `https://blossom.benmega.com` in production, `http://localhost:5173` elsewhere; trailing slash ignored. Not written by `deploy.yml` |
 | `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `COGNITO_CLIENT_SECRET`, `COGNITO_DOMAIN`, `COGNITO_REDIRECT_URI`, `COGNITO_REGION` | `config.py` | Parent sign-in; written by `deploy.yml`. Region defaults to `us-east-1` |
 | `SOCKETIO_ASYNC_MODE` | `main.py`, `config.py` | Default `gevent`. `main.py` loads `.env` before deciding whether to monkey-patch, so both read the same value |
-| `PORT`, `FLASK_DEBUG`, `FLASK_USE_RELOADER` | `main.py` (`python main.py` only) | Defaults 8000 / on / on |
+| `HOST`, `PORT`, `FLASK_DEBUG`, `FLASK_USE_RELOADER` | `main.py` (`python main.py` only) | Defaults 127.0.0.1 / 8000 / on / on |
 | `RATELIMIT_STORAGE_URI` | `config.py` | Default `memory://` (per process; see [Single-process assumptions](#single-process-assumptions)) |
 | `SCHEDULER_ENABLED` | `config.py`, `__init__.py` | Default on. `0`/`false`/`no` keeps this process from starting the session cleanup scheduler |
 | `SESSION_STALE_TIMEOUT_MINUTES` | `config.py`, `tasks.py` | Default 10. Minutes without a heartbeat before an open session is closed; a user with an open Socket.IO connection counts as active |

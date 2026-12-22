@@ -95,6 +95,9 @@ export default defineConfig({
     // native private fields and `??=` and so raises the minimum browser version of every page. These are
     // the targets Vite 5 built for, which this app shipped with: raising the floor should be a decision.
     target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+    // vendor-three (about 690 kB, loaded only by the 3D viewer) is the largest expected chunk; a chunk
+    // over this limit is a regression, most likely in the eagerly loaded ones.
+    chunkSizeWarningLimit: 800,
     rolldownOptions: {
       output: {
         // Split heavy vendor libs into separate cached chunks.
@@ -142,7 +145,6 @@ export default defineConfig({
         '**/*.config.*',
         'src/main.jsx',
         'src/pages/Error/ServerOffline.jsx',
-        'src/components/common/SmartImage.jsx',
         // three.js needs WebGL, which happy-dom lacks; its tests run against stand-ins instead.
         'src/components/common/modelViewerEngine.js',
         'src/pages/General/CourseLevelBreakdown.jsx',
