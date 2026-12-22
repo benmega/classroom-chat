@@ -13,7 +13,8 @@ const Signup = () => {
     const [searchParams] = useSearchParams();
     const location = useLocation();
     const isNarrow = useMediaQuery('(max-width: 400px)');
-    const defaultRole = searchParams.get('role') || 'student';
+    const roleParam = searchParams.get('role');
+    const defaultRole = roleParam === 'parent' ? 'parent' : 'student';
     
     const [selectedRole, setSelectedRole] = useState(defaultRole);
     const [mode, setMode] = useState('signup');
@@ -30,10 +31,10 @@ const Signup = () => {
     const [isSuccess, setIsSuccess] = useState(false);
 
     useEffect(() => {
-        if (searchParams.get('role')) {
-            setSelectedRole(searchParams.get('role'));
+        if (roleParam === 'student' || roleParam === 'parent') {
+            setSelectedRole(roleParam);
         }
-    }, [searchParams]);
+    }, [roleParam]);
 
     const resendCode = async () => {
         try {
@@ -64,8 +65,7 @@ const Signup = () => {
                 }
             } else {
                 const payload = { username, password };
-                if (selectedRole === 'educator') payload.role = 'educator';
-                
+
                 // eslint-disable-next-line
                 const response = await client.post('/user/signup', payload);
                 
@@ -148,7 +148,7 @@ const Signup = () => {
                         {selectedRole === 'student' ? 'Welcome new student' : 'Welcome new parent'}
                     </h1>
                     {mode === 'verify' && (
-                        <p className="auth-subtitle auth-subtitle-generic">
+                        <p className="auth-subtitle">
                             Check your email for the verification code
                         </p>
                     )}

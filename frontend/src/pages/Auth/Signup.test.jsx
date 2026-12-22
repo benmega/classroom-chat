@@ -422,6 +422,17 @@ describe('Signup Component', () => {
       expect(screen.getByRole('button', { name: 'Student' })).toHaveAttribute('aria-pressed', 'false');
     });
 
+    it('falls back to the student form for an unknown role in the URL', () => {
+      render(
+        <MemoryRouter initialEntries={['/signup?role=educator']}>
+          <Signup />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('heading', { name: 'Welcome new student' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Student' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
     it('reaches the fields and both show-password buttons with Tab', async () => {
       const user = userEvent.setup();
       renderWithProviders(<Signup />);

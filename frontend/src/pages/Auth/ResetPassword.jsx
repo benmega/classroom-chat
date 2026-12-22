@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { Lock, ShieldCheck, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
+import { Lock, Mail, ShieldCheck, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import client from '../../api/client';
 import { getErrorMessage } from '../../utils/apiError';
 import toast from 'react-hot-toast';
@@ -11,7 +11,10 @@ import useDocumentTitle from '../../hooks/useDocumentTitle';
 const ResetPassword = () => {
     useDocumentTitle('Reset password');
     const [searchParams] = useSearchParams();
-    const email = searchParams.get('email');
+    const location = useLocation();
+    const knownEmail = location.state?.email || searchParams.get('email');
+    const [typedEmail, setTypedEmail] = useState('');
+    const email = knownEmail || typedEmail.trim();
     const isNarrow = useMediaQuery('(max-width: 400px)');
     const isNarrowest = useMediaQuery('(max-width: 360px)');
     
@@ -27,11 +30,6 @@ const ResetPassword = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         
-        if (!email) {
-            toast.error('Email is missing. Please restart the password reset process.');
-            return;
-        }
-
         if (newPassword !== confirmPassword) {
             toast.error("Passwords do not match.");
             return;
@@ -69,12 +67,29 @@ const ResetPassword = () => {
                         <img src="/images/logo.png" alt="Classroom Chat Logo" />
                     </div>
                     <h1 className="auth-title">Reset Password</h1>
-                    <p className={email ? 'auth-subtitle' : 'auth-subtitle auth-subtitle-generic'}>
-                        {email ? `Enter the code sent to ${email}` : 'Enter your verification code'}
-                    </p>
+                    {knownEmail && (
+                        <p className="auth-subtitle">Enter the code sent to {knownEmail}</p>
+                    )}
                 </div>
                 
                 <form onSubmit={handleSubmit} className="auth-form" id="reset-password-form">
+                    {!knownEmail && (
+                        <div className="form-group">
+                            <div className="input-wrapper">
+                                <input
+                                    type="email"
+                                    value={typedEmail}
+                                    onChange={(e) => setTypedEmail(e.target.value)}
+                                    required
+                                    placeholder="Email Address"
+                                    aria-label="Email address"
+                                    autoComplete="email"
+                                    className="auth-input"
+                                />
+                                <Mail className="input-icon" size={18} />
+                            </div>
+                        </div>
+                    )}
                     <div className="form-group">
                         <div className="input-wrapper">
                             <input 
