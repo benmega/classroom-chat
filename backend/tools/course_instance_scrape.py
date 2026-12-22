@@ -34,6 +34,7 @@ HEADERS = {
 
 
 def fetch_json(url, description, cookie_string):
+    """Return the parsed JSON, or None when the request failed (an empty list is a real answer)."""
     print(f"Fetching {description}...")
 
     req_headers = HEADERS.copy()
@@ -45,10 +46,11 @@ def fetch_json(url, description, cookie_string):
         return response.json()
     except requests.exceptions.RequestException as e:
         print(f"  -> Error fetching {description}: {e}")
-        return []
+        return None
 
 
 def process_domain(domain):
+    """Return the rows for ``domain``, or None when any request failed so they are incomplete."""
     print("\n========================================================")
     print(f"Processing '{domain}'...")
     print("========================================================")
@@ -65,8 +67,11 @@ def process_domain(domain):
         url_teacher_instances, "Teacher Class List", cookie_string
     )
 
+    if teacher_instances is None:
+        print(f"  -> API error for {domain}.")
+        return None
     if not teacher_instances:
-        print(f"  -> No classes found or API error for {domain}.")
+        print(f"  -> No classes found for {domain}.")
         return []
 
     classroom_ids = set()
@@ -77,6 +82,7 @@ def process_domain(domain):
     print(f"  -> Found {len(classroom_ids)} unique classrooms on {domain}.")
 
     all_rows = []
+    complete = True
 
     for idx, cid in enumerate(classroom_ids, 1):
         print(f"\n--- Classroom {idx}/{len(classroom_ids)}: {cid} ---")
@@ -84,6 +90,9 @@ def process_domain(domain):
 
         instances_data = fetch_json(url, "Course Instances", cookie_string)
 
+        if instances_data is None:
+            complete = False
+            continue
         if not instances_data:
             print("  -> No data found.")
             continue
@@ -98,25 +107,36 @@ def process_domain(domain):
                 }
             )
 
-    return all_rows
+    return all_rows if complete else None
 
 
 def main():
     total_rows = []
+    failed = []
 
     for domain in DOMAINS:
         domain_rows = process_domain(domain)
-        total_rows.extend(domain_rows)
+        if domain_rows is None:
+            failed.append(domain)
+        else:
+            total_rows.extend(domain_rows)
+
+    if failed:
+        # A partial export would replace the last complete one
+        print(f"\nFAILED: requests errored for {', '.join(failed)}. {FILENAME} left unchanged.")
+        raise SystemExit(1)
 
     if total_rows:
         os.makedirs(OUT_DIR, exist_ok=True)
 
         fields = ["id", "classroom_id", "course_id"]
 
-        with open(FILENAME, "w", newline="", encoding="utf-8") as f:
+        temp_filename = FILENAME.with_name(FILENAME.name + ".part")
+        with open(temp_filename, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=fields)
             writer.writeheader()
             writer.writerows(total_rows)
+        os.replace(temp_filename, FILENAME)
 
         print(
             f"\nSUCCESS! Extracted a total of {len(total_rows)} instances across all domains."
