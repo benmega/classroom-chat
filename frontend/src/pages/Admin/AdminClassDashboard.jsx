@@ -161,9 +161,8 @@ const AdminClassDashboard = () => {
     const handleAddCourse = async ({ course_id, instance_id }) => {
         setFormLoading(true);
         try {
-            const finalInstanceId = instance_id || `ci_${classId}_${course_id}_${Date.now()}`;
             const res = await client.post('/api/admin/crud/courseinstances', {
-                id: finalInstanceId,
+                id: instance_id,
                 classroom_id: classId,
                 course_id: course_id
             });
