@@ -243,7 +243,14 @@ describe('Layout skip link and focus handling', () => {
 
         const main = screen.getByRole('main');
         expect(main).toHaveAttribute('id', 'main-content');
-        expect(main).toHaveAttribute('tabindex', '-1');
+        expect(main).toHaveAttribute('tabindex', '0');
+    });
+
+    it('keeps main out of the tab order on the chat page, which does not scroll it', () => {
+        useLayout.mockReturnValue({ ...context, isChatPage: true, location: { pathname: '/chat' } });
+        render(<MemoryRouter><Layout><div>Page Content</div></Layout></MemoryRouter>);
+
+        expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
     });
 
     it('puts "Skip to content" first in the tab order; activating it focuses main', async () => {

@@ -251,7 +251,9 @@ const AdminLayout = ({ children }) => {
             </div>
 
             {/* Main Content Area */}
-            <main className="admin-body" id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1}>
+            {/* main scrolls, so keyboard users need to reach it */}
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <main className="admin-body" id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={0}>
                 <Suspense fallback={<ContentLoader />}>
                     {children}
                 </Suspense>

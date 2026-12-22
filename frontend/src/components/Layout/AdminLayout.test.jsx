@@ -196,7 +196,7 @@ describe('AdminLayout skip link and focus', () => {
         renderLayout(<div>Admin Page Content</div>);
         const main = screen.getByRole('main');
         expect(main).toHaveAttribute('id', 'main-content');
-        expect(main).toHaveAttribute('tabindex', '-1');
+        expect(main).toHaveAttribute('tabindex', '0');
 
         await user.tab();
         const skip = screen.getByRole('link', { name: 'Skip to content' });

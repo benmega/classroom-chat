@@ -152,7 +152,7 @@ const Layout = ({ children }) => {
                     </div>
                 </header>
 
-                <main key={location.pathname} ref={mainRef} id={MAIN_CONTENT_ID} tabIndex={-1} className={`${isChatPage ? 'main-full' : ''} animate-page-entry`}>
+                <main key={location.pathname} ref={mainRef} id={MAIN_CONTENT_ID} tabIndex={isChatPage ? -1 : 0} className={`${isChatPage ? 'main-full' : ''} animate-page-entry`}>
                     <Suspense fallback={<ContentLoader />}>
                         {children}
                     </Suspense>
