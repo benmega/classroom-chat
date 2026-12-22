@@ -35,7 +35,8 @@ def upgrade():
         with op.batch_alter_table('challenges', schema=None) as batch_op:
             batch_op.add_column(sa.Column('sequence', sa.Integer(), nullable=True))
 
-    op.execute('UPDATE challenges SET sequence = id')
+    # Backfill only rows with no sequence yet, so a re-run keeps admin-set order.
+    op.execute('UPDATE challenges SET sequence = id WHERE sequence IS NULL')
 
     existing_classrooms = _existing_columns('classrooms')
     existing_indexes = _existing_indexes('classrooms')
