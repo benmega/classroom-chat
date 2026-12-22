@@ -45,3 +45,17 @@ describe('DesktopNavRail Tests entry', () => {
         expect(testsLink()).not.toHaveClass('active');
     });
 });
+
+describe('DesktopNavRail accessible names', () => {
+    it('gives every link and button the name of its tooltip', () => {
+        renderRail({ role: 'admin', slug: 's', achievement_count: 1, duck_balance: 1, packets: 1 });
+
+        const items = [...document.querySelectorAll('.desktop-nav-rail [data-tooltip]')];
+        expect(items.length).toBeGreaterThan(8);
+        items.forEach((el) => {
+            const name = el.getAttribute('aria-label') || el.querySelector('img')?.getAttribute('alt');
+            expect(name).toBeTruthy();
+        });
+        expect(document.querySelector('a[data-tooltip="Chat"]')).toHaveAttribute('aria-label', 'Chat');
+    });
+});

@@ -31,6 +31,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                         to="/chat" 
                         className={`nav-rail-item ${location.pathname === '/chat' ? 'active' : ''}`}
                         data-tooltip="Chat"
+                        aria-label="Chat"
                     >
                         <div className="nav-badge-container">
                             <MessageSquare size={20} />
@@ -48,6 +49,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                         to={user?.slug ? `/course-progress/${user.slug}` : "/profile"} 
                         className={`nav-rail-item ${location.pathname.startsWith('/course-progress') ? 'active' : ''}`}
                         data-tooltip="Learning Path"
+                        aria-label="Learning Path"
                     >
                         <Map size={20} />
                     </Link>
@@ -59,6 +61,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                         to="/tests" 
                         className={`nav-rail-item ${location.pathname.startsWith('/tests') ? 'active' : ''}`}
                         data-tooltip="Tests"
+                        aria-label="Tests"
                     >
                         <ClipboardCheck size={20} />
                     </Link>
@@ -71,6 +74,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                             to="/achievements" 
                             className={`nav-rail-item ${location.pathname === '/achievements' ? 'active' : ''}`}
                             data-tooltip="Achievements"
+                            aria-label="Achievements"
                         >
                             <Award size={20} />
                         </Link>
@@ -84,6 +88,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                             to="/bit-shift" 
                             className={`nav-rail-item ${location.pathname === '/bit-shift' ? 'active' : ''}`}
                             data-tooltip="BitShift"
+                            aria-label="BitShift"
                         >
                             <RefreshCw size={20} />
                         </Link>
@@ -97,6 +102,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                             to="/shop" 
                             className={`nav-rail-item ${location.pathname === '/shop' ? 'active' : ''}`}
                             data-tooltip="Reward Shop"
+                            aria-label="Reward Shop"
                         >
                             <ShoppingCart size={20} />
                         </Link>
@@ -109,6 +115,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                         to="/profile" 
                         className={`nav-rail-item ${location.pathname === '/profile' ? 'active' : ''}`}
                         data-tooltip="Profile"
+                        aria-label="Profile"
                     >
                         <User size={20} />
                     </Link>
@@ -123,6 +130,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                             to="/admin" 
                             className={`nav-rail-item ${location.pathname.startsWith('/admin') ? 'active' : ''}`}
                             data-tooltip="Admin Panel"
+                            aria-label="Admin Panel"
                         >
                             <Shield size={20} />
                         </Link>
@@ -135,6 +143,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                         to="/settings" 
                         className={`nav-rail-item ${location.pathname === '/settings' ? 'active' : ''}`}
                         data-tooltip="Settings"
+                        aria-label="Settings"
                     >
                         <Settings size={20} />
                     </Link>
