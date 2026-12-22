@@ -11,6 +11,14 @@ const mockLocation = {
   state: null
 };
 const mockNavigate = vi.fn();
+const mockParams = {};
+const badgeRenders = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('./CertificateBadge', async () => {
+  const actual = await vi.importActual('./CertificateBadge');
+  const Actual = actual.default;
+  return { default: (props) => { badgeRenders.count += 1; return <Actual {...props} />; } };
+});
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
@@ -18,6 +26,7 @@ vi.mock('react-router-dom', async () => {
     ...actual,
     useLocation: () => mockLocation,
     useNavigate: () => mockNavigate,
+    useParams: () => mockParams,
   };
 });
 
@@ -488,6 +497,55 @@ describe('CourseProgressTree - chapter certificates', () => {
     expect(stateOf('Computer Science 6')).toBe('none');
     expect(stateOf('TinkerCAD 1')).toBeUndefined();
     expect(within(cellFor('Introduction to Computer Science')).getByText('Certificate: Earned')).toBeInTheDocument();
+  });
+
+  it('shows no medallions when the target carries no certificates (report card)', async () => {
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, unlocked_achievements: [] },
+    };
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => expect(cellFor('Introduction to Computer Science')).toBeTruthy());
+    expect(screen.queryAllByTestId('cert-medallion')).toHaveLength(0);
+  });
+
+  it('fills in certificates from the profile when the target is a report card', async () => {
+    mockParams.slug = 'student-1';
+    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({
+      data: {
+        target: {
+          id: 10,
+          certificates: [],
+          achievements: [{ achievement: { slug: '560f1a9f22961295f9427742' } }],
+        },
+      },
+    })));
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, unlocked_achievements: [] },
+    };
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => expect(cellFor('Introduction to Computer Science')).toBeTruthy());
+    await waitFor(() => {
+      expect(within(cellFor('Introduction to Computer Science')).queryByTestId('cert-medallion')?.dataset.state).toBe('approved');
+    });
+    delete mockParams.slug;
+  });
+
+  it('settles after the first layout instead of re-rendering on a timer', async () => {
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, certificates: [], achievements: [] },
+    };
+    renderWithProviders(<CourseProgressTree />);
+    await waitFor(() => expect(cellFor('Introduction to Computer Science')).toBeTruthy());
+
+    await new Promise(r => setTimeout(r, 200));
+    const settled = badgeRenders.count;
+    await new Promise(r => setTimeout(r, 300));
+    expect(badgeRenders.count).toBe(settled);
   });
 
   it('opens the claim popover when the chapter page sent the student here to submit', async () => {

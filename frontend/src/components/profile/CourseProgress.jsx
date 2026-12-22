@@ -36,7 +36,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
             e.stopPropagation();
         }
         if (isParentView && studentId) {
-            navigate(`/parent/course-progress/${studentId}`, { state: { target, highlightCourseName: courseName } });
+            navigate(`/parent/course-progress/${target.slug || studentId}`, { state: { target, highlightCourseName: courseName } });
         } else {
             navigate(`/course-progress/${target.slug}`, { state: { target, highlightCourseName: courseName } });
         }
