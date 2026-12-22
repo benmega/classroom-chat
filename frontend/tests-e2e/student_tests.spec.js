@@ -338,34 +338,32 @@ test.describe('Student tests', () => {
             await expect(page.getByText(/olympiad/i)).toHaveCount(0);
             await expect(page.getByRole('heading', { name: /^Tests?$/ })).toHaveCount(0);
 
-            // A parent reads only their own children's attempts.
+            // A parent reads only their own children's attempts. seed_e2e_users.py links the parent to
+            // the dev student, so a missing link fails here instead of skipping the report card.
             const children = (await parent.call('GET', '/api/parents/children')).data.children;
             const linkedIds = children.map((child) => child.id);
-            const unlinkedId = linkedIds.includes(studentId) ? Math.max(...linkedIds) + 100000 : studentId;
+            expect(linkedIds).toContain(studentId);
+            const unlinkedId = Math.max(...linkedIds) + 100000;
             const refused = await parent.call('GET', `/api/quizzes/students/${unlinkedId}/attempts`);
             expect(refused.status).toBe(403);
             expect(refused.text).not.toContain(title);
-            const peek = await parent.call('GET', `/api/quizzes/attempts/${attempt.id}`);
-            if (!linkedIds.includes(studentId)) expect(peek.status).toBe(403);
 
-            if (linkedIds.includes(studentId)) {
-                // Linked in this database: the report card lists the test and opens the result.
-                const allowed = await parent.call('GET', `/api/quizzes/students/${studentId}/attempts`);
-                expect(allowed.status).toBe(200);
-                expect(allowed.data.attempts.map((a) => a.id)).toContain(attempt.id);
+            // The report card lists the test and opens the result.
+            const allowed = await parent.call('GET', `/api/quizzes/students/${studentId}/attempts`);
+            expect(allowed.status).toBe(200);
+            expect(allowed.data.attempts.map((a) => a.id)).toContain(attempt.id);
 
-                await page.goto('/api/dev-login?role=parent');
-                await page.goto(`/parent/report/${studentId}`);
-                const link = page.locator(`a[href="/parent/tests/results/${attempt.id}"]`);
-                await expect(link).toBeVisible({ timeout: 15000 });
-                await expect(page.getByRole('heading', { name: 'Tests' })).toBeVisible();
-                await expect(link).toContainText(`${result.correct}/${result.total}`);
-                await link.click();
-                await page.waitForURL(`**/parent/tests/results/${attempt.id}`);
-                await expect(page.getByRole('region', { name: 'Score' }).locator('.test-result-score-value')).toHaveText(
-                    `${result.correct}/${result.total}`,
-                );
-            }
+            await page.goto('/api/dev-login?role=parent');
+            await page.goto(`/parent/report/${studentId}`);
+            const link = page.locator(`a[href="/parent/tests/results/${attempt.id}"]`);
+            await expect(link).toBeVisible({ timeout: 15000 });
+            await expect(page.getByRole('heading', { name: 'Tests' })).toBeVisible();
+            await expect(link).toContainText(`${result.correct}/${result.total}`);
+            await link.click();
+            await page.waitForURL(`**/parent/tests/results/${attempt.id}`);
+            await expect(page.getByRole('region', { name: 'Score' }).locator('.test-result-score-value')).toHaveText(
+                `${result.correct}/${result.total}`,
+            );
         } finally {
             await deleteAttempts(admin, attemptIds);
             await student.dispose();

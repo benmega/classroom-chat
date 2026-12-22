@@ -25,5 +25,11 @@ with app.app_context():
         else:
             print(f"User {u['username']} already exists")
     db.session.commit()
+
+    parent = User.query.filter_by(username="test_parent").first()
+    student = User.query.filter_by(username="blossomstudent01").first()
+    if student not in parent.children:
+        parent.children.append(student)
+        db.session.commit()
     print("Test users seeded.")
     print(f"Quizzes seeded: {seed_quizzes()}")
