@@ -146,7 +146,6 @@ export default defineConfig({
         // three.js needs WebGL, which happy-dom lacks; its tests run against stand-ins instead.
         'src/components/common/modelViewerEngine.js',
         'src/pages/General/CourseLevelBreakdown.jsx',
-        'src/pages/General/History.jsx',
         'src/pages/General/Landing.jsx',
         'src/pages/General/LandingDesktop.jsx',
         'src/pages/General/LandingMobile.jsx',
