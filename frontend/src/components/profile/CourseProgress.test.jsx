@@ -63,6 +63,21 @@ describe('CourseProgress', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/course-progress/student1', { state: { target, highlightCourseName: 'CS1' } });
     });
 
+    it('opens the tree on Enter on the header, but not on its nested submit link', () => {
+        const target = {
+            slug: 'student1',
+            cc_levels: 5,
+            course_progress: { codecombat: { breakdown: [{ course_name: 'CS1', levels_completed: 5, levels_total: 10 }] } }
+        };
+        render(<CourseProgress target={target} />, { wrapper: MemoryRouter });
+
+        fireEvent.keyDown(screen.getByTitle('Submit Challenge'), { key: 'Enter' });
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(screen.getByTitle('View Detailed Tree'), { key: 'Enter' });
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+
     it('handles parent view navigation', () => {
         const target = {
             slug: 'student1',

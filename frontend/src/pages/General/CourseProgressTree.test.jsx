@@ -434,6 +434,24 @@ describe('CourseProgressTree - 3D Modeling track', () => {
       { state: expect.objectContaining({ selectedNode: expect.objectContaining({ id: '3d-1', domain: '3d-modeling', toolName: 'Tinkercad' }) }) }
     );
   });
+  it('opens the breakdown on Enter or Space on the cell, but not on a nested project button', async () => {
+    server.use(http.get('*/api/project-templates', () => HttpResponse.json({
+      data: { templates: { b: { id: 2, name: 'Robot Buddy', chapter: 'TinkerCAD 1' } } },
+    })));
+    renderWithProviders(<CourseProgressTree />);
+
+    const project = await screen.findByRole('button', { name: 'Robot Buddy' });
+    fireEvent.keyDown(project, { key: 'Enter' });
+    fireEvent.keyDown(project, { key: ' ' });
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(findNode('TinkerCAD 1'), { key: 'Enter' });
+    expect(mockNavigate).toHaveBeenCalledWith(
+      '/course-progress/student-1/breakdown',
+      { state: expect.objectContaining({ selectedNode: expect.objectContaining({ id: '3d-1' }) }) }
+    );
+  });
+
   it('renders custom icon, falls back to thumbnail, or falls back to generic symbol', async () => {
     server.use(http.get('*/api/project-templates', () => HttpResponse.json({
       data: {

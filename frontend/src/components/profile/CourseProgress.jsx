@@ -46,7 +46,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
         <section className="dashboard-panel panel-progress">
             <div role="button" tabIndex={0}
                 className="panel-header d-flex justify-between align-center cursor-pointer"
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
                 title="View Detailed Tree"
             >
                 <h2 className="pointer-events-none d-flex align-center gap-sm">
@@ -67,7 +67,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
                         return (
                             <div role="button" tabIndex={0}
                                 key={idx}
-                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e, c.course_name)}
+                                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e, c.course_name)}
                                 className="progress-item cursor-pointer transition-bg"
                                 onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--panel-hover-bg, rgba(255,255,255,0.05))'}
                                 onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
@@ -90,7 +90,7 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
             </div>
             <div role="button" tabIndex={0}
                 className="mt-md text-center text-secondary text-sm cursor-pointer"
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
             >
                 <strong>{totalLevels}</strong> Total Levels Completed
             </div>
