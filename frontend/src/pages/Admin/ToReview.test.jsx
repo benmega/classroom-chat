@@ -1595,6 +1595,18 @@ describe('ToReview Component', () => {
         expect(screen.getByRole('button', { name: 'Files (1)' })).toHaveAttribute('aria-expanded', 'false');
       });
 
+      it.each(['Code Snippet', 'Video Transcript'])('says whether the %s is open', async (name) => {
+        await loadProjects(makeProject({ code_snippet: 'x = 1', video_transcript: 'Welcome to my robot' }));
+        const toggle = screen.getByRole('button', { name });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      });
+
       describe('copy buttons', () => {
         let writeText;
 

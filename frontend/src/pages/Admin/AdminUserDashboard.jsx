@@ -289,19 +289,25 @@ const AdminUserDashboard = () => {
 
             <div className="admin-tabs">
                 <button 
+                    type="button"
                     className={`admin-tab ${activeTab === 'standard' ? 'active' : ''}`}
+                    aria-pressed={activeTab === 'standard'}
                     onClick={() => setActiveTab('standard')}
                 >
                     {isPhone ? <>Standard<span className="sr-only"> Operations</span></> : 'Standard Operations'}
                 </button>
                 <button 
+                    type="button"
                     className={`admin-tab ${activeTab === 'account' ? 'active' : ''}`}
+                    aria-pressed={activeTab === 'account'}
                     onClick={() => setActiveTab('account')}
                 >
                     {isPhone ? <>Account<span className="sr-only"> & Connections</span></> : 'Account & Connections'}
                 </button>
                 <button 
+                    type="button"
                     className={`admin-tab ${activeTab === 'sensitive' ? 'active' : ''}`}
+                    aria-pressed={activeTab === 'sensitive'}
                     onClick={() => setActiveTab('sensitive')}
                 >
                     {isPhone ? <>Sensitive<span className="sr-only"> Actions</span></> : 'Sensitive Actions'}

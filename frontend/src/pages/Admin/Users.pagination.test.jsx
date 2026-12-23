@@ -81,6 +81,22 @@ describe('Users page pagination', () => {
     expect(pageIndicator()).toBe('Page 2 of 3');
   });
 
+  it('keeps focus on Next while the page it asked for loads', async () => {
+    servePages();
+    renderWithProviders(<Users />);
+    await screen.findByText('@onpage1');
+    await waitFor(() => expect(next()).toBeEnabled());
+
+    next().focus();
+    fireEvent.click(next());
+
+    // Still the old rows: the request is out
+    expect(screen.getByText('@onpage1')).toBeInTheDocument();
+    expect(next()).toBeEnabled();
+    expect(await screen.findByText('@onpage2')).toBeInTheDocument();
+    expect(next()).toHaveFocus();
+  });
+
   it('shows the range of the page it moved to', async () => {
     servePages();
     renderWithProviders(<Users />);

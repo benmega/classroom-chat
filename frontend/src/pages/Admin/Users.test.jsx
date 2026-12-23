@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils';
 import Users from './Users';
 import { useUsersManagement } from '../../hooks/useUsersManagement';
+import { mockMatchMedia } from '../../test/mockMatchMedia';
 
 vi.mock('../../hooks/useUsersManagement');
 vi.mock('../../hooks/useSidebar', () => ({
@@ -193,7 +194,7 @@ describe('Users Page', () => {
     expect(mockFetchUsers).not.toHaveBeenCalled();
   });
 
-  it('cannot page before the first or after the last page, or while a page is loading', () => {
+  it('cannot page before the first or after the last page, and stays usable while a page is loading', () => {
     useUsersManagement.mockReturnValue({ ...defaultMockState, totalUsers: 100, totalPages: 2, page: 1 });
     const { unmount } = renderComponent();
     expect(screen.getByText(/Previous/i).closest('button')).toBeDisabled();
@@ -208,8 +209,9 @@ describe('Users Page', () => {
 
     useUsersManagement.mockReturnValue({ ...defaultMockState, totalUsers: 150, totalPages: 3, page: 2, isRefreshing: true });
     renderComponent();
-    expect(screen.getByText(/Previous/i).closest('button')).toBeDisabled();
-    expect(screen.getByText(/Next/i).closest('button')).toBeDisabled();
+    // A button that is disabled while it has focus loses it
+    expect(screen.getByText(/Previous/i).closest('button')).toBeEnabled();
+    expect(screen.getByText(/Next/i).closest('button')).toBeEnabled();
   });
 
   it('opens create user modal', () => {
@@ -621,6 +623,76 @@ describe('Users Page', () => {
       await user.keyboard('{Escape}');
 
       expect(search).toHaveFocus();
+    });
+
+    it('says which account type tab is selected', () => {
+      renderWithProviders(<Users />, { route: '/admin/users?role=student' });
+
+      expect(screen.getByRole('button', { name: 'Students' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Parents' }));
+
+      expect(screen.getByRole('button', { name: 'Parents' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Students' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it.each(['Adjust Ducks', 'Reset Password', 'Connection Card', 'Mute Chat', 'Remove User'])(
+      'returns focus to the row actions button after %s',
+      async (item) => {
+        const user = userEvent.setup();
+        useUsersManagement.mockReturnValue({ ...defaultMockState, users: [student], totalUsers: 1, handleToggleChat: vi.fn() });
+        renderComponent();
+        const trigger = screen.getByRole('button', { name: 'Actions for @student1' });
+        await user.click(trigger);
+
+        screen.getByRole('button', { name: item }).focus();
+        await user.keyboard('{Enter}');
+
+        expect(screen.queryByRole('button', { name: item })).not.toBeInTheDocument();
+        expect(trigger).toHaveFocus();
+      }
+    );
+
+    it('closes the row actions when Tab moves focus out of them', async () => {
+      const user = userEvent.setup();
+      showUsers([student, { id: 4, username: 'student2', nickname: 'Kim', role: 'student' }]);
+      renderComponent();
+      const trigger = screen.getByRole('button', { name: 'Actions for @student1' });
+      await user.click(trigger);
+
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Adjust Ducks' })).toHaveFocus();
+      screen.getByRole('button', { name: 'Remove User' }).focus();
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await user.tab();
+
+      expect(screen.getByRole('link', { name: 'Kim' })).toHaveFocus();
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Remove User' })).not.toBeInTheDocument();
+    });
+
+    it('keeps Tab inside the row actions while they are a sheet on a phone', async () => {
+      const media = mockMatchMedia(['(max-width: 800px)']);
+      try {
+        const user = userEvent.setup();
+        showUsers([student]);
+        renderComponent();
+        const trigger = screen.getByRole('button', { name: 'Actions for @student1' });
+        await user.click(trigger);
+        const first = screen.getByRole('button', { name: 'Adjust Ducks' });
+        const last = screen.getByRole('button', { name: 'Remove User' });
+
+        await user.tab({ shift: true });
+        expect(last).toHaveFocus();
+        await user.tab();
+        expect(first).toHaveFocus();
+        await user.tab({ shift: true });
+        expect(last).toHaveFocus();
+        expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      } finally {
+        media.restore();
+      }
     });
 
     it('names the expand button after the parent and reports whether the children are shown', async () => {

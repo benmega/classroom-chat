@@ -851,7 +851,9 @@ const ToReview = () => {
                     {p.code_snippet && (
                         <div className="collapsible-code">
                             <button 
+                                type="button"
                                 className="code-toggle-btn"
+                                aria-expanded={!!isExpanded}
                                 onClick={() => setExpandedSections(prev => ({ ...prev, [p.id]: !isExpanded }))}
                             >
                                 <span>Code Snippet</span>
@@ -871,7 +873,9 @@ const ToReview = () => {
                     {p.video_transcript && (
                         <div className="collapsible-code">
                             <button 
+                                type="button"
                                 className="code-toggle-btn"
+                                aria-expanded={!!expandedSections[`transcript-${p.id}`]}
                                 onClick={() => setExpandedSections(prev => ({ ...prev, [`transcript-${p.id}`]: !prev[`transcript-${p.id}`] }))}
                             >
                                 <span>Video Transcript</span>

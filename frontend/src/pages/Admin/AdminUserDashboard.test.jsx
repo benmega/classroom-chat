@@ -174,6 +174,19 @@ describe('AdminUserDashboard Component Redesign', () => {
     });
 
 
+    it('says which of its tabs is selected', async () => {
+        render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
+        const standard = await screen.findByRole('button', { name: 'Standard Operations' });
+        const sensitive = screen.getByRole('button', { name: 'Sensitive Actions' });
+        expect(standard).toHaveAttribute('aria-pressed', 'true');
+        expect(sensitive).toHaveAttribute('aria-pressed', 'false');
+
+        fireEvent.click(sensitive);
+
+        expect(standard).toHaveAttribute('aria-pressed', 'false');
+        expect(sensitive).toHaveAttribute('aria-pressed', 'true');
+    });
+
     it('opens a parent on the Account tab and a student on the Standard tab', async () => {
         const base = client.get.getMockImplementation();
         client.get.mockImplementation((url, ...rest) => {
