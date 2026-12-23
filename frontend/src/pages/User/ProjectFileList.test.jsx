@@ -112,4 +112,25 @@ describe('ProjectFileList', () => {
 
         expect(status(container)).toHaveTextContent(expected);
     });
+
+    it('moves focus to a neighbouring row, or the list block, when a picked file is removed', async () => {
+        const user = userEvent.setup();
+        const Harness = () => {
+            const [pending, setPending] = React.useState([picked(7, 'a.py'), picked(8, 'b.py')]);
+            return (
+                <ProjectFileList label="Source files" pendingFiles={pending}
+                    onRemovePending={(id) => setPending((list) => list.filter((entry) => entry.id !== id))}
+                    onToggleRemoveExisting={vi.fn()}
+                />
+            );
+        };
+        render(<Harness />);
+
+        screen.getByRole('button', { name: 'Remove new file a.py' }).focus();
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('button', { name: 'Remove new file b.py' })).toHaveFocus();
+
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('group', { name: 'Source files' })).toHaveFocus();
+    });
 });
