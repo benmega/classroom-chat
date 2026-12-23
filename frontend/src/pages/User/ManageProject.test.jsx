@@ -285,6 +285,20 @@ describe('ManageProject', () => {
         const videoFile = new File(['vid'], 'demo.mp4', { type: 'video/mp4' });
         fireEvent.change(videoInput, { target: { files: [videoFile] } });
         expect(screen.getByText('Selected: demo.mp4')).toBeInTheDocument();
+        // The phone layout hides the word, so the button needs an icon
+        expect(screen.getByRole('button', { name: 'Remove selected video' }).querySelector('svg')).not.toBeNull();
+    });
+
+    it('announces that the project is loading', async () => {
+        render(
+            <MemoryRouter initialEntries={['/manage-project']}>
+                <ManageProject />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('status')).toHaveTextContent('Loading project...');
+        await screen.findByLabelText('Project Name');
+        expect(screen.queryByText('Loading project...')).not.toBeInTheDocument();
     });
 
     it('creates project successfully and navigates to profile', async () => {

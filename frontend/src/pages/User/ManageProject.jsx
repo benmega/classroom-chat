@@ -6,7 +6,7 @@ import useAuthStore from '../../store/useAuthStore';
 import './ManageProject.css';
 import SmartImage from '../../components/common/SmartImage';
 import ScreenRecorder from '../../components/common/ScreenRecorder';
-import Skeleton from '../../components/common/Skeleton';
+import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
 import ModelViewer from '../../components/common/ModelViewer';
 import ProjectFileList from './ProjectFileList';
@@ -144,7 +144,7 @@ const ManageProject = () => {
     };
 
     if (isLoading) return (
-        <div className="manage-project-page" style={{ padding: '0' }}>
+        <SkeletonGroup label="Loading project..." className="manage-project-page" style={{ padding: '0' }}>
             <div className="manage-project-grid">
                 <div className="form-column">
                     <div className="form-wizard-header">
@@ -182,7 +182,7 @@ const ManageProject = () => {
                     </div>
                 </div>
             </div>
-        </div>
+        </SkeletonGroup>
     );
 
     if (error === 'forbidden') return <AccessDenied as="div" />;
@@ -398,7 +398,8 @@ const ManageProject = () => {
                                                 <span className="file-name success-text">Selected: {projectVideo.name.split(/[\\/]/).pop()}</span>
                                                 {typeof clearProjectVideo === 'function' && (
                                                     <button type="button" className="project-file-action" onClick={clearProjectVideo} aria-label="Remove selected video">
-                                                        Remove
+                                                        {/* The icon is all that shows on phones */}
+                                                        <Trash2 size={14} aria-hidden="true" /> Remove
                                                     </button>
                                                 )}
                                             </div>
