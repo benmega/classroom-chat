@@ -833,6 +833,52 @@ describe('ToReview Component', () => {
       });
     });
 
+    describe('overlapping actions', () => {
+      const pendingReply = () => {
+        let finish;
+        const promise = new Promise((resolve) => { finish = resolve; });
+        return { promise, finish: (data) => finish({ data }) };
+      };
+
+      it('keeps each project generating until its own reply, with its field read-only', async () => {
+        await loadItems({ projects: [...projects, { ...projects[0], id: 12, name: 'Maze' }] });
+        const first = pendingReply();
+        const second = pendingReply();
+        client.post.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        const [one, two] = screen.getAllByRole('button', { name: /Generate comment/ });
+        const fields = screen.getAllByLabelText(/Teacher Feedback/);
+
+        fireEvent.click(one);
+        fireEvent.click(two);
+        first.finish({ data: { comment: 'Nice.' } });
+
+        await waitFor(() => expect(one).toBeEnabled());
+        expect(two).toBeDisabled();
+        expect(fields[0]).not.toHaveAttribute('readonly');
+        expect(fields[1]).toHaveAttribute('readonly');
+        second.finish({ data: { comment: 'Good.' } });
+        await waitFor(() => expect(two).toBeEnabled());
+      });
+
+      it('keeps the bulk buttons and trade cards locked until the bulk run ends', async () => {
+        await loadItems({ trades }, 'Duck Trades');
+        const first = pendingReply();
+        const second = pendingReply();
+        client.post.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        fireEvent.click(screen.getByText(/Select All/).previousSibling);
+        fireEvent.click(screen.getByRole('button', { name: /Approve Selected/ }));
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
+
+        for (const button of screen.getAllByRole('button', { name: /(Approve|Reject) (Trade|Selected)/ })) {
+          expect(button).toBeDisabled();
+        }
+
+        first.finish({ status: 'success' });
+        second.finish({ status: 'success' });
+        await waitFor(() => expect(screen.queryByText('@eli')).not.toBeInTheDocument());
+      });
+    });
+
     describe('certificates', () => {
       it('confirms before marking a certificate reviewed and removes it', async () => {
         await loadItems({ certificates }, 'Certificates');

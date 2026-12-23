@@ -195,7 +195,10 @@ const ToReview = () => {
     const [failedSections, setFailedSections] = useState([]);
     const [activeTab, setActiveTab] = useState('all');
     const [isProcessing, setIsProcessing] = useState(null);
-    const [generatingCommentId, setGeneratingCommentId] = useState(null);
+    // Projects with a comment being generated; several can run at once
+    const [generatingIds, setGeneratingIds] = useState(() => new Set());
+    // Which bulk run is going ('bulk-user' or 'bulk-trade'). Kept apart from isProcessing, which card actions reset.
+    const [bulkRunning, setBulkRunning] = useState(null);
 
     const [projectComments, setProjectComments] = useState({});
     const [projectRewards, setProjectRewards] = useState({});
@@ -381,7 +384,7 @@ const ToReview = () => {
             { title: 'Generate Comment', confirmText: 'Replace' }
         )) return;
 
-        setGeneratingCommentId(projectId);
+        setGeneratingIds(prev => new Set(prev).add(projectId));
         try {
             const response = await client.post(`/api/admin/generate-project-comment/${projectId}`);
             const comment = response.data?.data?.comment;
@@ -390,7 +393,11 @@ const ToReview = () => {
         } catch (err) {
             toast.error(getErrorMessage(err, 'Failed to generate comment.'));
         } finally {
-            setGeneratingCommentId(null);
+            setGeneratingIds(prev => {
+                const next = new Set(prev);
+                next.delete(projectId);
+                return next;
+            });
         }
     };
 
@@ -489,7 +496,7 @@ const ToReview = () => {
         const count = selectedUserIds.length;
         if (action === 'reject' && !await showConfirm(`Are you sure you want to reject and delete ${count} ${count === 1 ? 'user' : 'users'}?`, { title: 'Reject Users', destructive: true })) return;
         
-        setIsProcessing('bulk-user');
+        setBulkRunning('bulk-user');
         const ids = selectedUserIds;
         const failures = [];
         for (const id of ids) {
@@ -500,7 +507,7 @@ const ToReview = () => {
 
         // Anything that failed stays selected so it can be retried.
         setSelectedUsers(new Set(failures.map(f => f.id)));
-        setIsProcessing(null);
+        setBulkRunning(null);
     };
 
     // 4. Duck Trade Review Actions
@@ -555,7 +562,7 @@ const ToReview = () => {
             }
         )) return;
 
-        setIsProcessing('bulk-trade');
+        setBulkRunning('bulk-trade');
         const ids = selectedTradeIds;
         const failures = [];
         for (const id of ids) {
@@ -566,7 +573,7 @@ const ToReview = () => {
 
         // Anything that failed stays selected so it can be retried.
         setSelectedTrades(new Set(failures.map(f => f.id)));
-        setIsProcessing(null);
+        setBulkRunning(null);
     };
 
 
@@ -749,7 +756,7 @@ const ToReview = () => {
                             <div className="project-thumbnail-icon">
                                 <SmartImage 
                                     src={formatStaticUrl(p.image_url)} 
-                                    alt="Preview" 
+                                    alt="" // the heading beside it names the project
                                     className="review-preview-img" 
                                     fallbackType="project"
                                 />
@@ -896,9 +903,9 @@ const ToReview = () => {
                                     type="button"
                                     className="btn-generate-comment"
                                     onClick={() => handleGenerateComment(p.id)}
-                                    disabled={generatingCommentId === p.id}
+                                    disabled={generatingIds.has(p.id)}
                                 >
-                                    <Sparkles size={13} aria-hidden="true" /> <span className="btn-label">{generatingCommentId === p.id ? 'Generating...' : 'Generate comment'}</span>
+                                    <Sparkles size={13} aria-hidden="true" /> <span className="btn-label">{generatingIds.has(p.id) ? 'Generating...' : 'Generate comment'}</span>
                                 </button>
                             </div>
                             <div className="input-with-icon">
@@ -908,6 +915,8 @@ const ToReview = () => {
                                     type="text" 
                                     placeholder="Good job! Your project looks great..." 
                                     value={projectComments[p.id] || ''}
+                                    // The generated comment replaces the field, so nothing typed meanwhile is lost
+                                    readOnly={generatingIds.has(p.id)}
                                     onChange={(e) => setProjectComments(prev => ({ ...prev, [p.id]: e.target.value }))}
                                 />
                             </div>
@@ -1106,14 +1115,14 @@ const ToReview = () => {
                         <button 
                             className="btn-reject"
                             onClick={() => handleUserApproval(u.id, 'reject')}
-                            disabled={isProcessing === `user-${u.id}`}
+                            disabled={isProcessing === `user-${u.id}` || bulkRunning === 'bulk-user'}
                         >
                             <XCircle size={16} /> Reject & Delete
                         </button>
                         <button 
                             className="btn-approve"
                             onClick={() => handleUserApproval(u.id, 'approve')}
-                            disabled={isProcessing === `user-${u.id}`}
+                            disabled={isProcessing === `user-${u.id}` || bulkRunning === 'bulk-user'}
                         >
                             <CheckCircle size={16} /> {isProcessing === `user-${u.id}` ? 'Approving...' : 'Approve Account'}
                         </button>
@@ -1187,14 +1196,14 @@ const ToReview = () => {
                         <button 
                             className="btn-reject"
                             onClick={() => handleTradeApproval(t.id, 'reject')}
-                            disabled={isProcessing === `trade-${t.id}`}
+                            disabled={isProcessing === `trade-${t.id}` || bulkRunning === 'bulk-trade'}
                         >
                             <XCircle size={16} /> Reject Trade
                         </button>
                         <button 
                             className="btn-approve"
                             onClick={() => handleTradeApproval(t.id, 'approve')}
-                            disabled={isProcessing === `trade-${t.id}`}
+                            disabled={isProcessing === `trade-${t.id}` || bulkRunning === 'bulk-trade'}
                         >
                             <CheckCircle size={16} /> {isProcessing === `trade-${t.id}` ? 'Processing...' : 'Approve Trade'}
                         </button>
@@ -1471,10 +1480,10 @@ const ToReview = () => {
                                 <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>Select All ({selectedUserIds.length})</span>
                             </label>
                             <div style={{ display: 'flex', gap: '8px' }}>
-                                <button className="btn-reject" onClick={() => handleBulkUserApproval('reject')} disabled={selectedUserIds.length === 0 || isProcessing === 'bulk-user'}>
+                                <button className="btn-reject" onClick={() => handleBulkUserApproval('reject')} disabled={selectedUserIds.length === 0 || bulkRunning !== null}>
                                     <XCircle size={16} /> Reject Selected
                                 </button>
-                                <button className="btn-approve" onClick={() => handleBulkUserApproval('approve')} disabled={selectedUserIds.length === 0 || isProcessing === 'bulk-user'}>
+                                <button className="btn-approve" onClick={() => handleBulkUserApproval('approve')} disabled={selectedUserIds.length === 0 || bulkRunning !== null}>
                                     <CheckCircle size={16} /> Approve Selected
                                 </button>
                             </div>
@@ -1496,10 +1505,10 @@ const ToReview = () => {
                                 <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>Select All ({selectedTradeIds.length})</span>
                             </label>
                             <div style={{ display: 'flex', gap: '8px' }}>
-                                <button className="btn-reject" onClick={() => handleBulkTradeApproval('reject')} disabled={selectedTradeIds.length === 0 || isProcessing === 'bulk-trade'}>
+                                <button className="btn-reject" onClick={() => handleBulkTradeApproval('reject')} disabled={selectedTradeIds.length === 0 || bulkRunning !== null}>
                                     <XCircle size={16} /> Reject Selected
                                 </button>
-                                <button className="btn-approve" onClick={() => handleBulkTradeApproval('approve')} disabled={selectedTradeIds.length === 0 || isProcessing === 'bulk-trade'}>
+                                <button className="btn-approve" onClick={() => handleBulkTradeApproval('approve')} disabled={selectedTradeIds.length === 0 || bulkRunning !== null}>
                                     <CheckCircle size={16} /> Approve Selected
                                 </button>
                             </div>
