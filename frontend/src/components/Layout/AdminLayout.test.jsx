@@ -247,6 +247,16 @@ describe('AdminLayout sidebar as a drawer', () => {
 
     const sidebar = (container) => container.querySelector('aside.admin-sidebar');
 
+    it('puts the admin links in a named navigation landmark', () => {
+        media.restore();
+        media = mockMatchMedia([]);
+        renderLayout(<div>Admin Page Content</div>);
+
+        const menu = screen.getByRole('navigation', { name: 'Admin' });
+        expect(menu).toContainElement(screen.getByRole('link', { name: 'Users' }));
+        expect(menu).toContainElement(screen.getByRole('link', { name: 'Back to Site' }));
+    });
+
     it('is inert while closed and wired to the Open Sidebar button with aria-controls', () => {
         const { container } = renderLayout(<div>Admin Page Content</div>);
 
