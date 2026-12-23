@@ -11,6 +11,7 @@ from application.models.message import Message, message_classrooms, message_user
 from application.models.project_template import ProjectTemplate
 from application.models.user import User
 from application.routes.admin import advanced_ops
+from application.utilities.db_helpers import resolve_course_id
 from sqlalchemy import func, select
 from tests.factories import ClassroomFactory, UserFactory
 
@@ -477,6 +478,77 @@ def test_a_rename_goes_through_when_the_logs_do_not_overlap(client, sample_admin
         ("second", "new-slug", "inst-1"),
         ("second", "new-slug", None),
     ]
+
+
+def _one_challenge(slug="guarded-level"):
+    challenge = Challenge(name="Guarded", slug=slug, domain="codecombat.com", value=1, sequence=1)
+    db.session.add(challenge)
+    db.session.commit()
+    return challenge
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"slug": "   "}, {"slug": ["a"]}, {"slug": None}, {"sequence": "abc"}, {"sequence": 1.5}, {"name": 5}],
+)
+def test_challenge_edit_refuses_a_bad_field(client, sample_admin, fields):
+    login_as_admin(client, sample_admin)
+    challenge = _one_challenge()
+
+    resp = client.put(f"/api/admin/challenges/edit/{challenge.id}", json=fields)
+
+    assert resp.status_code == 400
+    db.session.refresh(challenge)
+    assert (challenge.name, challenge.slug, challenge.sequence) == ("Guarded", "guarded-level", 1)
+
+
+@pytest.mark.parametrize(
+    "updates",
+    ["x", ["x"], [{"id": 1, "sequence": "abc"}], [{"id": [1], "sequence": 2}]],
+)
+def test_reorder_refuses_a_bad_update_and_changes_nothing(client, sample_admin, updates):
+    login_as_admin(client, sample_admin)
+    challenge = _one_challenge()
+    if isinstance(updates, list) and isinstance(updates[0], dict):
+        updates = [{"id": challenge.id, "sequence": 7}, *updates]
+
+    resp = client.put("/api/admin/challenges/reorder", json={"updates": updates})
+
+    assert resp.status_code == 400
+    db.session.refresh(challenge)
+    assert challenge.sequence == 1
+
+
+@pytest.mark.parametrize("body", [["x"], "x", 5])
+def test_challenge_writes_refuse_a_body_that_is_not_an_object(client, sample_admin, body):
+    login_as_admin(client, sample_admin)
+    challenge = _one_challenge()
+
+    responses = [
+        client.post("/api/admin/challenges/add", json=body),
+        client.post("/api/admin/challenges/bulk_add", json=body),
+        client.put("/api/admin/challenges/reorder", json=body),
+        client.put(f"/api/admin/challenges/edit/{challenge.id}", json=body),
+    ]
+
+    assert [r.status_code for r in responses] == [400, 400, 400, 400]
+
+
+def test_bulk_add_reports_a_malformed_row_and_adds_the_rest(client, sample_admin):
+    login_as_admin(client, sample_admin)
+    good = {"name": "Good", "slug": "good-level", "domain": "codecombat.com", "course_id": "cs-1"}
+    db.session.add(Course(id=resolve_course_id("cs-1"), name="CS 1", domain="codecombat.com"))
+    db.session.commit()
+
+    resp = client.post(
+        "/api/admin/challenges/bulk_add",
+        json={"challenges": ["Kithgard", {**good, "slug": ["a"]}, {**good, "slug": "b", "sequence": "x"}, good]},
+    )
+
+    assert resp.status_code == 200
+    data = resp.get_json()["data"]
+    assert (data["added"], data["skipped"], len(data["errors"])) == (1, 3, 3)
+    assert [c.slug for c in Challenge.query.all()] == ["good-level"]
 
 
 def test_saving_a_challenge_with_its_own_slug_moves_nothing(client, sample_admin):

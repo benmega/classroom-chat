@@ -28,6 +28,45 @@ def _reward_value(raw):
     return value
 
 
+_NOT_AN_OBJECT = "Request body must be a JSON object."
+_SLUG_ERROR = "slug must be non-blank text"
+_SEQUENCE_ERROR = "sequence must be a whole number"
+_TEXT_FIELDS = ("name", "domain", "difficulty", "description")
+
+
+def _slug_value(raw):
+    """``raw`` without surrounding space. Raises ValueError unless it is non-blank text."""
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError(_SLUG_ERROR)
+    return raw.strip()
+
+
+def _sequence_value(raw):
+    """A position in a course: a whole number, or None when blank. Raises ValueError otherwise.
+
+    SQLite would store any text in the Integer column, and it sorts after every number.
+    """
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
+        raise ValueError(_SEQUENCE_ERROR)
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as e:
+        raise ValueError(_SEQUENCE_ERROR) from e
+    if abs(value) >= 2**31:
+        raise ValueError(_SEQUENCE_ERROR)
+    return value
+
+
+def _text_error(data):
+    """A message for the first text field of ``data`` that is something else, or None."""
+    for field in _TEXT_FIELDS:
+        if data.get(field) is not None and not isinstance(data[field], str):
+            return f"{field} must be text"
+    return None
+
+
 @admin_bp.route("/challenges/bulk_add", methods=["POST"])
 @admin_only
 @api_response
@@ -35,16 +74,24 @@ def bulk_add_challenges():
     data = request.get_json()
     if not data:
         return "No data provided", 400
+    if not isinstance(data, dict):
+        return _NOT_AN_OBJECT, 400
 
     challenges = data.get("challenges", [])
     if not challenges:
         return "No challenges provided in the set", 400
+    if not isinstance(challenges, list):
+        return "challenges must be a list", 400
 
     added_count = 0
     skipped_count = 0
     errors = []
 
-    for item in challenges:
+    for row, item in enumerate(challenges, start=1):
+        if not isinstance(item, dict):
+            skipped_count += 1
+            errors.append(f"Row {row} is not a challenge object")
+            continue
         name = item.get("name")
         slug = item.get("slug")
         description = item.get("description", "")
@@ -57,6 +104,20 @@ def bulk_add_challenges():
         if not name or not slug or not course_id or not domain:
             skipped_count += 1
             errors.append(f"Missing required fields for challenge: {name or 'Unknown'}")
+            continue
+
+        problem = _text_error({**item, "domain": domain, "difficulty": difficulty})
+        if problem:
+            skipped_count += 1
+            errors.append(f"{problem} (row {row})")
+            continue
+
+        try:
+            slug = _slug_value(slug)
+            sequence = _sequence_value(item.get("sequence"))
+        except ValueError as e:
+            skipped_count += 1
+            errors.append(f"{e} (challenge: {name})")
             continue
 
         try:
@@ -85,7 +146,7 @@ def bulk_add_challenges():
             difficulty=difficulty,
             value=value,
             course_id=course_id,
-            sequence=item.get("sequence"),
+            sequence=sequence,
             description=description,
             is_active=True,
         )
@@ -139,20 +200,31 @@ def get_challenges_for_course(course_id):
 @api_response
 def reorder_challenges():
     data = request.get_json()
-    if not data or "updates" not in data:
+    if not isinstance(data, dict) or not isinstance(data.get("updates"), list):
         return "Updates list is required", 400
 
-    updates = data.get("updates", [])
+    # Every entry is read before any row changes: a bad one changes nothing
+    changes = []
+    for update in data["updates"]:
+        if not isinstance(update, dict):
+            return "Each update must be an object", 400
+        chal_id = update.get("id")
+        try:
+            seq = _sequence_value(update.get("sequence"))
+        except ValueError as e:
+            return str(e), 400
+        if chal_id is None or seq is None:
+            continue
+        if not isinstance(chal_id, int) or isinstance(chal_id, bool):
+            return "id must be a whole number", 400
+        changes.append((chal_id, seq))
 
     updated_count = 0
-    for update in updates:
-        chal_id = update.get("id")
-        seq = update.get("sequence")
-        if chal_id is not None and seq is not None:
-            chal = db.session.get(Challenge, chal_id)
-            if chal:
-                chal.sequence = seq
-                updated_count += 1
+    for chal_id, seq in changes:
+        chal = db.session.get(Challenge, chal_id)
+        if chal:
+            chal.sequence = seq
+            updated_count += 1
 
     try:
         db.session.commit()
@@ -194,11 +266,21 @@ def add_challenge():
     data = request.get_json()
     if not data:
         return "No data provided", 400
+    if not isinstance(data, dict):
+        return _NOT_AN_OBJECT, 400
     name = data.get("name")
     slug = data.get("slug")
     course_id = data.get("course_id")
     if not name or not slug or not course_id:
         return "name, slug, and course_id are required", 400
+    problem = _text_error(data)
+    if problem:
+        return problem, 400
+    try:
+        slug = _slug_value(slug)
+        sequence = _sequence_value(data.get("sequence"))
+    except ValueError as e:
+        return str(e), 400
 
     if Challenge.query.filter_by(slug=slug).first():
         return "Challenge with this slug already exists", 400
@@ -220,7 +302,7 @@ def add_challenge():
         domain=data.get("domain", "codecombat.com"),
         difficulty=data.get("difficulty", "medium"),
         value=value,
-        sequence=data.get("sequence"),
+        sequence=sequence,
         description=data.get("description", ""),
         is_active=True
     )
@@ -240,6 +322,21 @@ def edit_challenge(id):
     data = request.get_json()
     if not data:
         return "No data provided", 400
+    if not isinstance(data, dict):
+        return _NOT_AN_OBJECT, 400
+    problem = _text_error(data)
+    if problem:
+        return problem, 400
+
+    slug = data.get("slug")
+    try:
+        if "sequence" in data:
+            sequence = _sequence_value(data["sequence"])
+        # An unchanged slug is taken as stored, whatever its shape
+        if "slug" in data and slug != c.slug:
+            slug = _slug_value(slug)
+    except ValueError as e:
+        return str(e), 400
 
     if "value" in data:
         try:
@@ -253,7 +350,6 @@ def edit_challenge(id):
         except ValueError as e:
             return str(e), 400
 
-    slug = data.get("slug")
     renamed = bool(slug) and slug != c.slug
     logs_moved = 0
     if slug:
@@ -273,7 +369,7 @@ def edit_challenge(id):
     if "domain" in data: c.domain = data["domain"]
     if "difficulty" in data: c.difficulty = data["difficulty"]
     if "value" in data: c.value = value
-    if "sequence" in data: c.sequence = data["sequence"]
+    if "sequence" in data: c.sequence = sequence
     if "description" in data: c.description = data["description"]
 
     try:
