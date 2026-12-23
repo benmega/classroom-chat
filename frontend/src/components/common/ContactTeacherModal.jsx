@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { X, Send, MessageSquare } from "lucide-react";
 import client from "../../api/client";
 import { getErrorMessage } from "../../utils/apiError";
+import { requestIdFor } from "../../utils/requestId";
 import toast from "react-hot-toast";
 import useModalA11y from "../../hooks/useModalA11y";
 import useMediaQuery from "../../hooks/useMediaQuery";
@@ -14,6 +15,7 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
     const [sent, setSent] = useState(false);
     const dialogRef = useRef(null);
     const sendInFlightRef = useRef(false);
+    const pendingSendRef = useRef(null);
     const sentCloseRef = useRef(null);
     const isPhone = useMediaQuery("(max-width: 800px)");
 
@@ -46,7 +48,13 @@ const ContactTeacherModal = ({ isOpen, onClose }) => {
         sendInFlightRef.current = true;
         setIsSending(true);
         try {
-            await client.post("/api/parents/contact-teacher", { subject: subject.trim(), body: body.trim() });
+            // A resend after a lost answer carries the same id, so the teacher gets one copy
+            await client.post("/api/parents/contact-teacher", {
+                subject: subject.trim(),
+                body: body.trim(),
+                client_request_id: requestIdFor(pendingSendRef, [subject.trim(), body.trim()]),
+            });
+            pendingSendRef.current = null;
             setSubject("");
             setBody("");
             setSent(true);

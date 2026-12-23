@@ -49,7 +49,8 @@ describe('ContactTeacherModal', () => {
         await waitFor(() => {
             expect(client.post).toHaveBeenCalledWith('/api/parents/contact-teacher', {
                 subject: 'Homework',
-                body: 'Can you help my child?'
+                body: 'Can you help my child?',
+                client_request_id: expect.any(String)
             });
         });
         

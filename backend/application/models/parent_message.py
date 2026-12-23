@@ -14,6 +14,8 @@ class ParentMessage(db.Model):
     )
     subject = db.Column(db.String(255), nullable=True)
     body = db.Column(db.Text, nullable=False)
+    # The children's names when the message was sent; NULL on rows written before this was kept
+    student_names = db.Column(db.JSON(none_as_null=True), nullable=True)
     status = db.Column(
         db.String(20),
         default="pending",
@@ -53,16 +55,19 @@ class ParentMessage(db.Model):
         lazy="joined",
     )
 
+    @staticmethod
+    def current_student_names(parent):
+        return [c.nickname or c.username for c in (parent.children if parent else [])]
+
     def to_dict(self):
         parent_name = (
             self.parent.nickname or self.parent.username
             if self.parent
             else "Unknown Parent"
         )
-        student_names = [
-            (c.nickname or c.username)
-            for c in (self.parent.children if self.parent else [])
-        ]
+        student_names = self.student_names
+        if student_names is None:
+            student_names = self.current_student_names(self.parent)
         return {
             "id": self.id,
             "parent_id": self.parent_id,
