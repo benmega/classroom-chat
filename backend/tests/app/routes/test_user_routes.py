@@ -293,6 +293,27 @@ def test_edit_profile_change_password(client, init_db):
     assert sample_user.check_password("newpassword")
 
 
+@pytest.mark.parametrize("password", ["1234567", 12345678])
+def test_edit_profile_refuses_a_password_signup_would_refuse(client, init_db, password):
+    user = UserFactory()
+    user.set_password("oldpassword")
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    response = client.post(
+        "/user/edit_profile",
+        json={"password": password, "confirm_password": password, "bio": "changed"},
+        headers={"Accept": "application/json"},
+    )
+
+    assert response.status_code == 400
+    assert b"Password must be at least 8 characters long." in response.data
+    db.session.refresh(user)
+    assert user.check_password("oldpassword")
+    assert user.bio != "changed"
+
+
 def test_edit_profile_password_mismatch(client, init_db):
     sample_user = UserFactory()
     """Test edit profile with mismatched passwords."""

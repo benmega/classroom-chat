@@ -1007,7 +1007,7 @@ def _bio_text(value):
 
 
 def _profile_text_error(user_obj, data):
-    """Why the bio or nickname of a profile edit cannot be stored, else None."""
+    """Why the bio, nickname or new password of a profile edit cannot be stored, else None."""
     bio = data.get("bio")
     if bio is not None:
         if not isinstance(bio, str):
@@ -1018,6 +1018,10 @@ def _profile_text_error(user_obj, data):
     nickname = data.get("nickname")
     if user_obj.role != "student" and nickname is not None and not isinstance(nickname, str):
         return "Nickname must be text."
+    # The signup rule. Only this self-service change: an admin may set a shorter password
+    password = data.get("password")
+    if password and (not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH):
+        return f"Password must be at least {MIN_PASSWORD_LENGTH} characters long."
     return None
 
 
