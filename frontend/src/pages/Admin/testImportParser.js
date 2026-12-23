@@ -222,6 +222,28 @@ export const parseJsonTest = ({ content, filename = '', currentTitle = '' }) => 
     };
 };
 
+// Columns a row may leave off its end without moving any other cell; '' and _1 come from a header's trailing commas
+const OPTIONAL_COLUMN = /^(domain|topic|explanation|(_\d+)?)$/;
+
+// A row with the wrong number of cells, or a broken quote, puts text under the wrong column, so nothing is imported
+const checkCsvShape = ({ data, errors, meta }) => {
+    const quoteError = errors.find((e) => e.type === 'Quotes');
+    if (quoteError) {
+        // Papa counts the header line for quote errors, but not for field count errors
+        throw new Error(`Row ${(quoteError.row ?? 0) + 1}: a double quote is unclosed or misplaced`);
+    }
+
+    for (const { type, code, row } of errors) {
+        if (type !== 'FieldMismatch') continue;
+        if (code === 'TooFewFields') {
+            const missing = meta.fields.slice(Object.keys(data[row]).length);
+            if (missing.every((field) => OPTIONAL_COLUMN.test(field))) continue;
+            throw new Error(`Row ${row + 2}: fewer cells than the header`);
+        }
+        throw new Error(`Row ${row + 2}: more cells than the header. Put text that contains commas in double quotes`);
+    }
+};
+
 export const parseCsvTest = ({ content, filename = '', currentTitle = '' }) => {
     const parseResult = Papa.parse(content, {
         header: true,
@@ -229,11 +251,7 @@ export const parseCsvTest = ({ content, filename = '', currentTitle = '' }) => {
         transformHeader: (h) => h.trim().toLowerCase(),
     });
 
-    if (parseResult.errors && parseResult.errors.length > 0) {
-        if (!parseResult.data || parseResult.data.length === 0) {
-            throw new Error(`Invalid CSV format: ${parseResult.errors[0].message}`);
-        }
-    }
+    checkCsvShape(parseResult);
 
     const rows = parseResult.data;
     if (!rows || rows.length === 0) {

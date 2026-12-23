@@ -351,6 +351,43 @@ Q1,Opt1,A`;
 Q1,Opt1,Opt2,Z`;
             expect(() => parseCsvTest({ content: badAnswer })).toThrow('Row 2: answer must be one of the options');
         });
+
+        it('rejects a row whose unquoted comma adds a cell, even when other rows are fine', () => {
+            const lastColumn = `prompt,option_a,option_b,answer,explanation
+Q1,Lyon,Paris,B,Fine
+Q2,Lyon,Paris,B,Paris is the capital, not Lyon`;
+            expect(() => parseCsvTest({ content: lastColumn })).toThrow('Row 3: more cells than the header');
+
+            const shifted = `prompt,option_a,option_b,answer
+Pick one, please,x,please,y`;
+            expect(() => parseCsvTest({ content: shifted })).toThrow('Row 2: more cells than the header');
+        });
+
+        it('rejects a row that is short of a column other than a trailing optional one', () => {
+            const csv = `prompt,option_a,option_b,option_c,answer
+Q1,x,y,A`;
+            expect(() => parseCsvTest({ content: csv })).toThrow('Row 2: fewer cells than the header');
+        });
+
+        it('rejects broken quoting and names the row', () => {
+            const unclosed = `prompt,option_a,option_b,answer
+Q1,x,y,A
+"Q2,x,y,A
+Q3,x,y,A`;
+            expect(() => parseCsvTest({ content: unclosed })).toThrow('Row 3: a double quote is unclosed or misplaced');
+
+            const stray = `prompt,option_a,option_b,answer
+"Say "hi" now",x,y,A`;
+            expect(() => parseCsvTest({ content: stray })).toThrow('Row 2: a double quote is unclosed or misplaced');
+        });
+
+        it('accepts a quoted comma and a row that leaves off its trailing explanation', () => {
+            const csv = `prompt,option_a,option_b,answer,explanation
+"Pick one, please",x,y,A`;
+            const [question] = parseCsvTest({ content: csv }).questions;
+            expect(question.prompt).toBe('Pick one, please');
+            expect(question.explanation).toBe('');
+        });
     });
 
     describe('parseTestFile', () => {
