@@ -366,20 +366,40 @@ def reloader_enabled():
 def _should_start_scheduler(app):
     """Whether this process should run the session cleanup scheduler.
 
-    The job must run in exactly one process. It is skipped under test, for
-    'flask db' commands, when SCHEDULER_ENABLED is off (set it to 0 on every
-    worker but one if gunicorn ever runs more than one) and in the Werkzeug
-    reloader's parent process, whose child imports the app again and starts its
-    own scheduler. Production (gunicorn, one worker) starts it by default.
+    The job must run in exactly one process: the one serving the app, since only
+    it knows who is connected. It is skipped under test, for every 'flask'
+    command but 'run' (and for 'flask db' however it is started), in the scripts
+    under backend/scripts, tools and reports, when SCHEDULER_ENABLED is off (set
+    it to 0 on every worker but one if gunicorn ever runs more than one) and in
+    the Werkzeug reloader's parent process, whose child imports the app again and
+    starts its own scheduler. Production (gunicorn, one worker) starts it by
+    default.
     """
     if app.config.get("TESTING") or "db" in sys.argv:
         return False
     if not app.config.get("SCHEDULER_ENABLED", True):
         return False
+    if _is_one_off_command():
+        return False
     is_reloader_parent = (
         reloader_enabled() and os.environ.get("WERKZEUG_RUN_MAIN") != "true"
     )
     return not is_reloader_parent
+
+
+def _is_one_off_command():
+    """Whether this process is a CLI command or a maintenance script, not a server."""
+    # The flask CLI sets this before it loads the app
+    if os.environ.get("FLASK_RUN_FROM_CLI") == "true":
+        return "run" not in sys.argv[1:]
+    backend = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    script = os.path.normcase(os.path.abspath(sys.argv[0]))
+    return script.startswith(
+        tuple(
+            os.path.normcase(os.path.join(backend, folder, ""))
+            for folder in ("scripts", "tools", "reports")
+        )
+    )
 
 
 def ensure_default_configuration():

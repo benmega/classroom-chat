@@ -179,7 +179,9 @@ and the Cognito register, login and forgot-password routes are always keyed by a
 Only the scheduler has an off switch. With more than one worker, start it in exactly one and set
 `SCHEDULER_ENABLED=0` in the others. By default it starts in every process that loads the app, except:
 
-- under pytest (`TESTING`) and for `flask db ...` commands
+- under pytest (`TESTING`)
+- `flask` commands other than `flask run` (`seed`, `shell`, `two-factor-reset`, `db ...`) and the
+  scripts in `backend/scripts`, `backend/tools` and `backend/reports`
 - the parent process of the Werkzeug reloader used by `python main.py` in development (its child starts
   it), unless `FLASK_USE_RELOADER=False`
 - any process with `SCHEDULER_ENABLED=0` (`deploy.sh` sets it for its own database commands)

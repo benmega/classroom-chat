@@ -1216,7 +1216,8 @@ def test_seed_command_csv_exception(test_app):
 
 # --- Scheduler gate (T1) -------------------------------------------------------
 
-_RELOADER_ENV = ("FLASK_ENV", "FLASK_USE_RELOADER", "WERKZEUG_RUN_MAIN")
+_BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+_RELOADER_ENV = ("FLASK_ENV", "FLASK_USE_RELOADER", "WERKZEUG_RUN_MAIN", "FLASK_RUN_FROM_CLI")
 
 
 @contextmanager
@@ -1252,6 +1253,13 @@ def _app_config(**config):
         # tests and 'flask db ...' never start it
         ({"FLASK_ENV": "production"}, {"TESTING": True}, ["pytest"], False),
         ({"FLASK_ENV": "production"}, {}, ["flask", "db", "upgrade"], False),
+        # a one-off command has no sockets, so its cleanup would close everyone's session
+        ({"FLASK_ENV": "production", "FLASK_RUN_FROM_CLI": "true"}, {}, ["flask", "shell"], False),
+        ({"FLASK_ENV": "production", "FLASK_RUN_FROM_CLI": "true"}, {}, ["flask", "two-factor-reset", "x"], False),
+        ({"FLASK_ENV": "production", "FLASK_RUN_FROM_CLI": "true"}, {}, ["flask", "run"], True),
+        ({"FLASK_ENV": "production"}, {}, [os.path.join(_BACKEND_DIR, "reports", "student_cards", "x.py")], False),
+        ({"FLASK_ENV": "production"}, {}, [os.path.join(_BACKEND_DIR, "tools", "x.py")], False),
+        ({"FLASK_ENV": "production"}, {}, [os.path.join(_BACKEND_DIR, "main.py")], True),
     ],
 )
 def test_should_start_scheduler_matrix(env, config, argv, expected):
