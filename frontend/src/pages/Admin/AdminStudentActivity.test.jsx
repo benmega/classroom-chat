@@ -91,4 +91,14 @@ describe('AdminStudentActivity', () => {
 
         await waitFor(() => expect(client.get).toHaveBeenCalledWith('/api/admin/student_activity?is_online=true'));
     });
+
+    it('says nobody is online, not that there are no students, when the online filter is empty', async () => {
+        client.get.mockResolvedValue({ data: { data: { students: [] } } });
+        render(<AdminStudentActivity />);
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Show Online Only' }));
+
+        expect(await screen.findByText('No students online.')).toBeInTheDocument();
+        expect(screen.queryByText('No students found.')).not.toBeInTheDocument();
+    });
 });

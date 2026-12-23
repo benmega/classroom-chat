@@ -713,4 +713,39 @@ describe('AdminStandardProjects', () => {
             });
         });
     });
+
+    describe('while saving or deleting', () => {
+        const serve = (...lists) => {
+            lists.forEach((list) => client.get.mockResolvedValueOnce({ data: { data: { templates: list } } }));
+        };
+        const one = { id: 1, name: 'One' };
+        const two = { id: 2, name: 'Two' };
+
+        it('keeps the form open when it is dismissed during a save', async () => {
+            serve({ 1: one });
+            client.put.mockReturnValueOnce(new Promise(() => {}));
+            renderWithRouter(<AdminStandardProjects />);
+            fireEvent.click(await screen.findByRole('button', { name: /^One/ }));
+            fireEvent.submit(screen.getByRole('button', { name: /Save Template/ }).closest('form'));
+
+            fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
+
+            expect(screen.getByRole('dialog')).toBeInTheDocument();
+        });
+
+        it('keeps the grid and moves focus to the next card after a delete', async () => {
+            serve({ 1: one, 2: two }, { 2: two });
+            showConfirm.mockResolvedValue(true);
+            client.delete.mockResolvedValueOnce({ data: { status: 'success' } });
+            renderWithRouter(<AdminStandardProjects />);
+            const remove = await screen.findByRole('button', { name: 'Delete project One' });
+            remove.focus();
+
+            fireEvent.click(remove);
+
+            await waitFor(() => expect(screen.getByRole('button', { name: /^Two/ })).toHaveFocus());
+            expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
+            expect(screen.queryByText('One')).not.toBeInTheDocument();
+        });
+    });
 });
