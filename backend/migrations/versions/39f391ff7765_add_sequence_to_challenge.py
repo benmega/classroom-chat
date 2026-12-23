@@ -34,8 +34,9 @@ def upgrade():
     if 'sequence' not in existing_challenges:
         with op.batch_alter_table('challenges', schema=None) as batch_op:
             batch_op.add_column(sa.Column('sequence', sa.Integer(), nullable=True))
-
-    op.execute('UPDATE challenges SET sequence = id')
+        # Only a column that was just added is filled: an existing one holds the
+        # order an admin chose, which a replay of this revision must not reset
+        op.execute('UPDATE challenges SET sequence = id')
 
     existing_classrooms = _existing_columns('classrooms')
     existing_indexes = _existing_indexes('classrooms')
