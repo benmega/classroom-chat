@@ -417,6 +417,28 @@ describe('AdminAssignProject', () => {
             expect(screen.getByPlaceholderText(/search/i)).toBeInTheDocument();
         });
 
+        it('keeps keyboard focus on the form after picking and clearing a student', async () => {
+            client.get.mockResolvedValueOnce({
+                data: { status: 'success', data: { templates: {} } }
+            });
+            renderWithRouter(<AdminAssignProject />);
+            client.get.mockResolvedValueOnce({
+                data: { users: [{ id: 42, username: 'testuser', nickname: 'Test User' }] }
+            });
+            fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'test' } });
+            const result = await screen.findByRole('button', { name: /Test User/ });
+            result.focus();
+            fireEvent.keyDown(result, { key: 'Enter' });
+
+            expect(screen.getByLabelText(/Standard Project Template/)).toHaveFocus();
+
+            const clear = screen.getByRole('button', { name: 'Clear selected student' });
+            clear.focus();
+            fireEvent.click(clear);
+
+            expect(screen.getByPlaceholderText(/search/i)).toHaveFocus();
+        });
+
         it('names the code snippet box', async () => {
             client.get.mockResolvedValueOnce({
                 data: { status: 'success', data: { templates: {} } }
