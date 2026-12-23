@@ -52,7 +52,9 @@ const ParentDashboard = () => {
     const [childHistories, setChildHistories] = useState({});
     const [reportsLoading, setReportsLoading] = useState(false);
 
-    const fetchChildren = useCallback(async () => {
+    // `refreshFailure`: what to say when the re-read after a change fails. Without it, a failed load shows
+    // the retry screen. Null when the list could not be read.
+    const fetchChildren = useCallback(async (refreshFailure) => {
         try {
             const response = await client.get(`/api/parents/children?t=${new Date().getTime()}`);
             const list = response.data.data?.children || response.data.children || [];
@@ -61,9 +63,13 @@ const ParentDashboard = () => {
             setLoadFailed(false);
             return list;
         } catch (err) {
-            toast.error(getErrorMessage(err, 'Failed to load children'));
-            setLoadFailed(true);
-            return [];
+            if (refreshFailure) {
+                toast.error(refreshFailure);
+            } else {
+                toast.error(getErrorMessage(err, 'Failed to load children'));
+                setLoadFailed(true);
+            }
+            return null;
         } finally {
             setIsLoading(false);
         }
@@ -106,7 +112,7 @@ const ParentDashboard = () => {
 
     useEffect(() => {
         fetchChildren().then((list) => {
-            if (list.length > 0) fetchChildReports(list);
+            if (list?.length) fetchChildReports(list);
         });
     }, [fetchChildren, fetchChildReports]);
 
@@ -130,17 +136,27 @@ const ParentDashboard = () => {
     useModalA11y({ isOpen: isLinkModalOpen, onClose: () => setIsLinkModalOpen(false), containerRef: linkDialogRef });
 
     // ── Connect child ──────────────────────────────────────────────────────────
+    // The change is made: show it, then re-read the list. A failed re-read must not look like a failed change.
+    const applyChange = async (changed) => {
+        setChildren(changed);
+        setParentChildren(changed);
+        const list = (await fetchChildren('Could not refresh the list.')) ?? changed;
+        if (list.length > 0) fetchChildReports(list);
+    };
+
     const handleConnectChild = async (e) => {
         e.preventDefault();
         setConnectError(null);
         setIsConnecting(true);
         try {
-            await client.post('/api/parents/connect/code', { code: connectCode });
+            const response = await client.post('/api/parents/connect/code', { code: connectCode });
+            const { student, already_linked: alreadyLinked } = response?.data?.data || response?.data || {};
             
             setConnectCode('');
             setIsLinkModalOpen(false);
-            const list = await fetchChildren();
-            if (list.length > 0) fetchChildReports(list);
+            toast.success(alreadyLinked ? 'Already linked' : 'Child linked');
+            const isNew = student && !children.some((child) => child.id === student.id);
+            await applyChange(isNew ? [...children, student] : children);
         } catch (err) {
             const msg = getErrorMessage(err, 'Failed to connect. Invalid code?');
             setConnectError(msg);
@@ -155,8 +171,8 @@ const ParentDashboard = () => {
         try {
             await client.post(`/api/parents/disconnect/${childId}`);
             
-            const list = await fetchChildren();
-            if (list.length > 0) fetchChildReports(list);
+            toast.success('Child removed');
+            await applyChange(children.filter((child) => child.id !== childId));
         } catch (err) {
             toast.error(getErrorMessage(err, 'Failed to disconnect'));
         }
@@ -220,7 +236,7 @@ const ParentDashboard = () => {
                                 onClick={() => {
                                     setIsLoading(true);
                                     fetchChildren().then((list) => {
-                                        if (list.length > 0) fetchChildReports(list);
+                                        if (list?.length) fetchChildReports(list);
                                     });
                                 }}
                             >
@@ -490,11 +506,13 @@ const ParentDashboard = () => {
                                                             <User size={14} />
                                                         </div>
                                                     )}
-                                                    <span className={`activity-dot ${isActive ? 'activity-dot--active' : 'activity-dot--idle'} status-dot-small`} />
+                                                    <span className={`activity-dot ${isActive ? 'activity-dot--active' : 'activity-dot--idle'} status-dot-small`} aria-hidden="true" />
+                                                    {/* Said only once known: a report that failed to load proves nothing */}
+                                                    {report && <span className="sr-only">{isActive ? 'Active recently' : 'Not active recently'}</span>}
                                                 </div>
                                                 <div>
                                                     <div className="text-0-85rem fw-bold text-primary">{displayName}</div>
-                                                    <div className="text-xs text-muted">@{child.username}</div>
+                                                    {child.username && <div className="text-xs text-muted">@{child.username}</div>}
                                                 </div>
                                             </div>
 

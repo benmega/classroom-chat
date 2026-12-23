@@ -78,7 +78,7 @@ const ConnectChild = () => {
 
     return (
         <div className="connect-child-page">
-            <div className="connect-child-card">
+            <div className="connect-child-card" role="status">
                 {status === 'loading' && (
                     <>
                         <Loader2 className="spinner" size={48} />

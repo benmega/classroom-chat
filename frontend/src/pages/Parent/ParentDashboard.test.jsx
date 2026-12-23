@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import ParentDashboard from './ParentDashboard';
 import client from '../../api/client';
+import toast from 'react-hot-toast';
 
 
 vi.mock('../../api/client');
@@ -349,5 +350,58 @@ describe('ParentDashboard Component', () => {
                 expect(input).toHaveFocus();
             });
         });
+    });
+
+    describe('a failed refresh after a change', () => {
+        // The first read succeeds, every later one fails
+        const failAfterFirstRead = () => {
+            let reads = 0;
+            client.get.mockImplementation((url) => {
+                if (url.includes('/api/parents/children')) {
+                    reads += 1;
+                    return reads === 1 ? Promise.resolve({ data: { children: mockChildren } }) : Promise.reject(new Error('boom'));
+                }
+                if (url.includes('/report')) return Promise.resolve({ data: { data: mockReport } });
+                return Promise.resolve({ data: { data: mockHistory } });
+            });
+        };
+        const renderDashboard = () => render(<MemoryRouter><ParentDashboard /></MemoryRouter>);
+
+        it('still removes the child, and says the removal worked', async () => {
+            const { showConfirm } = await import('../../utils/confirm');
+            showConfirm.mockResolvedValue(true);
+            client.post.mockResolvedValue({ data: {} });
+            failAfterFirstRead();
+            renderDashboard();
+
+            fireEvent.click(await screen.findByRole('button', { name: /Options for Alice/i }));
+            fireEvent.click(screen.getByText('Remove Child'));
+
+            expect(await screen.findByText('Welcome to the Parent Portal')).toBeInTheDocument();
+            expect(toast.success).toHaveBeenCalledWith('Child removed');
+            expect(toast.error).toHaveBeenCalledWith('Could not refresh the list.');
+            expect(screen.queryByText('Failed to load children')).not.toBeInTheDocument();
+        });
+
+        it('still shows the newly linked child', async () => {
+            client.post.mockResolvedValue({ data: { data: { student: { id: 2, nickname: 'Bo' } } } });
+            failAfterFirstRead();
+            renderDashboard();
+
+            fireEvent.click(await screen.findByTitle('Link another child'));
+            const dialog = screen.getByRole('dialog');
+            fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'ABC123' } });
+            fireEvent.submit(within(dialog).getByRole('textbox').closest('form'));
+
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Options for Bo' })).toBeInTheDocument());
+            expect(toast.success).toHaveBeenCalledWith('Child linked');
+            expect(toast.error).toHaveBeenCalledWith('Could not refresh the list.');
+        });
+    });
+
+    it('states in words whether a child was active recently', async () => {
+        render(<MemoryRouter><ParentDashboard /></MemoryRouter>);
+
+        expect(await screen.findByText(/^(Active|Not active) recently$/)).toBeInTheDocument();
     });
 });
