@@ -116,14 +116,20 @@ const GameRewardsCsvModal = ({ isOpen, onClose }) => {
       }
     } catch (err) {
       console.error('Upload error:', err);
-      toast.error(getErrorMessage(err, 'Failed to upload CSV.'));
+      // A rejected file gives its reasons in `errors`
+      toast.error(getErrorMessage(err, err.response?.data?.errors?.[0] || 'Failed to upload CSV.'));
     } finally {
       setIsUploading(false);
     }
   };
 
+  // The X, the backdrop and Escape wait for the upload, as Cancel does
+  const handleClose = () => {
+    if (!isUploading) onClose();
+  };
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Upload Game Rewards CSV" maxWidth="560px">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Upload Game Rewards CSV" maxWidth="560px">
       <div className="csv-modal-container">
         {/* Sample Download Toolbar */}
         <div className="csv-modal-intro">

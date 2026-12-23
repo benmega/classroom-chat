@@ -146,6 +146,22 @@ describe('GameRewardsCsvModal Component', () => {
     expect(toast.error).toHaveBeenCalledWith('Please choose a .csv file');
   });
 
+  it('cannot be dismissed while the upload is running', async () => {
+    let finish;
+    client.post.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const onClose = vi.fn();
+    render(<GameRewardsCsvModal isOpen={true} onClose={onClose} />);
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(['a,b'], 'rewards.csv', { type: 'text/csv' })] } });
+    fireEvent.click(screen.getByRole('button', { name: /upload csv/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+
+    finish({ data: { success: true, inserted: 1, total_rows: 1 } });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
   describe('failed uploads', () => {
     const upload = async () => {
       render(<GameRewardsCsvModal isOpen={true} onClose={vi.fn()} />);
@@ -167,6 +183,15 @@ describe('GameRewardsCsvModal Component', () => {
       await upload();
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expected));
+    });
+
+    it('shows why a whole file was rejected', async () => {
+      const reason = 'CSV file appears to be empty or has no header row.';
+      client.post.mockRejectedValueOnce({ response: { status: 400, data: { success: false, errors: [reason] } } });
+
+      await upload();
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
     });
 
     it('falls back to a generic message when the failure has no body', async () => {
