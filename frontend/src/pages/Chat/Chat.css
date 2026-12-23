@@ -616,7 +616,6 @@
     box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
     gap: 1rem;
     animation: bannerSlideDown 0.3s ease-out;
-    cursor: pointer;
     border-bottom: 1px solid rgba(255, 255, 255, 0.2);
 }
 
@@ -753,6 +752,20 @@
         background: var(--primary-light);
         border-color: var(--primary-accessible);
         color: var(--primary-dark);
+    }
+
+    /* A tick too, so on/off does not rest on colour alone. Drawn with borders: a text glyph
+       would become part of the checkbox's name */
+    .targeting-option:has(input:checked)::after {
+        content: "";
+        position: absolute;
+        top: 4px;
+        right: 6px;
+        width: 4px;
+        height: 8px;
+        border: solid currentColor;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
     }
 
     .targeting-option:has(input:focus-visible) {

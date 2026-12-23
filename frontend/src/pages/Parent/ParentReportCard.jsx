@@ -94,10 +94,6 @@ const ParentReportCard = () => {
                 const response = await client.get(`/api/parents/student/${studentId}/report`);
                 if (cancelled) return;
                 setReportData(response.data.data);
-                // Persist so the nav rail can offer a quick-return link
-                if (!isObserver) {
-                    localStorage.setItem('parent_last_report_child_id', studentId);
-                }
             } catch (err) {
                 if (!cancelled) setError(getErrorMessage(err, 'Failed to load report card'));
             } finally {
@@ -108,7 +104,7 @@ const ParentReportCard = () => {
         return () => {
             cancelled = true;
         };
-    }, [studentId, isObserver]);
+    }, [studentId]);
 
     useEffect(() => {
         if (!studentId) return;

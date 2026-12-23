@@ -1,3 +1,4 @@
+import React from 'react';
 import { screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -757,6 +758,27 @@ describe('Chat Component', () => {
       expect(await screen.findByRole('dialog', { name: 'Emoji picker' })).toBeInTheDocument();
     });
 
+    it('moves focus into the emoji picker and closes it on Escape', async () => {
+      const user = userEvent.setup();
+      // The hook owns the open state; hold it here so closing is visible
+      const emojiPickerRef = { current: null };
+      const useOpenPicker = () => {
+        const [open, setOpen] = React.useState(false);
+        return buildFeedLogic({ showEmojiPicker: open, setShowEmojiPicker: setOpen, emojiPickerRef });
+      };
+      useFeedLogic.mockImplementation(useOpenPicker);
+      renderWithProviders(<Chat />);
+      const toggle = screen.getByRole('button', { name: 'Add emoji' });
+
+      await user.click(toggle);
+      expect(screen.getByRole('dialog', { name: 'Emoji picker' })).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByRole('dialog', { name: 'Emoji picker' })).not.toBeInTheDocument();
+      expect(toggle).toHaveFocus();
+    });
+
     it('names the remove button of the attached file chip after the file', () => {
       const mockSetFile = vi.fn();
       useFeedLogic.mockReturnValue(buildFeedLogic({
@@ -803,6 +825,15 @@ describe('Chat reply bar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel reply' }));
     expect(cancelReply).toHaveBeenCalled();
+  });
+
+  it('announces who is being replied to and describes the message box with it', () => {
+    useFeedLogic.mockReturnValue(buildFeedLogic({ replyTo }));
+    renderWithProviders(<Chat />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Replying to Bob: the question');
+    expect(screen.getByRole('textbox', { name: 'Write a message' }))
+      .toHaveAccessibleDescription(/Replying to Bob/);
   });
 
   it('says a reply to a private message is private', () => {
