@@ -20,6 +20,7 @@ import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import './AdminSubmissions.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useFocusAfterRemoval from '../../hooks/useFocusAfterRemoval';
 
 const formatFileSize = (bytes) => {
     if (bytes === null || bytes === undefined || isNaN(bytes)) return '';
@@ -44,6 +45,9 @@ const AdminSubmissions = () => {
     const [isProcessing, setIsProcessing] = useState(null);
     const [noteDrafts, setNoteDrafts] = useState({});
     const latestRequest = useRef(0);
+    const listRef = useRef(null);
+    const filtersRef = useRef(null);
+    const keepFocus = useFocusAfterRemoval(listRef, () => filtersRef.current?.querySelector('[aria-selected="true"]'));
 
     const fetchSubmissions = useCallback(async (status) => {
         const requestId = ++latestRequest.current;
@@ -88,6 +92,7 @@ const AdminSubmissions = () => {
             });
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_submissions');
+                keepFocus(id);
                 if (statusFilter === 'pending') {
                     setSubmissions((prev) => prev.filter((s) => s.id !== id));
                 } else {
@@ -122,6 +127,7 @@ const AdminSubmissions = () => {
             const response = await client.delete(`/api/admin/submissions/${id}`);
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_submissions');
+                keepFocus(id);
                 setSubmissions((prev) => prev.filter((s) => s.id !== id));
                 toast.success('Submission deleted.');
             } else {
@@ -138,7 +144,7 @@ const AdminSubmissions = () => {
         <div className="admin-submissions-page">
             <AdminPageHeader title="Inbox" />
 
-            <div className="filter-tabs-container">
+            <div className="filter-tabs-container" ref={filtersRef}>
                 <div className="filter-tabs" role="tablist" aria-label="Submission status filter">
                     <button
                         role="tab"
@@ -182,10 +188,10 @@ const AdminSubmissions = () => {
                 ))}
             </SkeletonGroup>
             ) : (
-            <div className="submissions-list">
+            <div className="submissions-list" ref={listRef}>
                 {submissions.length > 0 ? (
                     submissions.map((submission) => (
-                        <div key={submission.id} className="submission-card card">
+                        <div key={submission.id} data-focus-key={submission.id} className="submission-card card">
                             <div className="submission-header">
                                 <div className="user-info">
                                     <div className="avatar-placeholder">

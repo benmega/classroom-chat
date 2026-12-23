@@ -45,6 +45,7 @@ import ModelViewer from '../../components/common/ModelViewer';
 import ProjectFileBrowser from '../../components/common/ProjectFileBrowser';
 import AssetGallery from '../../components/common/AssetGallery';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useFocusAfterRemoval from '../../hooks/useFocusAfterRemoval';
 
 // A timestamp can be missing (submitted_at is nullable on certificates); new Date(null/undefined) would show a bogus date.
 const formatSubmittedAt = (value) => (value ? new Date(value).toLocaleString() : 'Unknown date');
@@ -213,6 +214,11 @@ const ToReview = () => {
     const [rejectingCertId, setRejectingCertId] = useState(null);
     const [rejectReason, setRejectReason] = useState('');
 
+    // A handled card is removed along with the button that had focus.
+    const feedRef = useRef(null);
+    const queueTabsRef = useRef(null);
+    const keepFocus = useFocusAfterRemoval(feedRef, () => queueTabsRef.current?.querySelector('[aria-pressed="true"]'));
+
     const fetchAllData = useCallback(async () => {
         const cached = adminCache.get('admin_to_review');
         if (cached) {
@@ -357,6 +363,7 @@ const ToReview = () => {
                     toast.error('Project approved, but its challenge could not be completed.');
                 }
                 adminCache.invalidate('admin_to_review');
+                keepFocus(`project-${projectId}`);
                 setProjects(prev => prev.filter(p => p.id !== projectId));
                 setProjectComments(prev => { const copy = {...prev}; delete copy[projectId]; return copy; });
                 setProjectRewards(prev => { const copy = {...prev}; delete copy[projectId]; return copy; });
@@ -401,6 +408,7 @@ const ToReview = () => {
             const response = await client.post(`/api/achievements/admin/certificates/reviewed/${certId}`);
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_to_review');
+                keepFocus(`cert-${certId}`);
                 setCertificates(prev => prev.filter(c => c.id !== certId));
             }
         } catch (error) {
@@ -419,6 +427,7 @@ const ToReview = () => {
             const response = await client.post(`/api/achievements/admin/certificates/reject/${certId}`, { review_note });
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_to_review');
+                keepFocus(`cert-${certId}`);
                 setCertificates(prev => prev.filter(c => c.id !== certId));
             }
         } catch (error) {
@@ -462,6 +471,7 @@ const ToReview = () => {
             const response = await client.post(`/api/admin/${endpoint}`);
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_to_review');
+                if (!isBulk) keepFocus(`user-${userId}`);
                 setPendingUsers(prev => prev.filter(u => u.id !== userId));
             }
             return null;
@@ -516,6 +526,7 @@ const ToReview = () => {
             const response = await client.post('/api/admin/trade_action', formData);
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_to_review');
+                if (!isBulk) keepFocus(`trade-${tradeId}`);
                 setTrades(prev => prev.filter(t => t.id !== tradeId));
             }
             return null;
@@ -578,6 +589,7 @@ const ToReview = () => {
                 });
                 if (response.data.success) {
                     adminCache.invalidate('admin_to_review');
+                    keepFocus(`course-${requestId}`);
                     setCourseRequests(prev => prev.filter(r => r.id !== requestId));
                 }
             } else {
@@ -588,6 +600,7 @@ const ToReview = () => {
                 const response = await client.post(`/api/course-requests/${requestId}/reject`);
                 if (response.data.success) {
                     
+                    keepFocus(`course-${requestId}`);
                     setCourseRequests(prev => prev.filter(r => r.id !== requestId));
                 }
             }
@@ -604,12 +617,14 @@ const ToReview = () => {
             const response = await client.post(`/api/admin/parent-messages/${msgId}/resolve`);
             if (response.data?.status === 'success' || response.data?.message) {
                 toast.success('Parent message marked as resolved.');
+                keepFocus(`parent-msg-${msgId}`);
                 setParentMessages(prev => prev.filter(m => m.id !== msgId));
                 adminCache.invalidate('admin_to_review');
             }
         } catch (error) {
             if (error.response?.status === 404) {
                 // Message no longer exists (already resolved or deleted) - drop the stale card.
+                keepFocus(`parent-msg-${msgId}`);
                 setParentMessages(prev => prev.filter(m => m.id !== msgId));
                 adminCache.invalidate('admin_to_review');
             }
@@ -696,7 +711,7 @@ const ToReview = () => {
         const primaryModel = primaryModelFile(files);
         const { missingCode, missingModel, missingVideo } = projectIssues(p);
         return (
-            <div className="review-card project-review-card" key={p.key}>
+            <div className="review-card project-review-card" key={p.key} data-focus-key={p.key}>
                 <div className="review-card-header">
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                         <div className="card-badge badge-project">
@@ -950,7 +965,7 @@ const ToReview = () => {
 
     const renderCertificateCard = (c) => {
         return (
-            <div className="review-card certificate-review-card" key={c.key}>
+            <div className="review-card certificate-review-card" key={c.key} data-focus-key={c.key}>
                 <div className="review-card-header">
                     <div className="card-badge badge-certificate">
                         <Award size={14} /> Certificate
@@ -1052,7 +1067,7 @@ const ToReview = () => {
             setSelectedUsers(next);
         };
         return (
-            <div className={`review-card user-review-card ${isSelected ? 'selected' : ''}`} key={u.key}>
+            <div className={`review-card user-review-card ${isSelected ? 'selected' : ''}`} key={u.key} data-focus-key={u.key}>
                 <div className="review-card-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                         <input type="checkbox" checked={isSelected} onChange={toggleSelect} aria-label={`Select account signup for @${u.username}`} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
@@ -1117,7 +1132,7 @@ const ToReview = () => {
             setSelectedTrades(next);
         };
         return (
-            <div className={`review-card trade-review-card ${isSelected ? 'selected' : ''}`} key={t.key}>
+            <div className={`review-card trade-review-card ${isSelected ? 'selected' : ''}`} key={t.key} data-focus-key={t.key}>
                 <div className="review-card-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                         <input type="checkbox" checked={isSelected} onChange={toggleSelect} aria-label={`Select duck trade from @${t.username}`} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
@@ -1192,7 +1207,7 @@ const ToReview = () => {
 
     const renderCourseCard = (c) => {
         return (
-            <div className="review-card course-review-card" key={c.key}>
+            <div className="review-card course-review-card" key={c.key} data-focus-key={c.key}>
                 <div className="review-card-header">
                     <div className="card-badge badge-course">
                         <CalendarCheck size={14} /> Course Request
@@ -1285,7 +1300,7 @@ const ToReview = () => {
 
     const renderParentMessageCard = (m) => {
         return (
-            <div className="review-card parent-message-review-card" key={m.key} data-testid={`parent-message-${m.id}`}>
+            <div className="review-card parent-message-review-card" key={m.key} data-focus-key={m.key} data-testid={`parent-message-${m.id}`}>
                 <div className="review-card-header">
                     <div className="card-badge badge-parent-message">
                         <MessageSquare size={14} /> Parent Message
@@ -1394,7 +1409,7 @@ const ToReview = () => {
 
             <div className="review-dashboard-layout">
                 {/* Left Tabs */}
-                <div className="review-tabs-pane">
+                <div className="review-tabs-pane" ref={queueTabsRef}>
                     {tabs.map(tab => {
                         const Icon = tab.icon;
                         const active = activeTab === tab.id;
@@ -1421,7 +1436,7 @@ const ToReview = () => {
                 </div>
 
                 {/* Right Items feed */}
-                <div className="review-content-pane">
+                <div className="review-content-pane" ref={feedRef}>
                     {activeTab === 'certificates' && displayItems.length > 0 && (
                         <div className="bulk-actions-bar" style={{ display: 'flex', gap: '12px', marginBottom: '16px', justifyContent: 'flex-end' }}>
                             <a 

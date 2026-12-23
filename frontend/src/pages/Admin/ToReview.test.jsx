@@ -453,6 +453,33 @@ describe('ToReview Component', () => {
       client.post.mockReset();
     });
 
+    describe('keyboard focus', () => {
+      const twoProjects = [
+        ...projects,
+        { id: 12, name: 'Maze', submitted_at: '2023-01-02', user_nickname: 'Ben', user_username: 'ben' },
+      ];
+      const approveFirst = () => {
+        const [button] = screen.getAllByRole('button', { name: /Approve Project/ });
+        fireEvent.change(screen.getAllByLabelText(/Teacher Feedback/)[0], { target: { value: 'Nice' } });
+        button.focus();
+        fireEvent.click(button);
+      };
+
+      it('moves focus into the next card, then to the queue tab, as projects are approved', async () => {
+        await loadItems({ projects: twoProjects }, 'Projects');
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+
+        approveFirst();
+        await waitFor(() => expect(screen.queryByText('Space Game')).not.toBeInTheDocument());
+        const card = screen.getByText('Maze').closest('.review-card');
+        expect(card).toContainElement(document.activeElement);
+        expect(document.activeElement).not.toBe(document.body);
+
+        approveFirst();
+        await waitFor(() => expect(screen.getByRole('button', { name: /^Projects/ })).toHaveFocus());
+      });
+    });
+
     describe('duck trades', () => {
       it('confirms, then approves a trade and removes its card', async () => {
         await loadItems({ trades }, 'Duck Trades');

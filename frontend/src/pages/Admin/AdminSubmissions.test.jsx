@@ -284,6 +284,7 @@ describe('AdminSubmissions Component', () => {
   describe('keyboard focus', () => {
     beforeEach(() => {
       client.get.mockReset();
+      client.post.mockReset();
     });
 
     const item = (id, name) => ({
@@ -296,6 +297,12 @@ describe('AdminSubmissions Component', () => {
       file_size: 1024,
     });
     const ok = (submissions) => ({ data: { status: 'success', data: { submissions } } });
+    const press = (name) => {
+      const button = screen.getByRole('button', { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+
     it('keeps the filter tabs, and focus on them, while an uncached filter loads', async () => {
       client.get.mockResolvedValueOnce(ok([item(1, 'one.pdf')]));
       render(<AdminSubmissions />);
@@ -309,6 +316,35 @@ describe('AdminSubmissions Component', () => {
       expect(screen.getByRole('status')).toHaveTextContent(/Loading submissions/);
       expect(screen.getByRole('tab', { name: 'All' })).toBe(all);
       expect(all).toHaveFocus();
+    });
+
+    it('moves focus to the next card, then to the filter tab, as pending submissions are reviewed', async () => {
+      client.get.mockResolvedValueOnce(ok([item(1, 'one.pdf'), item(2, 'two.pdf')]));
+      client.post.mockResolvedValue({ data: { status: 'success' } });
+      render(<AdminSubmissions />);
+      await screen.findByText('one.pdf');
+
+      press('Mark one.pdf as reviewed');
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Download two.pdf' })).toHaveFocus());
+
+      press('Mark two.pdf as reviewed');
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Pending' })).toHaveFocus());
+    });
+
+    it('leaves focus alone when it has moved elsewhere during the request', async () => {
+      client.get.mockResolvedValueOnce(ok([item(1, 'one.pdf'), item(2, 'two.pdf')]));
+      let resolve;
+      client.post.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+      render(<AdminSubmissions />);
+      await screen.findByText('one.pdf');
+
+      press('Mark one.pdf as reviewed');
+      const note = screen.getAllByRole('textbox')[1];
+      note.focus();
+      resolve({ data: { status: 'success' } });
+
+      await waitFor(() => expect(screen.queryByText('one.pdf')).not.toBeInTheDocument());
+      expect(note).toHaveFocus();
     });
   });
 
