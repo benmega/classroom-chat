@@ -92,10 +92,21 @@ describe('CourseProgress', () => {
         expect(screen.queryByText('Done 3')).not.toBeInTheDocument();
     });
 
+    it('links the "+" to the submit path, and has none without one', () => {
+        const target = { slug: 'student1', cc_levels: 5, oz_levels: 0, course_progress: null };
+
+        const { unmount } = render(<CourseProgress target={target} />, { wrapper: MemoryRouter });
+        expect(screen.queryByTitle('Submit Challenge')).not.toBeInTheDocument();
+        unmount();
+
+        render(<CourseProgress target={target} submitPath="/course-progress/student1" />, { wrapper: MemoryRouter });
+        expect(screen.getByTitle('Submit Challenge')).toHaveAttribute('href', '/course-progress/student1');
+    });
+
     it('opens the submit page, not the tree, when Enter is pressed on the submit link', () => {
         const target = { slug: 'student1', cc_levels: 5, oz_levels: 0, course_progress: null };
 
-        render(<CourseProgress target={target} />, { wrapper: MemoryRouter });
+        render(<CourseProgress target={target} submitPath="/course-progress/student1" />, { wrapper: MemoryRouter });
 
         const submit = screen.getByTitle('Submit Challenge');
         expect(fireEvent.keyDown(submit, { key: 'Enter' })).toBe(true);

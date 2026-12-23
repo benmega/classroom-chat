@@ -71,6 +71,7 @@ const Profile = () => {
     const { target, viewer } = profileData;
     const isTargetUser = viewer?.id === target?.id;
     const editLink = isTargetUser ? '/settings' : `/admin/advanced-crud/User/${target?.id}`;
+    const submitPath = isTargetUser && target?.slug ? `/course-progress/${target.slug}` : null;
 
     return (
         <>
@@ -117,9 +118,9 @@ const Profile = () => {
 
 
 
-                    <CourseProgress target={target} />
+                    <CourseProgress target={target} submitPath={submitPath} />
                     
-                    <CertificationsList certificates={target.certificates} isOwner={isOwner} />
+                    <CertificationsList certificates={target.certificates} isOwner={isOwner} submitPath={submitPath} />
 
                     <AchievementsList achievements={target.achievements} isOwner={isOwner} />
 

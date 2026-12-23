@@ -76,6 +76,12 @@ const CourseProgressTree = () => {
     const [projectsFailed, setProjectsFailed] = useState(false);
     // The chapter page's "Submit certificate" comes back here with the claim popover open.
     const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(() => !!location.state?.openSubmit);
+    // The sidebar's "Submit Work" can be followed from this very page, which does not remount it.
+    const [seenState, setSeenState] = useState(location.state);
+    if (seenState !== location.state) {
+        setSeenState(location.state);
+        if (location.state?.openSubmit) setIsSubmitModalOpen(true);
+    }
     // One-shot: drop the flag from history so a refresh or Back does not reopen the popover.
     useEffect(() => {
         if (!location.state?.openSubmit) return;

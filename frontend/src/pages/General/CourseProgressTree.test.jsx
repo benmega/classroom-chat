@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -603,6 +604,32 @@ describe('CourseProgressTree - chapter certificates', () => {
       replace: true,
       state: expect.not.objectContaining({ openSubmit: true }),
     });
+  });
+
+  it('opens the claim popover when "Submit Work" is followed from the tree itself', async () => {
+    useAuthStore.setState({ user: { id: 10, role: 'student', username: 'student1' }, isAuthenticated: true });
+    const seen = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, certificates: [], achievements: [] },
+    };
+    mockLocation.state = seen;
+    // A new location re-renders the mounted page; it does not remount it.
+    const Harness = () => {
+      const [, setCount] = useState(0);
+      return (
+        <>
+          <button type="button" onClick={() => { mockLocation.state = { ...seen, openSubmit: true }; setCount(c => c + 1); }}>navigate</button>
+          <CourseProgressTree />
+        </>
+      );
+    };
+    const { container } = renderWithProviders(<Harness />);
+    await screen.findByRole('button', { name: /claim ducks/i });
+    expect(container.querySelector('.submit-challenge-popover')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'navigate' }));
+
+    await waitFor(() => expect(container.querySelector('.submit-challenge-popover')).not.toBeNull());
   });
 });
 

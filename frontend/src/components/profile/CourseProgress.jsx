@@ -2,7 +2,8 @@ import React from 'react';
 import { Activity, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 
-const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
+// submitPath: the viewer's own Learning Path, where work is submitted; without it there is no "+".
+const CourseProgress = ({ target, isParentView = false, studentId = null, submitPath = null }) => {
     const navigate = useNavigate();
     const inProgressCourses = [];
     const completedCourses = [];
@@ -54,8 +55,8 @@ const CourseProgress = ({ target, isParentView = false, studentId = null }) => {
                 <h2 className="pointer-events-none d-flex align-center gap-sm">
                     <Activity size={20} /> Course Progress
                 </h2>
-                {!isParentView && (
-                    <Link to="/submit-work#challenge" title="Submit Challenge" className="text-secondary d-flex align-center ml-xs" onClick={e => e.stopPropagation()}>
+                {!isParentView && submitPath && (
+                    <Link to={submitPath} state={{ openSubmit: true }} title="Submit Challenge" className="text-secondary d-flex align-center ml-xs" onClick={e => e.stopPropagation()}>
                         <Plus size={20} />
                     </Link>
                 )}

@@ -56,6 +56,16 @@ describe('MobileSidebar Component', () => {
         expect(screen.queryByText(/My Children/i)).not.toBeInTheDocument();
     });
 
+    it('points "Submit Work" at the student\'s learning path, which holds the submit popover', () => {
+        render(
+            <MemoryRouter>
+                <MobileSidebar {...defaultProps} user={{ role: 'student', username: 'student1', slug: 'student-1' }} />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('link', { name: 'Submit Work' })).toHaveAttribute('href', '/course-progress/student-1');
+    });
+
     it('renders admin navigation correctly', () => {
         render(
             <MemoryRouter>

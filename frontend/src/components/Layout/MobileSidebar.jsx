@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { Home, User, Shield, FileCheck, History, RefreshCw, X, LogOut, MessageSquare, ShoppingCart, Map, Award, Settings, ClipboardCheck } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
 import { getApiUrl } from '../../utils/apiUrl';
@@ -166,7 +166,12 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
                                     <li><NavLink end to="/shop" onClick={close}><ShoppingCart size={18} /> Reward Shop</NavLink></li>
                                 )}
 
-                                <li><NavLink end to="/submit-work" onClick={close}><FileCheck size={18} /> Submit Work</NavLink></li>
+                                {/* A plain Link: Learning Path is the entry for this page, so only that one reads as current */}
+                                <li>
+                                    <Link to={user?.slug ? `/course-progress/${user.slug}` : '/profile'} state={{ openSubmit: true }} onClick={close}>
+                                        <FileCheck size={18} /> Submit Work
+                                    </Link>
+                                </li>
                             </>
                         )}
 

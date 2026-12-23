@@ -6,7 +6,7 @@ import { getErrorMessage } from '../../utils/apiError';
 import './JoinClassroom.css';
 
 /**
- * JoinClassroom — sits at the top of the Submit Work page.
+ * JoinClassroom — the join-code card, shown in the profile's "Join a classroom" dialog.
  *
  * Props:
  *   compact    {boolean} — if true, renders a subtle single-line prompt instead

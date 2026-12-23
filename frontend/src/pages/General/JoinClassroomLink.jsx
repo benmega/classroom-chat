@@ -50,7 +50,7 @@ const JoinClassroomLink = () => {
                 const verb = payload?.already_enrolled ? 'You are already in' : 'Successfully joined';
                 setStatus('success');
                 setMessage(name ? `${verb} "${name}"!` : `${verb} classroom!`);
-                setTimeout(() => navigate('/submit-work'), 2500);
+                setTimeout(() => navigate(user?.slug ? `/course-progress/${user.slug}` : '/'), 2500);
             } catch (err) {
                 setStatus('error');
                 setMessage(getErrorMessage(err, 'Failed to join. The code might be invalid.'));
@@ -83,7 +83,7 @@ const JoinClassroomLink = () => {
                         <XCircle className="icon-error" size={48} />
                         <h2>Could Not Join</h2>
                         <p>{message}</p>
-                        <button className="btn-primary" onClick={() => navigate('/submit-work')}>
+                        <button className="btn-primary" onClick={() => navigate('/')}>
                             Go Back
                         </button>
                     </>

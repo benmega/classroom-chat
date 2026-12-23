@@ -7,7 +7,8 @@ import { safeDate } from '../../utils/formatters';
 const STATUS_LABELS = { pending: 'Pending', rejected: 'Rejected' };
 
 // Visitors see earned certificates only; the owner also sees the ones still in review.
-const CertificationsList = ({ certificates, isOwner = false }) => {
+// submitPath: the viewer's own Learning Path, where work is submitted; without it there is no "+".
+const CertificationsList = ({ certificates, isOwner = false, submitPath = null }) => {
     const visible = (certificates || []).filter(cert => isOwner || cert.status === 'approved');
     if (visible.length === 0) return null;
 
@@ -15,9 +16,11 @@ const CertificationsList = ({ certificates, isOwner = false }) => {
         <section className="dashboard-panel panel-certs">
             <div className="panel-header d-flex justify-between align-center">
                 <h2><Award size={20} /> Certifications</h2>
-                <Link to="/submit-work#certificate" title="Submit Certificate" className="text-secondary d-flex align-center">
-                    <Plus size={20} />
-                </Link>
+                {submitPath && (
+                    <Link to={submitPath} state={{ openSubmit: true }} title="Submit Certificate" className="text-secondary d-flex align-center">
+                        <Plus size={20} />
+                    </Link>
+                )}
             </div>
             <div className="cert-list-container">
                 <div className="cert-list">
