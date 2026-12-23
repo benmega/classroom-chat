@@ -1,8 +1,12 @@
 #!/bin/bash
 
+# A failed step must end the script with an error: deploy.sh reads its exit status, and the
+# health check must not move to a new IP that the record does not point at.
+set -euo pipefail
+
 # 1. Get the authentication token and Public IP
-TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
-PUBLIC_IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4)
+TOKEN=$(curl -sSf -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
+PUBLIC_IP=$(curl -sSf -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4) || PUBLIC_IP=
 
 # Stop if IP is empty
 if [ -z "$PUBLIC_IP" ]; then

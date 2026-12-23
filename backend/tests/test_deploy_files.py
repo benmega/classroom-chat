@@ -190,6 +190,42 @@ def test_deploy_sh_health_gate_treats_an_http_error_as_a_failure():
     assert 'rollback "Health check failed"' in gate
 
 
+def test_deploy_sh_finishes_the_release_and_then_fails_when_the_dns_update_fails():
+    """Stopping at the DNS step would leave new code on disk under the old service."""
+    script = _text(DEPLOY_SH)
+
+    update = script.index('run "$HOME/update-dns.sh" || DNS_FAILED=1')
+    health_gate = script.index("until curl")
+    report = script.index('if [[ "$DNS_FAILED" -ne 0 ]]; then')
+
+    assert update < health_gate < report
+    assert re.search(r"^\s+exit 1$", script[report : script.index("Deploy successful")], re.MULTILINE)
+
+
+@pytest.mark.parametrize("record_change_fails", [False, True])
+def test_update_dns_moves_the_health_check_only_after_the_record(tmp_path, record_change_fails):
+    bash = shutil.which("bash")
+    # Windows' System32 bash.exe starts WSL, which does not see this directory the same way.
+    if bash is None or "system32" in bash.lower():
+        pytest.skip("a POSIX bash is needed to run the script")
+    script = _text(REPO_ROOT / "infrastructure" / "update-dns.sh")
+    script = script.replace("/usr/local/bin/aws", "aws").replace("/tmp/", "./")
+    stubs = (
+        "curl() { echo 192.0.2.1; }\n"
+        f'aws() {{ echo "$2" >> calls; [ "$2" != change-resource-record-sets ] || return {int(record_change_fails)}; }}\n'
+    )
+
+    result = subprocess.run([bash, "-c", stubs + script], cwd=tmp_path, check=False)
+
+    calls = (tmp_path / "calls").read_text(encoding="utf-8").split()
+    if record_change_fails:
+        assert result.returncode != 0
+        assert calls == ["change-resource-record-sets"]
+    else:
+        assert result.returncode == 0
+        assert calls == ["change-resource-record-sets", "update-health-check"]
+
+
 @pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
 def test_deploy_workflow_restricts_the_env_file_before_writing_secrets():
     """backend/.env holds the production secrets: owner-only, set before they are written."""

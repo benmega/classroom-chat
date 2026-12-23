@@ -302,7 +302,8 @@ GitHub Secrets used: `EC2_USERNAME`, `EC2_SSH_KEY`, `SECRET_KEY`, `ADMIN_USERNAM
 A Route 53 failover record for `api-blossom.benmega.com` and its health check (path `/server/health`)
 both point at the instance's public IP. The instance has a dynamic IP (no Elastic IP), and
 `infrastructure/update-dns.sh` re-points the record and the health check at the current IP; `deploy.sh`
-runs it on every deploy. After a restart that changes the IP, the check fails until the script runs
+runs it on every deploy. A failed update neither stops nor undoes the release: `deploy.sh` finishes it
+and then exits non-zero. After a restart that changes the IP, the check fails until the script runs
 again. An Elastic IP would remove this at extra cost.
 
 `/server/health` is also the gate at the end of `deploy.sh`. It opens its own connection and runs two

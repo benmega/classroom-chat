@@ -174,11 +174,13 @@ run sudo systemctl reload nginx
 # DNS Update Script
 # -------------------------
 echo "Updating and executing DNS boot script..."
+DNS_FAILED=0
 if [[ -f "$APP_DIR/infrastructure/update-dns.sh" ]]; then
     run cp "$APP_DIR/infrastructure/update-dns.sh" "$HOME/update-dns.sh"
     run chmod +x "$HOME/update-dns.sh"
-    # Execute immediately to update Route 53 to api-blossom.benmega.com
-    run "$HOME/update-dns.sh"
+    # Execute immediately to update Route 53 to api-blossom.benmega.com. A failure here is no
+    # fault of the release, so the deploy goes on and reports it at the end.
+    run "$HOME/update-dns.sh" || DNS_FAILED=1
 fi
 
 # -------------------------
@@ -362,5 +364,10 @@ until curl -fsS --max-time "$HEALTHCHECK_TIMEOUT" "$HEALTHCHECK_URL" > /dev/null
     ATTEMPT=$((ATTEMPT + 1))
     sleep "$HEALTHCHECK_INTERVAL"
 done
+
+if [[ "$DNS_FAILED" -ne 0 ]]; then
+    echo "ERROR: the release is deployed and healthy, but the DNS update failed. See the error above and run $HOME/update-dns.sh again."
+    exit 1
+fi
 
 echo "Health check passed. Deploy successful!"
