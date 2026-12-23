@@ -390,10 +390,10 @@ describe('DuckTransactions', () => {
       await waitFor(() => expect(lastParams()).toMatchObject({ currency: 'packets', type: 'spent' }));
     });
 
-    it('exports the chosen currency', async () => {
+    it('exports the chosen currency and filters', async () => {
       client.get.mockResolvedValue(mixedResponse);
-      renderComponent('/admin/transactions?currency=packets');
-      await screen.findByText('Packet Transactions');
+      renderComponent('/admin/transactions?currency=packets&type=spent&search=ann&date=2026-03-08');
+      await screen.findByText(/^Packet Breakdown/);
       window.URL.createObjectURL = vi.fn(() => 'blob:x');
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
@@ -402,7 +402,16 @@ describe('DuckTransactions', () => {
       await waitFor(() =>
         expect(client.get).toHaveBeenCalledWith(
           '/api/admin/export/transactions',
-          expect.objectContaining({ params: { currency: 'packets' } })
+          expect.objectContaining({
+            params: {
+              currency: 'packets',
+              type: 'spent',
+              search: 'ann',
+              date: '2026-03-08',
+              tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              tz_offset: new Date().getTimezoneOffset(),
+            },
+          })
         )
       );
       await waitFor(() => expect(click).toHaveBeenCalled());

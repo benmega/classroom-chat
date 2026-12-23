@@ -17,6 +17,7 @@ import './DuckTransactions.css';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
+import { timeZoneParams } from '../../utils/timeZone';
 
 const CURRENCIES = ['ducks', 'packets', 'all'];
 const CURRENCY_LABELS = { ducks: 'Ducks', packets: 'Packets', all: 'Both' };
@@ -69,7 +70,7 @@ const DuckTransactions = () => {
                     currency: currencyVal,
                     search: searchVal,
                     date: dateVal,
-                    tz_offset: new Date().getTimezoneOffset()
+                    ...timeZoneParams()
                 }
             });
             if (!isLatest()) return;
@@ -142,7 +143,14 @@ const DuckTransactions = () => {
     const handleExport = async () => {
         try {
             const response = await client.get('/api/admin/export/transactions', {
-                params: { currency: currencyParam },
+                // The rows the table is filtered to; the dashboard's export has the full history
+                params: {
+                    currency: currencyParam,
+                    type: typeParam,
+                    search: searchParam,
+                    date: dateParam,
+                    ...timeZoneParams()
+                },
                 responseType: 'blob'
             });
             const url = window.URL.createObjectURL(new Blob([response.data]));
