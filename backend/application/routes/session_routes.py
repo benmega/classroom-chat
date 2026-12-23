@@ -9,6 +9,7 @@ import requests
 from application.extensions import db
 from application.models.session_log import SessionLog
 from application.utilities.helper_functions import to_utc_iso, utcnow_naive
+from botocore.config import Config as BotoConfig
 from flask import Blueprint, current_app, jsonify
 from flask import session as flask_session
 
@@ -28,6 +29,11 @@ IMDS_URL = "http://169.254.169.254/latest"
 IMDS_TIMEOUT_SECONDS = 0.5
 # Off EC2 the lookup fails; try again after this long instead of on every call.
 IMDS_RETRY_SECONDS = 300
+# The metric is published inside a heartbeat request: give up quickly, without
+# retries, instead of botocore's minute-long default timeouts
+CLOUDWATCH_CONFIG = BotoConfig(
+    connect_timeout=1, read_timeout=2, retries={"total_max_attempts": 1}
+)
 
 
 def get_ec2_metadata():
@@ -84,7 +90,9 @@ def get_cloudwatch_client():
         with _cloudwatch_client_lock:
             if _cloudwatch_client is None:
                 _, region = get_ec2_metadata()
-                _cloudwatch_client = boto3.client("cloudwatch", region_name=region)
+                _cloudwatch_client = boto3.client(
+                    "cloudwatch", region_name=region, config=CLOUDWATCH_CONFIG
+                )
     return _cloudwatch_client
 
 

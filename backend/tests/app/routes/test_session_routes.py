@@ -233,7 +233,9 @@ def test_cloudwatch_client_is_created_once_and_reused(no_cached_cloudwatch_clien
         second = session_routes.get_cloudwatch_client()
 
     assert first is second is make_client.return_value
-    make_client.assert_called_once_with("cloudwatch", region_name="eu-west-1")
+    make_client.assert_called_once_with(
+        "cloudwatch", region_name="eu-west-1", config=session_routes.CLOUDWATCH_CONFIG
+    )
 
 
 def test_heartbeats_share_one_client_and_publish_one_datapoint_each(
@@ -244,7 +246,9 @@ def test_heartbeats_share_one_client_and_publish_one_datapoint_each(
         for _ in range(3):
             assert logged_in_client_with_session.post("/api/session/heartbeat").status_code == 200
 
-    make_client.assert_called_once_with("cloudwatch", region_name="eu-west-1")
+    make_client.assert_called_once_with(
+        "cloudwatch", region_name="eu-west-1", config=session_routes.CLOUDWATCH_CONFIG
+    )
     put_metric_data = make_client.return_value.put_metric_data
     assert put_metric_data.call_count == 3
     # One datapoint per heartbeat when the throttle is off
@@ -358,3 +362,15 @@ def test_ec2_metadata_failure_falls_back_to_config_and_is_retried_later(app):
         session_routes.get_ec2_metadata()
         assert put.call_count == 2
     assert session_routes._ec2_metadata_cache is None
+
+
+def test_cloudwatch_client_gives_up_quickly(test_app, monkeypatch):
+    monkeypatch.setattr(session_routes, "_cloudwatch_client", None)
+    monkeypatch.setattr(session_routes, "get_ec2_metadata", lambda: ("i-test", "us-east-1"))
+
+    with patch.object(session_routes.boto3, "client") as factory:
+        session_routes.get_cloudwatch_client()
+
+    config = factory.call_args.kwargs["config"]
+    assert (config.connect_timeout, config.read_timeout) == (1, 2)
+    assert config.retries == {"total_max_attempts": 1}
