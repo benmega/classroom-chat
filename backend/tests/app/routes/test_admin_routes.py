@@ -1390,11 +1390,28 @@ def test_handle_project_review_errors(client, sample_admin, sample_user, test_ap
     )
     assert resp.status_code == 400
 
-    resp2 = client.post(
-        f"/api/admin/handle-project-review/{p_id}",
-        json={"action": "approve", "packet_reward": "invalid_number"},
-    )
-    assert resp2.status_code == 200  # Defaults to 0.006
+    url = f"/api/admin/handle-project-review/{p_id}"
+    for fields in (
+        {"action": "approve", "packet_reward": "invalid_number"},
+        {"action": "approve", "packet_reward": -0.5},
+        {"action": "approve", "packet_reward": "nan"},
+        {"action": "approve", "packet_reward": "inf"},
+        {"action": "approve", "packet_reward": None},
+        {"action": "approve", "packet_reward": True},
+        {"action": "approve", "teacher_comment": {"a": 1}},
+        {"action": "reject", "teacher_comment": 42},
+    ):
+        resp = client.post(url, json=fields)
+        assert resp.status_code == 400, fields
+    with test_app.app_context():
+        project = db.session.get(Project, p_id)
+        assert (project.status, project.packets_awarded) == ("pending", 0.0)
+
+    # No reward named: the default
+    assert client.post(url, json={"action": "approve", "teacher_comment": " Good "}).status_code == 200
+    with test_app.app_context():
+        project = db.session.get(Project, p_id)
+        assert (project.packets_awarded, project.teacher_comment) == (0.006, "Good")
 
 
 def test_handle_project_review_rejects_a_body_that_is_not_a_json_object(
@@ -1442,6 +1459,20 @@ def test_assign_project_rejects_a_body_that_is_not_a_json_object(
 
     with test_app.app_context():
         assert Project.query.count() == before
+
+
+@pytest.mark.parametrize("user_id", [999999, "abc", 1.5, True, 10**30])
+def test_assign_project_needs_an_existing_student(client, sample_admin, user_id):
+    from application.models.project import Project
+
+    login_as_admin(client, sample_admin)
+    before = Project.query.count()
+
+    for target in (user_id, sample_admin.id):
+        resp = client.post("/api/admin/assign-project", json={"user_id": target, "name": "Orphan"})
+        assert resp.status_code == 400
+        assert resp.get_json()["message"] == "Choose an existing student."
+    assert Project.query.count() == before
 
 
 def test_assign_project(client, sample_admin, sample_user, test_app):

@@ -1,4 +1,5 @@
 import logging
+import math
 
 from application.decorators.admin_required import admin_only
 from application.extensions import db, limiter
@@ -8,6 +9,7 @@ from application.models.project import (
     Project,
     read_project_type,
 )
+from application.models.user import User
 from application.services.comment_generator import (
     CommentGenerationError,
     generate_project_comment,
@@ -19,6 +21,7 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import joinedload
 
 from .blueprint import admin_bp
+from .user_mgmt import MAX_ADMIN_ADJUSTMENT
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +103,8 @@ def _complete_linked_challenge(student, project):
         if project.template_id:
             template = db.session.get(ProjectTemplate, project.template_id)
         if template is None:
-            template = ProjectTemplate.query.filter_by(name=project.name).first()
+            # By name only a live template counts: a deleted one is retired
+            template = ProjectTemplate.query.filter_by(name=project.name, is_active=True).first()
         if not template or not template.challenge_slug:
             return False, None, False
         challenge = Challenge.query.filter_by(slug=template.challenge_slug).first()
@@ -133,6 +137,19 @@ def _complete_linked_challenge(student, project):
         return False, None, True
 
 
+def _packet_reward(data):
+    """The packets an approval awards (0.006 when the request names none), or None
+    when the value is not a finite number from 0 to MAX_ADMIN_ADJUSTMENT."""
+    raw = data.get("packet_reward", 0.006)
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) and 0 <= value <= MAX_ADMIN_ADJUSTMENT else None
+
+
 @admin_bp.route("/handle-project-review/<int:project_id>", methods=["POST"])
 @admin_only
 def handle_project_review(project_id):
@@ -145,15 +162,11 @@ def handle_project_review(project_id):
         ), 400
     action = data.get("action")
     comment = data.get("teacher_comment")
-
-    # Decoupled packets: handle reward input
-    try:
-        packet_reward = float(data.get("packet_reward", 0.006))
-    except (ValueError, TypeError):
-        packet_reward = 0.006
+    if comment is not None and not isinstance(comment, str):
+        return jsonify({"status": "error", "message": "teacher_comment must be text."}), 400
+    reason = (comment or "").strip()
 
     if action == "reject":
-        reason = comment.strip() if isinstance(comment, str) else ""
         if not reason:
             return jsonify(
                 {"status": "error", "message": "A reason is required to request a revision."}
@@ -179,6 +192,15 @@ def handle_project_review(project_id):
             }
         )
     elif action == "approve":
+        # Decoupled packets: handle reward input
+        packet_reward = _packet_reward(data)
+        if packet_reward is None:
+            return jsonify(
+                {
+                    "status": "error",
+                    "message": f"packet_reward must be a number from 0 to {MAX_ADMIN_ADJUSTMENT}.",
+                }
+            ), 400
         student = project.user
         newly_approved = project.status != "approved"
         if student:
@@ -193,7 +215,7 @@ def handle_project_review(project_id):
             )
 
         project.packets_awarded = packet_reward
-        project.teacher_comment = comment
+        project.teacher_comment = reason or None
         project.status = "approved"
         db.session.commit()
 
@@ -271,6 +293,12 @@ def assign_project():
             {"status": "error", "message": "Student ID and Project Name are required."}
         ), 400
 
+    # SQLite does not enforce the foreign key: an unknown id would make an orphan project
+    digits = str(user_id)
+    student = db.session.get(User, int(digits)) if digits.isdecimal() and len(digits) < 19 else None
+    if student is None or student.role != "student":
+        return jsonify({"status": "error", "message": "Choose an existing student."}), 400
+
     description = data.get("description")
     link = data.get("link")
     github_link = data.get("github_link")
@@ -290,7 +318,7 @@ def assign_project():
         if not matched_template:
             return jsonify({"status": "error", "message": "Invalid template."}), 400
     else:
-        matched_template = ProjectTemplate.query.filter_by(name=name).first()
+        matched_template = ProjectTemplate.query.filter_by(name=name, is_active=True).first()
     project_type = read_project_type(
         data.get("project_type"),
         matched_template.project_type if matched_template else DEFAULT_PROJECT_TYPE,
@@ -299,7 +327,7 @@ def assign_project():
         return jsonify({"status": "error", "message": INVALID_PROJECT_TYPE_MESSAGE}), 400
 
     project = Project(
-        user_id=user_id,
+        user_id=student.id,
         name=name,
         template_id=matched_template.id if matched_template else None,
         project_type=project_type,

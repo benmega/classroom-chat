@@ -297,6 +297,24 @@ def test_assign_project_by_admin_links_template_by_name(
     assert p.template_id == _template("Intro to Blender").id
 
 
+def test_assign_project_by_name_ignores_a_deleted_template(
+    client, sample_admin, sample_user, seeded
+):
+    login_as_admin(client, sample_admin)
+    _template("Intro to Blender").is_active = False
+    db.session.commit()
+
+    resp = client.post(
+        "/api/admin/assign-project",
+        json={"user_id": sample_user.id, "name": "Intro to Blender"},
+    )
+
+    assert resp.status_code == 200
+    project = Project.query.filter_by(name="Intro to Blender").one()
+    assert project.template_id is None
+    assert _approve(client, project).get_json()["challenge_slug"] is None
+
+
 def test_migration_backfill_links_exact_name_matches_only(sample_user, seeded):
     path = next(
         pathlib.Path(__file__).resolve().parents[2].glob(

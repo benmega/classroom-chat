@@ -507,7 +507,7 @@ def new_project():
             return template_error
         if template_id is _TEMPLATE_ID_ABSENT:
             # Older clients only send the name: link when it exactly matches.
-            matched = ProjectTemplate.query.filter_by(name=name).first()
+            matched = ProjectTemplate.query.filter_by(name=name, is_active=True).first()
             template_id = matched.id if matched else None
 
         # A project sent without a type takes the type of its template
