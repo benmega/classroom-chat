@@ -8,7 +8,6 @@ Create Date: 2026-06-10
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.engine.reflection import Inspector
 
 revision = "a1b2c3d4e5f6"
 down_revision = "3a10e78a7fd0"
@@ -18,7 +17,7 @@ depends_on = None
 
 def _existing_columns(table_name):
     bind = op.get_bind()
-    inspector = Inspector.from_engine(bind)
+    inspector = sa.inspect(bind)
     return {c["name"] for c in inspector.get_columns(table_name)}
 
 

@@ -7,7 +7,6 @@ Create Date: 2026-08-01 13:31:23.894780
 """
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.engine.reflection import Inspector
 
 # revision identifiers, used by Alembic.
 revision = '39f391ff7765'
@@ -18,13 +17,13 @@ depends_on = None
 
 def _existing_columns(table_name):
     bind = op.get_bind()
-    inspector = Inspector.from_engine(bind)
+    inspector = sa.inspect(bind)
     return {c["name"] for c in inspector.get_columns(table_name)}
 
 
 def _existing_indexes(table_name):
     bind = op.get_bind()
-    inspector = Inspector.from_engine(bind)
+    inspector = sa.inspect(bind)
     return {c["name"] for c in inspector.get_indexes(table_name)}
 
 
