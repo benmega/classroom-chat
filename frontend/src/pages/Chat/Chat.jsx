@@ -39,6 +39,7 @@ const Chat = ({ filterClassroomId = null }) => {
     setShowEmojiPicker,
     classrooms,
     users,
+    contextLoading,
     isGlobal,
     setIsGlobal,
     targetLive,
@@ -95,19 +96,20 @@ const Chat = ({ filterClassroomId = null }) => {
   }, [filterClassroomId, classrooms]);
 
   useEffect(() => {
-    if (targetClassroomIds.length === 0) return;
+    // The context may still bring the status, so nothing is asked for before it has answered
+    if (contextLoading || targetClassroomIds.length === 0) return;
     let isMounted = true;
 
-    classrooms?.forEach((c) => {
-      if (targetClassroomIds.includes(String(c.id)) && c.sandbox_active !== undefined) {
+    targetClassroomIds.forEach((cid) => {
+      const known = classrooms?.find((c) => String(c.id) === cid)?.sandbox_active;
+      if (known !== undefined) {
         setSandboxStatusMap(prev => ({
           ...prev,
-          [String(c.id)]: Boolean(c.sandbox_active)
+          [cid]: Boolean(known)
         }));
+        return;
       }
-    });
 
-    targetClassroomIds.forEach((cid) => {
       client.get(`/api/classrooms/${cid}/sandbox-status`)
         .then((res) => {
           if (isMounted && res?.data) {
@@ -125,7 +127,7 @@ const Chat = ({ filterClassroomId = null }) => {
     return () => {
       isMounted = false;
     };
-  }, [targetClassroomIds, classrooms]);
+  }, [targetClassroomIds, classrooms, contextLoading]);
 
   const activeSandboxClassroomId = React.useMemo(() => {
     if (filterClassroomId) {

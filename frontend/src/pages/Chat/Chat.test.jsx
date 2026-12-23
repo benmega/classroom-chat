@@ -666,6 +666,28 @@ describe('Chat Component', () => {
     });
   });
 
+  it('takes the sandbox status from the context instead of asking once per class', async () => {
+    useFeedLogic.mockReturnValue(buildFeedLogic({
+      classrooms: [
+        { id: 'cls_alpha', name: 'Alpha Class', sandbox_active: false },
+        { id: 'cls_beta', name: 'Beta Class', sandbox_active: true },
+      ],
+    }));
+
+    renderWithProviders(<Chat />);
+
+    expect(await screen.findByTestId('sandbox-chat-banner')).toBeInTheDocument();
+    expect(client.get).not.toHaveBeenCalled();
+  });
+
+  it('asks for no sandbox status while the context is still loading', () => {
+    useFeedLogic.mockReturnValue(buildFeedLogic({ contextLoading: true }));
+
+    renderWithProviders(<Chat filterClassroomId="cls123" />);
+
+    expect(client.get).not.toHaveBeenCalled();
+  });
+
   it('updates banner live when socket event arrives for a non-first enrolled classroom', async () => {
     useFeedLogic.mockReturnValue(buildFeedLogic({
       classrooms: [

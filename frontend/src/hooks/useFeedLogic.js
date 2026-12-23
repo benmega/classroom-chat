@@ -60,6 +60,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
   // Context lists
   const [classrooms, setClassrooms] = useState([]);
   const [users, setUsers] = useState([]);
+  const [contextLoading, setContextLoading] = useState(true);
 
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -253,6 +254,9 @@ export const useFeedLogic = (filterClassroomId = null) => {
         setLoading(false);
         return;
       }
+      // The feed does not depend on the context, so the first messages do not wait for it
+      const feed = fetchFeed(null, true);
+      setContextLoading(true);
       try {
         // Fetch context to get classrooms and users
         const ctxRes = await client.get('/message/api/me/context');
@@ -267,12 +271,12 @@ export const useFeedLogic = (filterClassroomId = null) => {
 
         setClassrooms(sortedClassrooms);
         setUsers(sortedUsers);
-        
-        await fetchFeed(null, true);
       } catch (e) {
         console.error(e);
-        await fetchFeed(null, true);
+      } finally {
+        setContextLoading(false);
       }
+      await feed;
     };
 
     initFeed();
@@ -470,6 +474,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
     setShowEmojiPicker,
     classrooms,
     users,
+    contextLoading,
     isGlobal,
     setIsGlobal,
     targetLive,

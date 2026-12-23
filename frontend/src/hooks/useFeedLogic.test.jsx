@@ -128,6 +128,21 @@ describe('useFeedLogic', () => {
       expect(result.current.messages).toEqual([]);
     });
 
+    it('shows the messages without waiting for the context', async () => {
+      let answerContext;
+      client.get.mockImplementation((url) => (url === CONTEXT_URL
+        ? new Promise((resolve) => { answerContext = resolve; })
+        : Promise.resolve({ data: { messages: [msg(1)] } })));
+
+      const { result } = await mountFeed();
+
+      expect(result.current.messages).toEqual([msg(1)]);
+      expect(result.current.contextLoading).toBe(true);
+      await act(async () => answerContext({ data: { classrooms: [{ id: 'a', name: 'A' }] } }));
+      expect(result.current.contextLoading).toBe(false);
+      expect(result.current.classrooms).toHaveLength(1);
+    });
+
     it('still loads the feed when the context cannot be loaded', async () => {
       client.get.mockImplementation((url) => {
         if (url === CONTEXT_URL) return Promise.reject(new Error('context down'));
