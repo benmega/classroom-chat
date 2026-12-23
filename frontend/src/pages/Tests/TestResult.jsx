@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { getAttempt } from '../../api/quizzes';
-import Skeleton from '../../components/common/Skeleton';
+import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import QuizResultView from '../../components/quiz/QuizResultView';
 import './TestResult.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
@@ -73,10 +73,10 @@ const TestResult = () => {
             </div>
             {error && <p className="test-result-message" role="alert">{error}</p>}
             {!error && !attempt && (
-                <div aria-busy="true" aria-label="Loading">
+                <SkeletonGroup label="Loading result">
                     <Skeleton height="28px" borderRadius="6px" />
                     <Skeleton height="96px" borderRadius="8px" style={{ marginTop: '1rem' }} />
-                </div>
+                </SkeletonGroup>
             )}
             {attempt && <QuizResultView attempt={attempt} showStudent={viewer !== 'student'} />}
         </div>

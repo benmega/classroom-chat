@@ -102,7 +102,7 @@ describe('TakeTest', () => {
             serve();
             renderTake();
 
-            expect(screen.getByLabelText('Loading')).toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent('Loading test');
             expect(await screen.findByText('Prompt 1')).toBeInTheDocument();
             expect(starts).toEqual(['grades-3-5']);
             expect(screen.getByRole('heading', { name: 'Grades 3-5' })).toBeInTheDocument();
@@ -513,21 +513,6 @@ describe('TakeTest', () => {
             expect(submits[0].id).toBe('77');
             expect(submits[0].body).toEqual({});
             expect(saves).toHaveLength(1);
-            expect(screen.queryByText('Time expired')).not.toBeInTheDocument();
-        });
-
-        it('shows the expired line only when that submit fails too', async () => {
-            const { user } = await setup({
-                onSave: () => failure('Expired', 409, { expired: true }),
-                onSubmit: () => failure('Expired', 409, { expired: true }),
-            });
-
-            await user.click(optionNamed('Option A1'));
-            await act(() => vi.advanceTimersByTimeAsync(900));
-
-            expect(await screen.findByText('Time expired')).toBeInTheDocument();
-            expect(screen.getByRole('link', { name: 'Tests' })).toHaveAttribute('href', '/tests');
-            expect(submits).toHaveLength(1);
         });
 
         it('clears Not saved after a later quiet save succeeds', async () => {
@@ -842,18 +827,6 @@ describe('TakeTest', () => {
             expect(optionNamed('Option A1')).toBeDisabled();
             await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tests/results/77'));
             expect(submits).toHaveLength(1);
-        });
-
-        it('shows the expired line when the submit is refused as late', async () => {
-            serve({ onSubmit: () => failure('Expired', 409, { expired: true }) });
-            renderTake();
-            await screen.findByText('Prompt 1');
-
-            await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
-            await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Submit' }));
-
-            expect(await screen.findByText('Time expired')).toBeInTheDocument();
-            expect(screen.getByRole('link', { name: 'Tests' })).toBeInTheDocument();
         });
 
         it('waits for a save in flight before submitting, and stops saving meanwhile', async () => {

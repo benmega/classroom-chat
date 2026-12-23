@@ -212,6 +212,19 @@
     border-top: 4px solid var(--amber-700);
 }
 
+/* A check mark, so answered does not rest on colour alone */
+.take-test-dot.answered::after {
+    content: '';
+    position: absolute;
+    right: 4px;
+    bottom: 5px;
+    width: 4px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
 .take-test-dot.current {
     background: var(--primary-accessible);
     border-color: var(--primary-accessible);

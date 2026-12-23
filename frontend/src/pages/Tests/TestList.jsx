@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { listQuizzes } from '../../api/quizzes';
 import { getErrorMessage } from '../../utils/apiError';
-import Skeleton from '../../components/common/Skeleton';
+import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import './TestList.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
@@ -22,6 +22,8 @@ const formatDate = (iso) => {
 const TestRow = ({ quiz }) => {
     const { label, className } = actionFor(quiz);
     const attempts = quiz.attempts || [];
+    // Every row has the same visible word, so the name carries the test
+    const actionName = `${label} ${quiz.title}`;
 
     return (
         <li className="tests-row">
@@ -50,11 +52,15 @@ const TestRow = ({ quiz }) => {
                 </div>
             </div>
             {quiz.can_start ? (
-                <Link to={`/tests/${encodeURIComponent(quiz.slug)}`} className={`${className} tests-row-action`}>
+                <Link
+                    to={`/tests/${encodeURIComponent(quiz.slug)}`}
+                    className={`${className} tests-row-action`}
+                    aria-label={actionName}
+                >
                     {label}
                 </Link>
             ) : (
-                <button type="button" className={`${className} tests-row-action`} disabled>
+                <button type="button" className={`${className} tests-row-action`} aria-label={actionName} disabled>
                     {label}
                 </button>
             )}
@@ -88,11 +94,11 @@ const TestList = () => {
         body = <p className="tests-empty">Tests unavailable</p>;
     } else if (quizzes === null) {
         body = (
-            <div className="tests-loading" aria-busy="true" aria-label="Loading">
+            <SkeletonGroup label="Loading tests" className="tests-loading">
                 <Skeleton height="84px" borderRadius="8px" />
                 <Skeleton height="84px" borderRadius="8px" />
                 <Skeleton height="84px" borderRadius="8px" />
-            </div>
+            </SkeletonGroup>
         );
     } else if (quizzes.length === 0) {
         body = <p className="tests-empty">No tests</p>;

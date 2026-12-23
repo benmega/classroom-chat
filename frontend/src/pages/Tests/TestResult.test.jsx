@@ -62,13 +62,13 @@ describe('TestResult', () => {
     it('shows a loading line, then the result', async () => {
         serve(result());
         renderAt('/tests/results/12');
-        const loading = screen.getByLabelText('Loading');
+        const loading = screen.getByRole('status');
         expect(loading).toHaveAttribute('aria-busy', 'true');
         expect(loading.querySelectorAll('.skeleton-loader').length).toBeGreaterThan(0);
         expect(await screen.findByRole('heading', { name: 'Olympiad 6-8' })).toBeInTheDocument();
         expect(within(screen.getByRole('region', { name: 'Score' })).getByText('2/3')).toBeInTheDocument();
         expect(screen.getByText('Pick one')).toBeInTheDocument();
-        expect(screen.queryByLabelText('Loading')).not.toBeInTheDocument();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 
     it('requests the attempt id from the route', async () => {
@@ -253,7 +253,7 @@ describe('TestResult', () => {
         expect(await screen.findByRole('heading', { name: 'Quiz 1' })).toBeInTheDocument();
         await userEvent.click(screen.getByRole('link', { name: 'next' }));
         expect(screen.queryByRole('heading', { name: 'Quiz 1' })).not.toBeInTheDocument();
-        expect(screen.getByLabelText('Loading')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Loading result');
         release();
         expect(await screen.findByRole('heading', { name: 'Quiz 2' })).toBeInTheDocument();
     });

@@ -7,7 +7,7 @@ import { getErrorMessage } from '../../utils/apiError';
 import { showConfirm } from '../../utils/confirm';
 import useAuthStore from '../../store/useAuthStore';
 import DiagramFrame from '../../components/quiz/DiagramFrame';
-import Skeleton from '../../components/common/Skeleton';
+import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import './TakeTest.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
@@ -82,7 +82,7 @@ const TakeTest = () => {
     const { slug } = useParams();
     const navigate = useNavigate();
 
-    const [phase, setPhase] = useState('loading'); // loading | ready | blocked | expired
+    const [phase, setPhase] = useState('loading'); // loading | ready | blocked
     const [blockedMessage, setBlockedMessage] = useState('');
     const [attempt, setAttempt] = useState(null);
     const [answers, setAnswers] = useState({});
@@ -299,10 +299,8 @@ const TakeTest = () => {
                 goToResult(id);
             } catch (error) {
                 const status = error?.response?.status;
-                if (status === 409 && error.response.data?.expired) {
-                    lockedRef.current = true;
-                    setPhase('expired');
-                } else if (status === 409) {
+                // A late submit is graded, not refused, so 409 only means it was already submitted
+                if (status === 409) {
                     goToResult(id);
                 } else {
                     submittingRef.current = false;
@@ -340,14 +338,13 @@ const TakeTest = () => {
 
     if (phase === 'loading') {
         return (
-            <div className="take-test-page" aria-busy="true" aria-label="Loading">
+            <SkeletonGroup label="Loading test" className="take-test-page">
                 <Skeleton height="28px" borderRadius="6px" />
                 <Skeleton height="160px" borderRadius="8px" style={{ marginTop: '1rem' }} />
-            </div>
+            </SkeletonGroup>
         );
     }
     if (phase === 'blocked') return <Notice>{blockedMessage}</Notice>;
-    if (phase === 'expired') return <Notice>Time expired</Notice>;
     if (!question) return <Notice>No questions</Notice>;
 
     const isFlagged = flagged.includes(question.number);
