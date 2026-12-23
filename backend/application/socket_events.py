@@ -17,7 +17,7 @@ user's live sockets whenever enrollment or role changes.
 
 import logging
 
-from application.constants import GLOBAL_CLASSROOM_ID
+from application.constants import GLOBAL_CLASSROOM_ID, SQLITE_MAX_INT
 from application.extensions import db, socketio
 from flask import request, session
 from flask_socketio import emit, join_room
@@ -242,6 +242,18 @@ def handle_disconnect(auth=None):
         )
 
 
+def _targeting_is_valid(is_global, target_live, classroom_ids, user_ids):
+    """Whether a send's targeting fields have the types the handler relies on."""
+    return (
+        isinstance(is_global, bool)
+        and isinstance(target_live, bool)
+        and isinstance(classroom_ids, list)
+        and all(isinstance(cid, str) for cid in classroom_ids)
+        and isinstance(user_ids, list)
+        and all(type(uid) is int and 0 < uid <= SQLITE_MAX_INT for uid in user_ids)
+    )
+
+
 # The answer to a resend of a message that was already posted
 _ALREADY_SENT = {"success": True, "new_awards": [], "duplicate": True}
 
@@ -288,6 +300,8 @@ def handle_send_message(data):
     target_live = data.get("target_live", False)
     target_classrooms = data.get("target_classrooms", [])
     target_users = data.get("target_users", [])
+    if not _targeting_is_valid(is_global, target_live, target_classrooms, target_users):
+        return {"success": False, "error": "Invalid message payload"}
 
     # Server-side validation
     if user.role != 'admin':

@@ -13,3 +13,6 @@ RESERVED_CLASSROOM_IDS: frozenset = frozenset({GLOBAL_CLASSROOM_ID, "archive", "
 
 # Most rows one admin list request returns, whatever per_page asks for.
 ADMIN_MAX_PER_PAGE: int = 1000
+
+# SQLite integers are signed 64-bit: binding a larger Python int raises OverflowError.
+SQLITE_MAX_INT: int = 2**63 - 1

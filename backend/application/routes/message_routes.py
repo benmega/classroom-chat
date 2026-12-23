@@ -1,5 +1,6 @@
 import logging
 
+from application.constants import SQLITE_MAX_INT
 from application.decorators.login_required import require_login
 from application.extensions import db
 from application.models.message import Message
@@ -89,6 +90,8 @@ def get_feed():
 
         limit = max(1, min(request.args.get("limit", 50, type=int), MAX_FEED_LIMIT))
         before_id = request.args.get("before_id", type=int)
+        if before_id is not None:
+            before_id = max(-SQLITE_MAX_INT, min(before_id, SQLITE_MAX_INT))
         classroom_id = request.args.get("classroom_id", type=str)
 
         if (
@@ -273,7 +276,7 @@ def delete_message(message_id):
         return jsonify({"error": "Forbidden: Login required"}), 401
 
     try:
-        msg = db.session.get(Message, message_id)
+        msg = db.session.get(Message, message_id) if message_id <= SQLITE_MAX_INT else None
         if not msg:
             return jsonify({"error": "Message not found"}), 404
 

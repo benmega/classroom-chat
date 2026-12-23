@@ -456,3 +456,20 @@ def test_http_send_message_route_removed(client, init_db, sample_user):
 
     response = client.post("/message/send_message", data={"message": "Hello!"})
     assert response.status_code in (404, 405)
+
+
+def test_ids_too_large_for_the_database_are_not_a_crash(client, init_db, sample_user):
+    msg = Message(user_id=sample_user.id, content="mine", is_global=True)
+    db.session.add(msg)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    older = client.get(f"/message/api/feed?before_id={10**30}")
+    newer = client.get(f"/message/api/feed?before_id=-{10**30}")
+    deleted = client.delete(f"/message/delete_message/{10**30}")
+
+    assert older.status_code == 200
+    assert [m["content"] for m in older.get_json()["messages"]] == ["mine"]
+    assert newer.get_json()["messages"] == []
+    assert deleted.status_code == 404

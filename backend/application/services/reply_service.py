@@ -7,6 +7,7 @@ keeps that true: it replaces whatever targeting the client asked for.
 
 from sqlalchemy import select
 
+from ..constants import SQLITE_MAX_INT
 from ..extensions import db
 from ..models.message import Message
 from ..models.user import User
@@ -17,7 +18,7 @@ QUOTE_LENGTH = 200
 def find_message_to_reply_to(user, message_id, enrolled_ids):
     """The live message `message_id` if `user` can see it, else None."""
     # bool is an int to Python, and True would name message 1
-    if type(message_id) is not int:
+    if type(message_id) is not int or not 0 < message_id <= SQLITE_MAX_INT:
         return None
     message = db.session.get(Message, message_id)
     if message is None or message.deleted_at is not None:

@@ -282,3 +282,37 @@ def test_racing_resend_is_reported_as_duplicate(app, init_db, sample_admin):
     assert first["success"] is True
     assert second == {"success": False, "duplicate": True}
     assert Message.query.filter_by(user_id=sample_admin.id).count() == 1
+
+
+@pytest.mark.parametrize(
+    "targeting",
+    [
+        {"target_classrooms": 5},
+        {"target_classrooms": True},
+        {"target_classrooms": [["cs_101"]]},
+        {"target_users": "7"},
+        {"target_users": [10**30]},
+        {"is_global": "yes"},
+        {"target_live": 1},
+    ],
+)
+def test_badly_typed_targeting_is_refused_with_an_answer(connect, sample_user, targeting):
+    _set_sending(True)
+    _classroom("cs_101", sample_user)
+    socket_client = connect(sample_user)
+
+    ack = _send(socket_client, {"content": "hi", **targeting})
+
+    assert ack == {"success": False, "error": "Invalid message payload"}
+    assert Message.query.filter_by(user_id=sample_user.id).count() == 0
+
+
+def test_a_reply_to_an_id_too_large_for_the_database_is_answered(connect, sample_user):
+    _set_sending(True)
+    _classroom("cs_101", sample_user)
+    socket_client = connect(sample_user)
+
+    ack = _send(socket_client, {"content": "hi", "reply_to_id": 10**30})
+
+    assert ack["success"] is False
+    assert "no longer available" in ack["error"]
