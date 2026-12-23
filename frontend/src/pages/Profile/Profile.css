@@ -1011,6 +1011,20 @@ a.cert-item:hover {
 .graph-cell.level-3 { background: var(--graph-level-3); }
 .graph-cell.level-4 { background: var(--graph-level-4); }
 
+.graph-cell:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 0;
+}
+
+/* Left to right even where the report card scrolls the graph from the right. */
+.graph-summary {
+    margin: 4px 0 0;
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+    direction: ltr;
+    text-align: left;
+}
+
 .graph-footer {
     display: flex;
     align-items: center;
