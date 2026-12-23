@@ -49,6 +49,8 @@ const AdminClassDashboard = () => {
     const navigate = useNavigate();
     const [classroom, setClassroom] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    // Why the class could not be read; shown with a Retry only while there is no class on screen
+    const [loadError, setLoadError] = useState('');
     const [formLoading, setFormLoading] = useState(false);
     const [allStudents, setAllStudents] = useState([]);
     const [selectedStudentId, setSelectedStudentId] = useState('');
@@ -107,12 +109,14 @@ const AdminClassDashboard = () => {
     useEffect(() => {
         setClassroom(null);
         setIsLoading(true);
+        setLoadError('');
     }, [classId]);
 
     const fetchClassroomDetails = useCallback(async () => {
         try {
             const res = await client.get(`/api/admin/classrooms/${classId}`);
             setClassroom(res.data.classroom);
+            setLoadError('');
 
             try {
                 const codeRes = await client.get(`/api/admin/classrooms/${classId}/join-code`);
@@ -126,8 +130,12 @@ const AdminClassDashboard = () => {
             }
         } catch (err) {
             console.error('Failed to fetch classroom:', err);
-            toast.error('Failed to load classroom details.');
-            navigate('/admin/classes');
+            const message = getErrorMessage(err, 'Failed to load classroom details.');
+            toast.error(message);
+            // Only a class that does not exist sends the admin away. Any other failure, such as a
+            // reload after a saved change, keeps the page.
+            if (err.response?.status === 404) navigate('/admin/classes');
+            else setLoadError(message);
         } finally {
             setIsLoading(false);
         }
@@ -320,6 +328,22 @@ const AdminClassDashboard = () => {
         }
     };
 
+
+    if (!classroom && !isLoading && loadError) {
+        return (
+            <div className="admin-class-dashboard">
+                <div className="back-navigation">
+                    <button type="button" onClick={() => navigate('/admin/classes')} className="back-btn-text" aria-label="Back to Classroom Directory">
+                        <ChevronLeft size={16} aria-hidden="true" /> Back to Directory
+                    </button>
+                </div>
+                <p role="alert">{loadError}</p>
+                <button type="button" className="secondary-btn" onClick={() => { setIsLoading(true); fetchClassroomDetails(); }}>
+                    Retry
+                </button>
+            </div>
+        );
+    }
 
     if (isLoading || !classroom) {
         return (
