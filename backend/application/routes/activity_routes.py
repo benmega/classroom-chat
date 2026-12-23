@@ -7,6 +7,7 @@ from application.models.submission import Submission
 from application.models.user_certificate import UserCertificate
 from application.utilities.helper_functions import to_utc_iso
 from flask import Blueprint, request, session
+from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
 activity_bp = Blueprint("activity", __name__)
@@ -42,8 +43,14 @@ def _get_challenge_activity(user_id, limit):
     if not logs:
         return []
 
-    challenges = Challenge.query.all()
-    challenge_lookup = {c.slug.lower(): c for c in challenges if c.slug}
+    # Only the challenges these rows can resolve to, not the whole catalog
+    slugs = set()
+    for log in logs:
+        if log.challenge_slug:
+            slugs.add(log.challenge_slug.lower())
+            slugs.add(log.challenge_slug.replace("-", " ").lower())
+    challenges = Challenge.query.filter(func.lower(Challenge.slug).in_(slugs)).all()
+    challenge_lookup = {c.slug.lower(): c for c in challenges}
 
     items = []
     for log in logs:

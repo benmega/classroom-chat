@@ -2618,3 +2618,36 @@ def test_profile_save_records_the_peer_address_not_the_forwarded_header(client, 
 
     db.session.refresh(user)
     assert user.ip_address == "9.9.9.9"
+
+
+def test_profile_loads_the_badge_catalog_rows_in_one_query(client, init_db):
+    from application.models.achievements import Achievement, UserAchievement
+    from application.models.user_certificate import UserCertificate
+    from sqlalchemy import event
+
+    user = UserFactory(role="student")
+    achievements = [Achievement(name=f"Badge {i}", slug=f"badge-{i}", type="ducks") for i in range(3)]
+    db.session.add_all(achievements)
+    db.session.commit()
+    for achievement in achievements:
+        db.session.add(UserAchievement(user_id=user.id, achievement_id=achievement.id))
+        db.session.add(UserCertificate(user_id=user.id, achievement_id=achievement.id, url="x"))
+    db.session.commit()
+    slug = user.slug
+    db.session.expunge_all()
+
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", record)
+    try:
+        response = client.get(f"/user/profile/{slug}", headers={"Accept": "application/json"})
+    finally:
+        event.remove(db.engine, "before_cursor_execute", record)
+
+    assert response.status_code == 200
+    catalog_reads = [s for s in statements if "\nFROM achievement " in s]
+    # One for the earned badges and one for the certificates, however many rows each holds
+    assert len(catalog_reads) <= 2, catalog_reads

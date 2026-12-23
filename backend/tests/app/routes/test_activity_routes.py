@@ -358,3 +358,32 @@ def test_history_past_the_old_per_source_cap_is_reachable(client, init_db, sampl
     assert len(data["items"]) == 30
     assert data["has_more"] is False
     assert data["items"][-1]["id"].startswith("challenge-")
+
+
+def test_activity_resolves_challenge_titles_by_slug_without_loading_the_catalog(
+    client, init_db, sample_user
+):
+    """The case and dash/space forms still resolve when only the page's slugs are queried."""
+    for name, slug in (("Spaced Level", "Spaced Level"), ("Dashed Level", "dashed-level")):
+        db.session.add(
+            Challenge(name=name, slug=slug, domain="codecombat.com", difficulty="easy", value=1)
+        )
+    for index, slug in enumerate(("spaced-level", "DASHED-LEVEL", "unknown-level")):
+        db.session.add(
+            ChallengeLog(
+                user_id=sample_user.id,
+                domain="codecombat.com",
+                challenge_slug=slug,
+                timestamp=BASE_TIME + timedelta(hours=index),
+            )
+        )
+    db.session.commit()
+    _login(client, sample_user)
+
+    items = client.get("/api/me/activity").get_json()["data"]["items"]
+
+    assert [item["title"] for item in items] == [
+        "Challenge (codecombat.com)",
+        "Dashed Level",
+        "Spaced Level",
+    ]
