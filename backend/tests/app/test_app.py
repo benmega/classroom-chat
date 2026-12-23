@@ -1521,3 +1521,17 @@ def test_api_errors_are_json_and_other_errors_keep_their_page(rate_limited_app):
     # Outside /api the exception still propagates (and is a 500 page in production)
     with pytest.raises(RuntimeError):
         client.get("/_test_page_boom")
+
+
+@pytest.mark.parametrize("length, warned", [(8, True), (31, True), (32, False), (64, False)])
+def test_production_boot_warns_about_a_short_secret_key(caplog, length, warned):
+    class KeyConfig(ProductionConfig):
+        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        SECRET_KEY = "k" * length
+
+    with patch.object(scheduler, "start"), patch.object(socketio, "init_app"):
+        with patch.dict(os.environ, {"FLASK_ENV": "production"}):
+            create_app(KeyConfig)
+
+    assert ("SECRET_KEY is shorter than" in caplog.text) is warned
+    assert "kkkkkkkk" not in caplog.text

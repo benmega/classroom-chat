@@ -9,6 +9,7 @@ from logging.handlers import RotatingFileHandler
 from application.config import (
     DEFAULT_DEV_CORS_ORIGINS,
     INSTANCE_DIR,
+    MIN_SECRET_KEY_LENGTH,
     DevelopmentConfig,
     ProductionConfig,
     TestingConfig,
@@ -142,6 +143,11 @@ def create_app(config_class=None):
             logger.warning(
                 "WEBHOOK_SECRET is not set: the transcript and YouTube callbacks "
                 "will be refused with 401."
+            )
+        if len(app.config.get("SECRET_KEY") or "") < MIN_SECRET_KEY_LENGTH:
+            logger.warning(
+                f"SECRET_KEY is shorter than {MIN_SECRET_KEY_LENGTH} characters: "
+                "set a longer random one (openssl rand -hex 32)."
             )
 
     csp = {
