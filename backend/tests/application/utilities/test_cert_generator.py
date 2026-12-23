@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
 from application.utilities.cert_generator import generate_certificate
 
 
@@ -26,7 +27,8 @@ def test_generate_certificate_with_template(mock_pymupdf_open, mock_exists):
     mock_doc.save.assert_called_once_with("output.pdf")
     mock_doc.close.assert_called_once()
 
-    mock_page.insert_text.assert_called()
+    mock_page.insert_text.assert_called_once()
+    assert mock_page.insert_text.call_args.args[1] == "Jane Doe"
 
 @patch('application.utilities.cert_generator.os.path.exists')
 @patch('application.utilities.db_helpers.get_canonical_course_slug')
@@ -48,8 +50,28 @@ def test_generate_certificate_course_id_fallback(mock_pymupdf_open, mock_resolve
 
     generate_certificate("invalid_path", None, "Alice")
 
+    assert mock_page.insert_text.call_args.args[1] == "Alice"
     mock_doc.write.assert_called_once()
     mock_doc.close.assert_called_once()
+
+
+@pytest.mark.parametrize("to_file", [False, True])
+def test_generate_certificate_writes_the_name_onto_the_template(tmp_path, to_file):
+    import pymupdf
+
+    template = tmp_path / "template.pdf"
+    src = pymupdf.open()
+    src.new_page(width=842, height=595).insert_text((50, 50), "Course template marker")
+    src.save(str(template))
+    src.close()
+    out = tmp_path / "out.pdf"
+
+    result = generate_certificate(str(template), str(out) if to_file else None, "Jane Doe")
+
+    with pymupdf.open(str(out)) if to_file else pymupdf.open(stream=result, filetype="pdf") as doc:
+        text = doc[0].get_text()
+    assert "Course template marker" in text  # the template was used, not the default page
+    assert "Jane Doe" in text
 
 
 def test_generate_certificate_corrupt_template_falls_back_to_default(tmp_path, caplog):

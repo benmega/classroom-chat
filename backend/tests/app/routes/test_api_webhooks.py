@@ -19,6 +19,34 @@ def test_webhook_unauthorized(client):
     assert resp.json["error"] == "Unauthorized"
 
 
+@pytest.mark.parametrize(
+    "path, payload",
+    [
+        ("youtube", {"video_id": "attacker"}),
+        ("transcribe", {"transcript": "attacker"}),
+    ],
+)
+@pytest.mark.parametrize("key", ["wrong", "secret12", "secret1234", "SECRET123"])
+def test_webhook_wrong_key_is_refused_and_changes_nothing(
+    client, mock_webhook_secret, sample_user, path, payload, key
+):
+    p = Project(name="Test Proj", user_id=sample_user.id)
+    db.session.add(p)
+    db.session.commit()
+
+    resp = client.post(
+        f"/api/webhooks/{path}",
+        json={"project_id": p.id, **payload},
+        headers={"X-API-KEY": key},
+    )
+
+    assert resp.status_code == 401
+    assert resp.json["error"] == "Unauthorized"
+    db.session.refresh(p)
+    assert p.video_url is None
+    assert p.video_transcript is None
+
+
 def test_webhook_refusal_is_logged(client, caplog):
     with patch.dict("os.environ", {}, clear=False), caplog.at_level("WARNING"):
         import os

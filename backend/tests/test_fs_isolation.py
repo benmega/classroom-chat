@@ -6,6 +6,7 @@ from pathlib import Path
 from application.config import Config
 from application.models.note import Note
 from application.models.submission import Submission
+from tests.config_isolation import restoring_config
 from tests.image_helpers import png_bytes
 
 REAL_UPLOAD_FOLDER = Path(Config.BASE_DIR) / "userData"
@@ -58,14 +59,14 @@ def test_note_upload_lands_in_the_throwaway_folder(
     assert stored.read_bytes() == image
 
 
-def test_a_test_can_change_the_shared_app_config(test_app):
-    test_app.config["LEAKED_BY_A_TEST"] = True
-    test_app.config["MAX_CONTENT_LENGTH"] = 1
+def test_app_config_changes_are_undone_after_a_test(test_app, request):
+    # The autouse fixture wraps every test in restoring_config
+    assert "restore_app_config" in request.fixturenames
+    before = dict(test_app.config)
 
-    assert test_app.config["LEAKED_BY_A_TEST"] is True
+    with restoring_config(test_app):
+        test_app.config["LEAKED_BY_A_TEST"] = True
+        test_app.config["MAX_CONTENT_LENGTH"] = 1
+        del test_app.config["UPLOAD_FOLDER"]
 
-
-def test_app_config_changes_do_not_reach_the_next_test(test_app):
-    # Runs right after the test above (definition order): its changes must be gone.
-    assert "LEAKED_BY_A_TEST" not in test_app.config
-    assert test_app.config["MAX_CONTENT_LENGTH"] == Config.MAX_CONTENT_LENGTH
+    assert dict(test_app.config) == before

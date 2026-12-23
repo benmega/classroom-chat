@@ -442,7 +442,9 @@ describe('AdminStandardProjects', () => {
         await waitFor(() => {
             expect(screen.getByText('Fresh Template')).toBeInTheDocument();
         });
-        expect(adminCache.get('admin_standard_projects')).toBeDefined();
+        expect(adminCache.get('admin_standard_projects')).toEqual([
+            { id: 100, name: 'Fresh Template', description: 'Fresh Desc' }
+        ]);
     });
 
     it('shows the reason the server gives when a project cannot be deleted', async () => {

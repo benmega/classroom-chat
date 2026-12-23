@@ -155,7 +155,10 @@ def test_delete_note_s3(mock_get_s3_client, logged_in_client, sample_user, init_
     resp = logged_in_client.post(f"/notes/delete/{note.id}")
     assert resp.status_code == 200
     assert resp.json["status"] == "success"
-    mock_s3.delete_object.assert_called_once()
+    mock_s3.delete_object.assert_called_once_with(
+        Bucket=logged_in_client.application.config["S3_NOTES_BUCKET"],
+        Key="notes/user/s3_note.png",
+    )
 
 
 def test_upload_note_field_name_note(logged_in_client, sample_user, monkeypatch):
@@ -657,7 +660,10 @@ def test_delete_s3_note_without_an_s3_client_keeps_the_row(
         retry = logged_in_client.post(f"/notes/delete/{note_id}")
 
     assert retry.status_code == 200
-    working.return_value.delete_object.assert_called_once()
+    working.return_value.delete_object.assert_called_once_with(
+        Bucket=logged_in_client.application.config["S3_NOTES_BUCKET"],
+        Key="notes/someone/abc.png",
+    )
     assert db.session.get(Note, note_id) is None
 
 

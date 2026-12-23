@@ -34,6 +34,7 @@ from application.services import moderation_service
 from flask_login import LoginManager
 from PIL import Image
 from sqlalchemy import event, text
+from tests.config_isolation import restoring_config
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -143,11 +144,8 @@ def app(test_app):
 @pytest.fixture(autouse=True)
 def restore_app_config(test_app):
     """test_app lives for the whole session: undo any config change a test makes."""
-    saved = dict(test_app.config)
-    yield
-    for key in set(test_app.config) - set(saved):
-        del test_app.config[key]
-    test_app.config.update(saved)
+    with restoring_config(test_app):
+        yield
 
 
 @pytest.fixture

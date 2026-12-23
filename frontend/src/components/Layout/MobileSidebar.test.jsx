@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -109,9 +109,10 @@ describe('MobileSidebar Component', () => {
             </MemoryRouter>
         );
 
-        const badges = screen.getAllByText(/[35]/);
-        expect(badges.some(b => b.textContent === '3')).toBe(true);
-        expect(badges.some(b => b.textContent === '5')).toBe(true);
+        const chat = screen.getByRole('link', { name: /Chat/ });
+        const activity = screen.getByRole('link', { name: /Activity/ });
+        expect(within(chat).getByText('3')).toBeInTheDocument();
+        expect(within(activity).getByText('5')).toBeInTheDocument();
     });
 
     it('calls close on overlay click', async () => {
