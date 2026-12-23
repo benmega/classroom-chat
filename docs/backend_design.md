@@ -84,7 +84,7 @@ One APScheduler job, `session_cleanup` in `tasks.py`, runs every minute and clos
 
 ## Files and uploads
 
-User uploads live in `userData/` at the repo root (profile pictures, wallpapers, project images and files, submissions, certificates); note images go to S3 when configured.
+User uploads live in `userData/` at the repo root (profile pictures, wallpapers, project images and files, submissions, certificates); note images go to S3 when configured. A template image that was uploaded but never saved to a template or project is removed by a later template image upload once it is a day old.
 
 - Images (`utilities/image_upload.py`): a byte cap per kind (413), content verified with Pillow (PNG, JPEG, GIF and WebP only, else 400), pixel and animation-frame caps, and a stored name of `<uuid>.<verified extension>`, never the client's. Profile pictures and project images are re-encoded (EXIF rotation applied, metadata dropped, 512 and 1600 px long edge; animated files kept as uploaded), badges become a 256 px `<slug>.png`, notes keep their bytes. Caps are `IMAGE_MAX_BYTES_*`, `MAX_IMAGE_PIXELS` and `IMAGE_MAX_FRAMES` in `config.py`.
 - Project files (`utilities/project_files.py`): every file of an upload is validated first (type and size per kind, project count and total, UTF-8 for source files, STL and GLB magic bytes, the image pipeline for image assets), then all are written as `project_files/<uuid>.<ext>` or none are.

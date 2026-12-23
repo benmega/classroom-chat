@@ -1096,7 +1096,7 @@ def handle_profile_picture_upload(user_obj):
     return None
 
 
-def handle_project_image_upload(file):
+def handle_project_image_upload(file, prefix=""):
     """
     Saves a project image to the persistent userData directory and returns the filename.
 
@@ -1113,10 +1113,42 @@ def handle_project_image_upload(file):
         max_bytes=current_app.config["IMAGE_MAX_BYTES_PROJECT"],
         max_edge=PROJECT_MAX_EDGE,
         preserve_animation=True,
+        prefix=prefix,
     )
 
 
-_PROJECT_IMAGE_URL_RE = re.compile(r"/user/project_images/([0-9a-f]{32}\.\w+)")
+# A template image is uploaded before the template is saved, and may never be: the
+# prefix lets the ones nothing came to use be found again.
+TEMPLATE_UPLOAD_PREFIX = "tpl-"
+_TEMPLATE_UPLOAD_RE = re.compile(rf"{TEMPLATE_UPLOAD_PREFIX}[0-9a-f]{{32}}\.\w+")
+_ABANDONED_UPLOAD_AGE_SECONDS = 24 * 60 * 60
+_PROJECT_IMAGE_URL_RE = re.compile(
+    rf"/user/project_images/((?:{TEMPLATE_UPLOAD_PREFIX})?[0-9a-f]{{32}}\.\w+)"
+)
+
+
+def delete_abandoned_template_uploads():
+    """
+    Removes template image uploads over a day old that no template or project uses.
+
+    Only files the template upload stored are looked at. A failure is logged and
+    never blocks the caller.
+    """
+    cutoff = time.time() - _ABANDONED_UPLOAD_AGE_SECONDS
+    try:
+        with os.scandir(_upload_dir("projects")) as entries:
+            stale = [
+                entry.name
+                for entry in entries
+                if _TEMPLATE_UPLOAD_RE.fullmatch(entry.name) and entry.stat().st_mtime < cutoff
+            ]
+    except FileNotFoundError:
+        return
+    except OSError:
+        current_app.logger.exception("Could not look for abandoned template images")
+        return
+    for filename in stale:
+        _delete_project_image_if_unreferenced(f"/user/project_images/{filename}")
 
 
 def _delete_project_image_if_unreferenced(image_url):

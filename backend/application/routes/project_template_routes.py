@@ -9,7 +9,9 @@ from application.models.project import (
 )
 from application.models.project_template import ProjectTemplate
 from application.routes.user_routes import (
+    TEMPLATE_UPLOAD_PREFIX,
     _delete_project_image_if_unreferenced,
+    delete_abandoned_template_uploads,
     handle_project_image_upload,
 )
 from application.utilities.helper_functions import allowed_file
@@ -186,8 +188,10 @@ def upload_template_image():
     if not allowed_file(file.filename):
         return {"error": "Invalid file format."}, 400
 
+    delete_abandoned_template_uploads()
+
     try:
-        filename = handle_project_image_upload(file)
+        filename = handle_project_image_upload(file, prefix=TEMPLATE_UPLOAD_PREFIX)
         if not filename:
             return {"error": "Failed to process image."}, 500
 
