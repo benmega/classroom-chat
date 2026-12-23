@@ -266,9 +266,13 @@ def create_user():
     if not isinstance(data, dict):
         data = request.form
 
-    username = (data.get("username") or "").strip().lower()
+    username = data.get("username") or ""
     password = data.get("password") or ""
-    role = (data.get("role") or "student").strip().lower()
+    role = data.get("role") or "student"
+    if not all(isinstance(value, str) for value in (username, password, role)):
+        return jsonify(success=False, message="Username, password, and role must be text"), 400
+    username = username.strip().lower()
+    role = role.strip().lower()
 
     if role not in {"student", "parent", "observer", "admin"}:
         return (
@@ -285,7 +289,7 @@ def create_user():
     else:
         try:
             ducks = int(raw_ducks)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             return (
                 jsonify(
                     success=False,
@@ -335,8 +339,14 @@ def create_user():
         return jsonify(
             success=True, message=f"User '{username}' created with {granted} ducks"
         )
+    except IntegrityError:
+        # Another request took the name between the check above and the commit
+        db.session.rollback()
+        current_app.logger.exception("create_user hit a constraint: %s", username)
+        return jsonify(success=False, message="Username already exists"), 409
     except Exception:
         db.session.rollback()
+        current_app.logger.exception("create_user failed: %s", username)
         return jsonify(success=False, message="Internal server error"), 500
 
 
@@ -419,6 +429,7 @@ def adjust_ducks():
             db.session.commit()
         except Exception:
             db.session.rollback()
+            current_app.logger.exception("adjust_ducks failed: %s", username)
             return jsonify({"success": False, "message": "Internal server error"}), 500
         return jsonify(
             {"success": True, "message": f"Updated {username}'s ducks by {amount}."}
@@ -453,6 +464,7 @@ def adjust_packets():
             db.session.commit()
         except Exception:
             db.session.rollback()
+            current_app.logger.exception("adjust_packets failed: %s", username)
             return jsonify({"success": False, "message": "Internal server error"}), 500
         return jsonify(
             {"success": True, "message": f"Updated {username}'s packets by {amount}."}
