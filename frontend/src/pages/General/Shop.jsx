@@ -104,11 +104,13 @@ const Shop = () => {
         setPurchasingId(itemId);
         try {
             await client.post(`/api/shop/purchase/${itemId}`);
-            
-            await refreshUser();
-            await fetchItems(); 
         } catch (error) {
             toast.error(getErrorMessage(error, `Failed to purchase ${itemName}`));
+        }
+        // A failure too: the server may have completed a purchase whose reply never arrived.
+        try {
+            await refreshUser();
+            await fetchItems();
         } finally {
             purchasingRef.current = false;
             setPurchasingId(null);

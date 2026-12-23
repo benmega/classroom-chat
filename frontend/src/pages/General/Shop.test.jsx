@@ -160,6 +160,27 @@ describe('Shop', () => {
     });
   });
 
+  it('shows the server state after a purchase whose reply never arrived', async () => {
+    let owned = false;
+    server.use(
+      http.get('*/api/shop/items', () => HttpResponse.json([
+        { id: 31, name: 'Lost Reply', description: 'desc', base_price: 10, is_purchased: owned },
+      ])),
+      http.post('*/api/shop/purchase/:id', () => {
+        owned = true;
+        return HttpResponse.error();
+      })
+    );
+
+    renderWithProviders(<Shop />);
+    fireEvent.click(await screen.findByText('10 Packets'));
+
+    expect(await screen.findByRole('button', { name: 'Owned' })).toBeInTheDocument();
+    expect(screen.queryByText('10 Packets')).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith('Failed to purchase Lost Reply');
+    expect(mockRefreshUser).toHaveBeenCalled();
+  });
+
   it('lists prices without trailing zeros', async () => {
     server.use(
       http.get('*/api/shop/items', () => {
