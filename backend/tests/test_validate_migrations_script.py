@@ -11,6 +11,7 @@ _SPEC = importlib.util.spec_from_file_location(
     "validate_migrations_under_test",
     Path(__file__).resolve().parents[1] / "scripts" / "validate_migrations.py",
 )
+assert _SPEC is not None and _SPEC.loader is not None
 validate_migrations = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(validate_migrations)
 
