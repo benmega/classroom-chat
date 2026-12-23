@@ -256,6 +256,9 @@ const CourseLevelBreakdown = () => {
     const certState = Array.isArray(userObj?.certificates) ? getCertificateState(certSlug, userObj) : null;
     const certificate = certState?.certificate;
     const isOwnProgress = authUser?.id != null && authUser.id === userObj?.id;
+    // The server opens a pending or rejected PDF for its owner and admins only.
+    const canOpenCertificate = !!certificate?.file_path
+        && (certificate.status === 'approved' || isOwnProgress || authUser?.role === 'admin');
     const certDate = certState?.key === 'approved' && certificate
         ? safeDate(certificate.reviewed_at || certificate.submitted_at, { month: 'short', day: 'numeric', year: 'numeric' })
         : null;
@@ -412,9 +415,9 @@ const CourseLevelBreakdown = () => {
                                     )}
                                 </div>
                             </div>
-                            {(certificate?.file_path || (isOwnProgress && (certState.key === 'none' || certState.key === 'rejected'))) && (
+                            {(canOpenCertificate || (isOwnProgress && (certState.key === 'none' || certState.key === 'rejected'))) && (
                                 <div className="cert-panel-actions">
-                                    {certificate?.file_path && (
+                                    {canOpenCertificate && (
                                         <a
                                             href={getApiUrl(`/api/achievements/view_certificate/${certificate.id}`)}
                                             target="_blank"

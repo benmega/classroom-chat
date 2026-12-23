@@ -327,6 +327,19 @@ def _approved_certificate_path(cert):
     return path
 
 
+def _may_open_certificate(cert):
+    """Approved certificates are public; the rest are for their owner and admins."""
+    if cert.status == "approved":
+        return True
+    user_id = session.get("user")
+    if not user_id:
+        return False
+    if user_id == cert.user_id:
+        return True
+    viewer = db.session.get(User, user_id)
+    return viewer is not None and viewer.role == "admin"
+
+
 def _certificate_download_name(cert, with_id=False):
     """Safe ``<student>_<achievement>.pdf`` name; ``with_id`` keeps zip entries unique."""
     user = cert.user
@@ -654,10 +667,11 @@ def submit_certificate():
 
 @achievements.route("/view_certificate/<int:cert_id>")
 def view_certificate(cert_id):
-    # Intentionally public: certificates are shareable achievements, and this
-    # tradeoff is disclosed and accepted during onboarding.
+    # Intentionally public once approved: certificates are shareable achievements,
+    # and this tradeoff is disclosed and accepted during onboarding.
     cert = db.get_or_404(UserCertificate, cert_id)
-    full_path = _approved_certificate_path(cert)
+    # A certificate the viewer may not open answers like one without a file
+    full_path = _approved_certificate_path(cert) if _may_open_certificate(cert) else None
 
     if not full_path or not os.path.exists(full_path):
         flash("Certificate file not found on the server.", "error")
@@ -761,9 +775,9 @@ def reject_certificate(cert_id):
 
 @achievements.route("/download_certificate/<int:cert_id>")
 def download_certificate(cert_id):
-    # Intentionally public — see view_certificate.
+    # Same access as view_certificate.
     cert = db.get_or_404(UserCertificate, cert_id)
-    full_path = _approved_certificate_path(cert)
+    full_path = _approved_certificate_path(cert) if _may_open_certificate(cert) else None
 
     if not full_path or not os.path.exists(full_path):
         flash("Certificate file not found on the server.", "error")

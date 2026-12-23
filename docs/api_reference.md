@@ -105,7 +105,7 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 | `GET /check` | login | Evaluate awards and skills now |
 | `POST /add`, `PUT /edit/<id>` | admin | Create or edit an achievement and its badge |
 | `POST /submit_certificate` | login | Submit a certificate URL for review |
-| `GET /view_certificate/<id>`, `/download_certificate/<id>` | public | Certificate PDF; public by design, so certificates can be shared |
+| `GET /view_certificate/<id>`, `/download_certificate/<id>` | public | Certificate PDF. An approved one is public by design, so it can be shared; a pending or rejected one is only for its owner and admins |
 | `GET /admin/certificates` | admin | Review queue. Enveloped |
 | `POST /admin/certificates/reviewed/<id>`, `/reject/<id>`, `/reviewed/all` | admin | Review actions |
 | `GET /admin/certificates/download_all` | admin | Archive of all certificates |

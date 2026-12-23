@@ -344,6 +344,17 @@ describe('CourseLevelBreakdown - chapter certificate panel', () => {
     expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['the owner', { id: 10, role: 'student' }, 1],
+    ['an admin', { id: 1, role: 'admin' }, 1],
+    ['another student', { id: 11, role: 'student' }, 0],
+  ])('links a pending certificate PDF for %s only when the server would open it', (_who, viewer, links) => {
+    useAuthStore.setState({ user: viewer, isAuthenticated: true });
+    renderWithUser({ certificates: [{ id: 7, status: 'pending', file_path: 'c.pdf', achievement: { slug } }] });
+    const panel = screen.getByTestId('cert-panel');
+    expect(within(panel).queryAllByRole('link', { name: /View certificate/ })).toHaveLength(links);
+  });
+
   it('shows a pending certificate as waiting for the teacher', () => {
     renderWithUser({ certificates: [{ id: 7, status: 'pending', achievement: { slug } }] });
     const panel = screen.getByTestId('cert-panel');

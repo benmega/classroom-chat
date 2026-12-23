@@ -1033,13 +1033,14 @@ def test_view_certificate_of_a_pending_row_without_a_file_is_404(
 
 
 def test_view_certificate_is_public(client, init_db, test_user, test_achievement):
-    """Certificate viewing is intentionally public (no login required) —
+    """Viewing an approved certificate is intentionally public (no login required) —
     this is a disclosed and accepted tradeoff, not an oversight."""
     cert = UserCertificate(
         user_id=test_user.id,
         achievement_id=test_achievement.id,
         url="http://test",
         file_path="test.pdf",
+        status="approved",
     )
     db.session.add(cert)
     db.session.commit()
@@ -1055,6 +1056,34 @@ def test_view_certificate_is_public(client, init_db, test_user, test_achievement
     ):
         response = client.get(f"/api/achievements/view_certificate/{cert.id}")
         assert response.status_code == 200
+
+
+@pytest.mark.parametrize("status", ["pending", "rejected"])
+@pytest.mark.parametrize(
+    ("viewer", "allowed"),
+    [(None, False), ("other", False), ("owner", True), ("admin", True)],
+)
+def test_unapproved_certificate_is_only_for_its_owner_and_admins(
+    client, init_db, test_admin, test_user, test_achievement, cert_folder, status, viewer, allowed
+):
+    (cert_folder / "waiting.pdf").write_bytes(PDF)
+    cert = _add_cert(test_user, test_achievement, "waiting.pdf", status=status)
+    if viewer:
+        other = UserFactory()
+        db.session.commit()
+        signed_in = {"owner": test_user, "admin": test_admin, "other": other}[viewer]
+        with client.session_transaction() as sess:
+            sess["user"] = signed_in.id
+
+    viewed = client.get(f"/api/achievements/view_certificate/{cert.id}")
+    downloaded = client.get(f"/api/achievements/download_certificate/{cert.id}")
+
+    if allowed:
+        assert (viewed.status_code, viewed.data) == (200, PDF)
+        assert (downloaded.status_code, downloaded.data) == (200, PDF)
+    else:
+        assert viewed.status_code == 404
+        assert downloaded.status_code == 302
 
 
 def test_admin_certificates(client, init_db, test_admin):
@@ -2143,7 +2172,7 @@ def test_view_certificate_serves_a_legacy_absolute_path_that_exists(
 ):
     legacy = tmp_path_factory.mktemp("legacy") / "old.pdf"
     legacy.write_bytes(b"%PDF legacy")
-    cert = _add_cert(test_user, test_achievement, str(legacy))
+    cert = _add_cert(test_user, test_achievement, str(legacy), status="approved")
 
     response = client.get(f"/api/achievements/view_certificate/{cert.id}")
 
@@ -2164,7 +2193,7 @@ def test_certificate_files_fall_back_to_the_upload_folder(
 ):
     """A bare name, or a stale absolute path from another host, finds the file by name."""
     (cert_folder / "alice_cs1.pdf").write_bytes(PDF)
-    cert = _add_cert(test_user, test_achievement, stored)
+    cert = _add_cert(test_user, test_achievement, stored, status="approved")
 
     viewed = client.get(f"/api/achievements/view_certificate/{cert.id}")
     downloaded = client.get(f"/api/achievements/download_certificate/{cert.id}")
@@ -2243,7 +2272,7 @@ def test_download_certificate_names_the_file_after_student_and_achievement(
     test_user.nickname = "Sam / Lee"
     db.session.commit()
     (cert_folder / "stored.pdf").write_bytes(PDF)
-    cert = _add_cert(test_user, test_achievement, "stored.pdf")
+    cert = _add_cert(test_user, test_achievement, "stored.pdf", status="approved")
 
     response = client.get(f"/api/achievements/download_certificate/{cert.id}")
 
