@@ -369,6 +369,33 @@
 }
 
 /* ==========================================================================
+   Short windows (matches the student rail in Layout.css). The app container
+   clips, so a rail taller than the window would lose Logout off the bottom:
+   tighten the rail, and scroll it only when even that does not fit.
+   ========================================================================== */
+@media (min-width: 801px) and (max-height: 700px) {
+    .admin-sidebar {
+        padding: 0.5rem 0;
+    }
+
+    .admin-rail-center {
+        margin-top: 0.75rem;
+    }
+
+    .admin-rail-item-container,
+    .admin-rail-item {
+        height: 40px;
+    }
+}
+
+@media (min-width: 801px) and (max-height: 520px) {
+    .admin-sidebar {
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+}
+
+/* ==========================================================================
    Main content column
    ========================================================================== */
 .admin-body {

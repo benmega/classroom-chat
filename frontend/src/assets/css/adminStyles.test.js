@@ -148,6 +148,19 @@ describe('admin stylesheets', () => {
     expect(modal).toBeGreaterThan(Number(tokens['--z-modal']))
   })
 
+  it('keeps Logout reachable on a short desktop window', () => {
+    const layout = sheet('/src/components/Layout/AdminLayout.css')
+    const block = (maxHeight) => {
+      const re = new RegExp(`@media\\s*\\(min-width:\\s*801px\\)\\s*and\\s*\\(max-height:\\s*${maxHeight}px\\)\\s*\\{((?:[^{}]*\\{[^{}]*\\})*)\\s*\\}`)
+      const inner = layout.match(re)?.[1]
+      if (inner === undefined) throw new Error(`no max-height: ${maxHeight}px block`)
+      return inner
+    }
+    // Tighter first, then a scrolling rail once even the tight one does not fit
+    expect(declaration(ruleBody(block(700), '.admin-rail-item'), 'height')).toBe('40px')
+    expect(declaration(ruleBody(block(520), '.admin-sidebar'), 'overflow-y')).toBe('auto')
+  })
+
   it('puts every admin z-index on the shared scale, or on a small local layer inside a component', () => {
     const offenders = []
     for (const path of Object.keys(css).filter(isAdminSheet)) {
