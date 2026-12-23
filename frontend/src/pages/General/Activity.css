@@ -216,12 +216,12 @@
     transition: var(--transition-fast);
 }
 
-.activity-load-more-btn:hover:not(:disabled) {
+.activity-load-more-btn:hover:not([aria-disabled="true"]) {
     border-color: var(--primary-color);
     color: var(--primary-accessible, var(--primary-color));
 }
 
-.activity-load-more-btn:disabled {
+.activity-load-more-btn[aria-disabled="true"] {
     opacity: 0.6;
     cursor: default;
 }

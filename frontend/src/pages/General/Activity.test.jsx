@@ -101,4 +101,30 @@ describe('Activity Component', () => {
     expect(await screen.findByText('Done Challenge')).toBeInTheDocument();
     expect(screen.queryByText("We couldn't load your activity.")).not.toBeInTheDocument();
   });
+
+  it('keeps focus while loading more, then moves it to the first new item and announces the count', async () => {
+    const item = (id) => ({ id, kind: 'challenge', status: 'approved', title: `Challenge ${id}`, reward: 5 });
+    const page = (items, number, hasMore) => ({
+      data: { data: { items, total: 3, has_more: hasMore, page: number } },
+    });
+    let release;
+    client.get.mockResolvedValueOnce(page([item(1)], 1, true));
+    client.get.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+
+    render(<Activity />);
+    const button = await screen.findByRole('button', { name: 'Load more' });
+    button.focus();
+    fireEvent.click(button);
+
+    expect(button).toHaveFocus();
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(client.get).toHaveBeenCalledTimes(2);
+
+    release(page([item(2), item(3)], 2, false));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('2 more loaded'));
+    expect(screen.getByRole('heading', { name: 'Challenge 2' }).closest('.activity-item')).toHaveFocus();
+  });
 });

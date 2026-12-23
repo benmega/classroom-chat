@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Inbox, Trophy, Award, Paperclip, Link2, Clock, Loader2 } from 'lucide-react';
 import client from '../../api/client';
 import toast from 'react-hot-toast';
@@ -47,12 +47,13 @@ const formatDate = (isoString) => {
     return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
-const ActivityItem = ({ item }) => {
+// `focusRef` is set on the first of the items "Load more" brought in, which takes the focus
+const ActivityItem = ({ item, focusRef }) => {
     const Icon = KIND_ICON[item.kind] || Inbox;
     const submittedLabel = formatDate(item.submitted_at);
 
     return (
-        <div className="activity-item">
+        <div className="activity-item" ref={focusRef} tabIndex={focusRef ? -1 : undefined}>
             <div className={`activity-item-icon activity-icon-${item.kind}`}>
                 <Icon size={20} />
             </div>
@@ -95,10 +96,15 @@ const Activity = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
     const [loadError, setLoadError] = useState(false);
+    // What the last "Load more" added: { firstId, count }
+    const [added, setAdded] = useState(null);
+    const firstNewRef = useRef(null);
+    const loadMoreRef = useRef(null);
 
     const fetchActivity = useCallback(async (pageToFetch, append) => {
         if (append) {
             setIsLoadingMore(true);
+            setAdded(null);
         } else {
             setIsLoading(true);
             setLoadError(false);
@@ -113,6 +119,7 @@ const Activity = () => {
                 setTotal(payload.total ?? 0);
                 setHasMore(!!payload.has_more);
                 setPage(payload.page ?? pageToFetch);
+                if (append) setAdded({ firstId: payload.items?.[0]?.id, count: payload.items?.length ?? 0 });
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to load your activity.'));
@@ -131,8 +138,16 @@ const Activity = () => {
         useAuthStore.getState().setActivityUnreadCount(0);
     }, []);
 
+    useEffect(() => {
+        if (!added) return;
+        // Only while the keyboard is still on the button, or fell to the page with it
+        const active = document.activeElement;
+        if (active === document.body || active === loadMoreRef.current) firstNewRef.current?.focus();
+    }, [added]);
+
+    // aria-disabled rather than disabled: a disabled button drops the focus it holds
     const handleLoadMore = () => {
-        fetchActivity(page + 1, true);
+        if (!isLoadingMore) fetchActivity(page + 1, true);
     };
 
     if (isLoading) {
@@ -168,7 +183,7 @@ const Activity = () => {
                             <h2 className="activity-section-title">Awaiting Review</h2>
                             <div className="activity-list">
                                 {pendingItems.map((item) => (
-                                    <ActivityItem key={item.id} item={item} />
+                                    <ActivityItem key={item.id} item={item} focusRef={item.id === added?.firstId ? firstNewRef : undefined} />
                                 ))}
                             </div>
                         </section>
@@ -179,7 +194,7 @@ const Activity = () => {
                             <h2 className="activity-section-title activity-section-history">History</h2>
                             <div className="activity-list">
                                 {historyItems.map((item) => (
-                                    <ActivityItem key={item.id} item={item} />
+                                    <ActivityItem key={item.id} item={item} focusRef={item.id === added?.firstId ? firstNewRef : undefined} />
                                 ))}
                             </div>
                         </section>
@@ -188,15 +203,17 @@ const Activity = () => {
                     {hasMore && (
                         <div className="activity-load-more-container">
                             <button
+                                ref={loadMoreRef}
                                 type="button"
                                 className="activity-load-more-btn"
                                 onClick={handleLoadMore}
-                                disabled={isLoadingMore}
+                                aria-disabled={isLoadingMore}
                             >
                                 {isLoadingMore ? 'Loading...' : 'Load more'}
                             </button>
                         </div>
                     )}
+                    <span className="sr-only" role="status">{added ? `${added.count} more loaded` : ''}</span>
                 </>
             )}
         </div>
