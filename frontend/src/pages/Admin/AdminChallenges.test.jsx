@@ -359,6 +359,26 @@ describe('AdminChallenges', () => {
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
     });
+
+    it.each([
+        ['Medium', 'Medium'],
+        ['HARD', 'Hard'],
+        ['expert', 'expert'],
+    ])('shows a stored difficulty of %s and saves it unchanged', async (stored, shown) => {
+        const get = client.get.getMockImplementation();
+        client.get.mockImplementation((url) => (url.includes('all_grouped')
+            ? Promise.resolve({ data: { data: { challenges: { cs1: [{ id: 1, name: 'Loops', slug: 'loops', course_id: 'cs1', value: 2, difficulty: stored }] } } } })
+            : get(url)));
+        client.put.mockResolvedValueOnce({ data: {} });
+        await openCourse();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Loops' }));
+        const select = screen.getByLabelText('Difficulty');
+        expect(select).toHaveDisplayValue(shown);
+        fireEvent.submit(select.closest('form'));
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/challenges/edit/1', expect.objectContaining({ difficulty: stored })));
+    });
 });
 
 describe('AdminChallenges - 3D Modeling domain', () => {

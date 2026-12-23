@@ -15,6 +15,18 @@ const parseChallengeValue = (raw) => {
     return Number.isFinite(value) ? value : 1;
 };
 
+const DIFFICULTIES = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
+
+// Stored difficulties differ in case (the seed capitalises them). The option that matches the stored value
+// carries it unchanged, so saving does not rewrite it; a value matching none gets an option of its own.
+const difficultyOptions = (stored) => {
+    const options = DIFFICULTIES.map(([level, label]) => (
+        { value: stored?.toLowerCase() === level ? stored : level, label }
+    ));
+    if (stored && !options.some(o => o.value === stored)) options.push({ value: stored, label: stored });
+    return options;
+};
+
 const AdminChallenges = () => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [courses, setCourses] = useState([]);
@@ -525,9 +537,9 @@ const AdminChallenges = () => {
                         <div className="flex-1">
                             <label htmlFor="modal-difficulty">Difficulty</label>
                             <select id="modal-difficulty" className="admin-select" value={modalForm.difficulty} onChange={e => setModalForm({...modalForm, difficulty: e.target.value})}>
-                                <option value="easy">Easy</option>
-                                <option value="medium">Medium</option>
-                                <option value="hard">Hard</option>
+                                {difficultyOptions(editingChallenge?.difficulty).map(o => (
+                                    <option key={o.value} value={o.value}>{o.label}</option>
+                                ))}
                             </select>
                         </div>
                         <div className="flex-1">
