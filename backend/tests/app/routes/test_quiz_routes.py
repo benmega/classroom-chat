@@ -382,8 +382,13 @@ def test_a_missing_attempt_is_not_found(client, student):
 
 @pytest.fixture
 def open_attempt(client, student, quiz):
+    """An attempt begun two days ago, so any elapsed time in range is possible."""
     login(client, student)
-    return data(start(client))["attempt"]["id"]
+    attempt_id = data(start(client))["attempt"]["id"]
+    row = db.session.get(QuizAttempt, attempt_id)
+    row.started_at -= timedelta(days=2)
+    db.session.commit()
+    return attempt_id
 
 
 def expire_attempt(attempt_id, **age):
@@ -1974,3 +1979,20 @@ def test_a_submit_grades_the_answers_it_stores(client, student, quiz):
     assert {k: v["selected"] for k, v in row.graded.items()} == {"1": "A", "2": "B", "3": None, "4": None}
     assert save(client, attempt_id, {"answers": {"1": "D"}}).status_code == 409
     assert db.session.get(QuizAttempt, attempt_id).answers == {"1": "A", "2": "B"}
+
+
+@pytest.mark.parametrize("path", ["save", "submit"])
+def test_elapsed_seconds_cannot_exceed_the_time_since_the_start(client, student, quiz, path):
+    login(client, student)
+    attempt_id = data(start(client))["attempt"]["id"]
+
+    if path == "save":
+        response = save(client, attempt_id, {"elapsed_seconds": 86400})
+    else:
+        response = client.post(
+            f"/api/quizzes/attempts/{attempt_id}/submit", json={"elapsed_seconds": 86400}
+        )
+
+    assert response.status_code == 200
+    # Just started: no more than the grace period and the moment the test took
+    assert data(response)["attempt"]["elapsed_seconds"] <= 40

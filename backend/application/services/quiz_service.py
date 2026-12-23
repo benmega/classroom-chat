@@ -138,6 +138,9 @@ def _parse_progress(attempt, payload, questions):
             raise QuizValidationError(
                 f"elapsed_seconds must be a whole number from 0 to {MAX_ELAPSED_SECONDS}"
             )
+        # Time on the page cannot exceed the time since the attempt started
+        since_start = int((utcnow_naive() - attempt.started_at).total_seconds())
+        elapsed = min(elapsed, since_start + GRACE_SECONDS)
         changes["elapsed_seconds"] = max(elapsed, attempt.elapsed_seconds or 0)
 
     return changes
