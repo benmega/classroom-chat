@@ -352,6 +352,18 @@ def handle_send_message(data):
         target_live = False
         quote = quotes_for([original.id])[original.id]
 
+    # A student in no class would otherwise post to nobody and be told it worked
+    if user.role != "admin" and not (
+        is_global or target_live or target_classrooms or target_users
+    ):
+        if reply_to_id is not None:
+            error = "Nobody would see this reply."
+        elif _get_enrolled_classroom_ids(user.id):
+            error = "Nobody would see this. Choose one of your classes."
+        else:
+            error = "Join a class before posting."
+        return {"success": False, "error": error}
+
     save_result = save_message_to_db(
         user.id,
         message=content,

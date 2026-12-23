@@ -60,6 +60,8 @@ export const useFeedLogic = (filterClassroomId = null) => {
   // Context lists
   const [classrooms, setClassrooms] = useState([]);
   const [users, setUsers] = useState([]);
+  // An empty class list means "in no class" only once the list has really arrived
+  const [hasContext, setHasContext] = useState(false);
 
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -136,7 +138,15 @@ export const useFeedLogic = (filterClassroomId = null) => {
 
   const onMessageDeleted = useCallback((data) => dropMessage(data.message_id), [dropMessage]);
 
-  const { sendMessage, isConnected } = useChatSocket(onMessageReceived, () => {}, {
+  // Enrolled while the page is open: the new class can be posted to without a reload
+  const onClassroomEnrolled = useCallback(({ classroom } = {}) => {
+    if (!classroom?.id) return;
+    setClassrooms(prev => (prev.some(c => c.id === classroom.id)
+      ? prev
+      : [...prev, classroom].sort((a, b) => a.name.localeCompare(b.name))));
+  }, []);
+
+  const { sendMessage, isConnected } = useChatSocket(onMessageReceived, onClassroomEnrolled, {
     onMessageDeleted
   });
 
@@ -267,6 +277,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
 
         setClassrooms(sortedClassrooms);
         setUsers(sortedUsers);
+        setHasContext(true);
         
         await fetchFeed(null, true);
       } catch (e) {
@@ -464,6 +475,7 @@ export const useFeedLogic = (filterClassroomId = null) => {
     showEmojiPicker,
     setShowEmojiPicker,
     classrooms,
+    hasNoClass: hasContext && user?.role === 'student' && classrooms.every(c => c.id === 'global'),
     users,
     isGlobal,
     setIsGlobal,

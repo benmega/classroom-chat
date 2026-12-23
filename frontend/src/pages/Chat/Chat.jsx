@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { 
   Send, 
@@ -38,6 +39,7 @@ const Chat = ({ filterClassroomId = null }) => {
     showEmojiPicker,
     setShowEmojiPicker,
     classrooms,
+    hasNoClass,
     users,
     isGlobal,
     setIsGlobal,
@@ -66,6 +68,9 @@ const Chat = ({ filterClassroomId = null }) => {
   } = useFeedLogic(filterClassroomId);
 
   const fileInputRef = React.useRef(null);
+
+  // Nobody would receive the post. A file, a reply or a Live post still has someone to reach.
+  const needsClass = Boolean(hasNoClass) && !targetLive && !replyTo && !file;
 
   const [isArcadeModalOpen, setIsArcadeModalOpen] = useState(false);
   const [sandboxStatusMap, setSandboxStatusMap] = useState({});
@@ -310,6 +315,8 @@ const Chat = ({ filterClassroomId = null }) => {
                       <>
                         <span className="targeting-label-for">For</span>
 
+                        {needsClass && <Link to="/profile">Join a class to post</Link>}
+
                         {!filterClassroomId && classrooms.filter(c => c.id !== 'global').length > 0 && (
                           <MultiSelectDropdown
                             icon={Users}
@@ -408,7 +415,7 @@ const Chat = ({ filterClassroomId = null }) => {
                     </div>
                     <button
                       type="submit"
-                      disabled={(!newMessage.trim() && !file) || isSending}
+                      disabled={(!newMessage.trim() && !file) || isSending || needsClass}
                       aria-disabled={cooldown > 0 || undefined}
                       className="chat-send-btn"
                     >
