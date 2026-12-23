@@ -5,8 +5,9 @@ export const safeUrl = (url) => {
     const trimmed = url.trim();
     if (!trimmed) return null;
 
-    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
-        // Has a scheme; "host:port" without scheme is not expected here.
+    // "example.com:8080/x" also reads as "scheme:", so a dotted host followed by a port is told apart first
+    const isHostWithPort = /^[a-z0-9-]+(\.[a-z0-9-]+)+:\d+([/?#]|$)/i.test(trimmed);
+    if (!isHostWithPort && /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
         return /^https?:\/\//i.test(trimmed) ? trimmed : null;
     }
     if (trimmed.startsWith('//')) return null;
