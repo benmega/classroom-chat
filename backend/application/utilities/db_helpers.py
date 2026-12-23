@@ -8,7 +8,7 @@ import logging
 
 from application.models.banned_words import BannedWords
 from application.models.message import Message
-from application.models.user import User, db
+from application.models.user import DEFAULT_CHAT_FONT_COLOR, User, db
 from flask import abort, session
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
@@ -256,7 +256,7 @@ def save_message_to_db(
             animated_border_speed=user.animated_border_speed,
             animated_border_color=user.animated_border_color,
             # The colour stays saved when the perk is revoked, but is not applied
-            chat_font_color=user.chat_font_color if user.has_chat_font else None,
+            chat_font_color=(user.chat_font_color or DEFAULT_CHAT_FONT_COLOR) if user.has_chat_font else None,
             client_request_id=client_request_id,
             reply_to_id=reply_to_id,
         )

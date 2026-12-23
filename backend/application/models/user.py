@@ -21,6 +21,9 @@ DUCK_DECIMALS = 6
 # daily duck.
 MIN_PASSWORD_LENGTH = 8
 
+# Applied until a Chat Font owner picks a colour; the shop picker starts on the same one
+DEFAULT_CHAT_FONT_COLOR = "#fac815"
+
 # The pronouns a student can have on record, as (subject, object, possessive).
 PRONOUN_FORMS = {
     "she/her": ("she", "her", "her"),

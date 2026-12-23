@@ -343,6 +343,17 @@ def test_student_can_send_again_after_the_wait(connect, init_db, sample_user):
     assert ack["success"] is True
 
 
+def test_message_from_a_font_owner_with_no_saved_colour_gets_the_default(init_db, sample_admin):
+    sample_admin.has_chat_font = True
+    sample_admin.chat_font_color = None
+    db.session.commit()
+
+    result = save_message_to_db(sample_admin.id, "just bought", is_global=True)
+
+    # The colour the shop picker shows before one is chosen
+    assert result["message"]["chat_font_color"] == "#fac815"
+
+
 def test_message_drops_the_font_colour_once_the_perk_is_revoked(init_db, sample_admin):
     sample_admin.has_chat_font = False
     sample_admin.chat_font_color = "#445566"
