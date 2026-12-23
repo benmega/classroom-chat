@@ -67,7 +67,7 @@ describe('AdminChallenges', () => {
     });
 
     it('deletes a challenge after confirmation and reloads the list', async () => {
-        client.delete.mockResolvedValueOnce({ data: { message: 'Challenge deleted.' } });
+        client.delete.mockResolvedValueOnce({ data: { data: { message: 'Challenge deleted.' } } });
         await openCourse();
         const loadsBefore = client.get.mock.calls.filter(([url]) => url.includes('all_grouped')).length;
 
@@ -166,7 +166,7 @@ describe('AdminChallenges', () => {
     });
 
     it('sends no sequence for a challenge added without one', async () => {
-        client.post.mockResolvedValueOnce({ data: { message: 'Challenge added.' } });
+        client.post.mockResolvedValueOnce({ data: { data: { message: 'Challenge added.' } } });
         await openCourse();
 
         fireEvent.click(screen.getByRole('button', { name: /Add Challenge/ }));
@@ -249,7 +249,7 @@ describe('AdminChallenges', () => {
 
     describe('fractional values', () => {
         it('accepts a fractional value in the challenge form and sends it on', async () => {
-            client.post.mockResolvedValueOnce({ data: { message: 'Challenge added.' } });
+            client.post.mockResolvedValueOnce({ data: { data: { message: 'Challenge added.' } } });
             await openCourse();
 
             fireEvent.click(screen.getByRole('button', { name: /Add Challenge/ }));
@@ -267,7 +267,7 @@ describe('AdminChallenges', () => {
         });
 
         it('keeps the fractional part of values in an imported CSV', async () => {
-            client.post.mockResolvedValueOnce({ data: { message: 'Challenges imported.' } });
+            client.post.mockResolvedValueOnce({ data: { data: { message: 'Challenges imported.', added: 4, skipped: 0, errors: [] } } });
             await openCourse();
             fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
             const csv = 'name,slug,course_id,value\nHalf Way,half-way,cs1,1.5\nWhole,whole,cs1,2\nBlank,blank,cs1,\nWords,words,cs1,lots\n';
@@ -279,6 +279,20 @@ describe('AdminChallenges', () => {
             const { challenges } = client.post.mock.calls[0][1];
             expect(challenges.map((c) => [c.slug, c.value])).toEqual([['half-way', 1.5], ['whole', 2], ['blank', 1], ['words', 1]]);
         });
+    });
+
+    it('stays open with the skipped count and row errors of a bulk import', async () => {
+        const message = 'Successfully added 1 challenges. Skipped 2 existing or invalid entries.';
+        client.post.mockResolvedValueOnce({ data: { status: 'success', data: { message, added: 1, skipped: 2, errors: ['Invalid value for challenge: Words'] } } });
+        await openCourse();
+        fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
+        fireEvent.change(document.getElementById('csv-upload'), { target: { files: [new File(['name,slug,course_id\nHalf Way,half-way,cs1\n'], 'levels.csv', { type: 'text/csv' })] } });
+        fireEvent.click(await screen.findByRole('button', { name: 'Import 1 Challenges' }));
+
+        expect(await screen.findByText(message)).toBeInTheDocument();
+        expect(screen.getByText('Invalid value for challenge: Words')).toBeInTheDocument();
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Close', exact: true })).toBeInTheDocument();
     });
 
     it('drops the rows of an earlier file when a later file has no valid challenges', async () => {
@@ -324,7 +338,7 @@ describe('AdminChallenges', () => {
             ['Space', ' '],
         ])('deletes, rather than opening the editor, when %s is pressed on the delete button', async (_label, key) => {
             const user = userEvent.setup();
-            client.delete.mockResolvedValueOnce({ data: { message: 'Challenge deleted.' } });
+            client.delete.mockResolvedValueOnce({ data: { data: { message: 'Challenge deleted.' } } });
             await openCourse();
 
             screen.getByRole('button', { name: 'Delete challenge Loops' }).focus();

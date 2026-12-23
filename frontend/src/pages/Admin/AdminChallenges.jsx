@@ -43,6 +43,8 @@ const AdminChallenges = () => {
     const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
     const [parsedChallenges, setParsedChallenges] = useState([]);
     const [fileName, setFileName] = useState('');
+    // Set after an import that skipped rows, so the reasons stay on screen: { message, errors }
+    const [bulkResult, setBulkResult] = useState(null);
 
 
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -144,6 +146,7 @@ const AdminChallenges = () => {
         
         setFileName(file.name);
         setParsedChallenges([]);
+        setBulkResult(null);
         
         Papa.parse(file, {
             header: true,
@@ -204,10 +207,15 @@ const AdminChallenges = () => {
         try {
             const response = await client.post('/api/admin/challenges/bulk_add', payload);
             if (response.data) {
-                toast.success(response.data.message || 'Challenges imported.');
+                const { message, skipped, errors = [] } = response.data.data || {};
                 setParsedChallenges([]);
                 setFileName('');
-                setIsBulkModalOpen(false);
+                if (skipped > 0) {
+                    setBulkResult({ message, errors });
+                } else {
+                    toast.success(message || 'Challenges imported.');
+                    setIsBulkModalOpen(false);
+                }
                 fetchGroupedChallenges();
             }
         } catch (error) {
@@ -246,10 +254,10 @@ const AdminChallenges = () => {
         try {
             if (editingChallenge) {
                 const res = await client.put(`/api/admin/challenges/edit/${editingChallenge.id}`, payload);
-                toast.success(res.data.message || 'Challenge updated.');
+                toast.success(res.data.data?.message || 'Challenge updated.');
             } else {
                 const res = await client.post('/api/admin/challenges/add', payload);
-                toast.success(res.data.message || 'Challenge added.');
+                toast.success(res.data.data?.message || 'Challenge added.');
             }
             setIsModalOpen(false);
             fetchGroupedChallenges();
@@ -264,7 +272,7 @@ const AdminChallenges = () => {
         if (!await showConfirm(`Are you sure you want to delete challenge "${name}"?`, { title: 'Delete Challenge', destructive: true })) return;
         try {
             const res = await client.delete(`/api/admin/challenges/${id}`);
-            toast.success(res.data.message || 'Challenge deleted.');
+            toast.success(res.data.data?.message || 'Challenge deleted.');
             fetchGroupedChallenges();
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to delete challenge.'));
@@ -309,7 +317,7 @@ const AdminChallenges = () => {
             ) : (
                 <div className="d-flex justify-end mb-1-5rem">
                     <div className="d-flex gap-md">
-                        <button className="secondary-btn" onClick={() => setIsBulkModalOpen(true)}>
+                        <button className="secondary-btn" onClick={() => { setBulkResult(null); setIsBulkModalOpen(true); }}>
                             <FileUp size={18} /> Bulk Import
                         </button>
                         <button className="primary-btn" onClick={() => openModal()}>
@@ -496,8 +504,21 @@ const AdminChallenges = () => {
                         </div>
                     </div>
 
+                    {bulkResult && (
+                        <div className="bulk-import-result" role="alert">
+                            <p>{bulkResult.message}</p>
+                            {bulkResult.errors.length > 0 && (
+                                // A list this long scrolls, so it takes focus for keyboard scrolling
+                                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                                <ul tabIndex={0} aria-label="Rejected rows">
+                                    {bulkResult.errors.map((reason, i) => <li key={i}>{reason}</li>)}
+                                </ul>
+                            )}
+                        </div>
+                    )}
+
                     <div className="modal-actions mt-1-5rem d-flex justify-end gap-md">
-                        <button type="button" className="btn-secondary" onClick={() => setIsBulkModalOpen(false)} disabled={isSubmitting}>Cancel</button>
+                        <button type="button" className="btn-secondary" onClick={() => setIsBulkModalOpen(false)} disabled={isSubmitting}>{bulkResult ? 'Close' : 'Cancel'}</button>
                         <button type="submit" className="btn-primary" disabled={isSubmitting || parsedChallenges.length === 0}>
                             {isSubmitting ? 'Importing...' : `Import ${parsedChallenges.length > 0 ? parsedChallenges.length : ''} Challenges`}
                         </button>
