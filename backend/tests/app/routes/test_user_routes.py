@@ -142,10 +142,14 @@ def test_logout_get_is_not_allowed(client, init_db):
         assert sess["user"] == sample_user.id
 
 
-def test_signup_get(client, init_db):
-    """Test GET request to signup page."""
+def test_signup_is_post_only(test_app, client, init_db):
+    """The SPA owns the signup page: GET falls through to the catch-all, POST is the endpoint."""
+    methods = [r.methods for r in test_app.url_map.iter_rules() if r.rule == "/user/signup"]
+    assert methods == [{"POST", "OPTIONS"}]
+
     response = client.get("/user/signup")
-    assert response.status_code < 500
+    assert response.status_code == 404
+    assert response.json["error"] == "Frontend not served by Flask in this environment."
 
 
 def test_signup_success(client, init_db):

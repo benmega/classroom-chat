@@ -126,7 +126,9 @@ describe('AdminSubmissions Component', () => {
     await waitFor(() => {
       expect(screen.getByText('fresh.py')).toBeInTheDocument();
     });
-    expect(adminCache.get('admin_submissions_pending')).toBeDefined();
+    expect(adminCache.get('admin_submissions_pending')).toEqual([
+      expect.objectContaining({ id: 1000, original_filename: 'fresh.py' })
+    ]);
   });
 
   describe('successful actions', () => {

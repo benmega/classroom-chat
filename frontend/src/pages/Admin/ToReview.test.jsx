@@ -293,6 +293,8 @@ describe('ToReview Component', () => {
       render(<ToReview />);
 
       await screen.findByRole('status', { name: 'Loading certificate preview' });
+      // The observer is created in an effect, which can run after the placeholder is already on screen
+      await waitFor(() => expect(observe).toHaveBeenCalled());
       expect(client.get).not.toHaveBeenCalledWith('/api/achievements/view_certificate/7', expect.anything());
 
       act(() => notify([{ isIntersecting: true }]));
@@ -1100,7 +1102,9 @@ describe('ToReview Component', () => {
     await waitFor(() => {
       expect(screen.getByText('Fresh Project')).toBeInTheDocument();
     });
-    expect(adminCache.get('admin_to_review')).toBeDefined();
+    expect(adminCache.get('admin_to_review').projects).toEqual([
+      expect.objectContaining({ id: 100, name: 'Fresh Project' })
+    ]);
   });
 
   it('renders parent messages tab and resolves a message', async () => {
@@ -1665,7 +1669,9 @@ describe('ToReview Component', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
       await waitFor(() => expect(screen.getByText('All Caught Up!')).toBeInTheDocument());
-      expect(adminCache.get('admin_to_review')).toBeDefined();
+      expect(adminCache.get('admin_to_review')).toMatchObject({
+        certificates: [], projects: [], pendingUsers: [], trades: [], courseRequests: []
+      });
     });
   });
 });

@@ -94,16 +94,26 @@ describe('useAdminDashboard', () => {
     });
 
     it('toggles messages successfully', async () => {
-        client.get.mockResolvedValueOnce({ data: { status: 'success', data: {} } });
+        client.get.mockResolvedValueOnce({ data: { status: 'success', data: { sending: true } } });
+        client.get.mockResolvedValueOnce({ data: { status: 'success', data: { sending: false } } });
         client.post.mockResolvedValueOnce({ data: { success: true, message: 'Messages toggled' } });
         const { result } = renderHook(() => useAdminDashboard());
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 0));
+        });
+        // Another range cached earlier is out of date once the toggle lands
+        adminCache.set('admin_dashboard_30', { sending: true });
 
         await act(async () => {
             await result.current.handleToggleMessages();
         });
 
         expect(client.post).toHaveBeenCalledWith('/api/admin/toggle-message-sending');
-        
+        expect(client.get).toHaveBeenCalledTimes(2);
+        expect(result.current.dashboardData).toEqual({ sending: false });
+        expect(adminCache.get('admin_dashboard_30')).toBeNull();
+        expect(result.current.pendingToggle).toBe(false);
+        expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('fails to toggle messages', async () => {
@@ -190,16 +200,24 @@ describe('useAdminDashboard', () => {
     });
 
     it('updates multiplier successfully', async () => {
-        client.get.mockResolvedValueOnce({ data: { status: 'success', data: {} } });
+        client.get.mockResolvedValueOnce({ data: { status: 'success', data: { multiplier: 1 } } });
+        client.get.mockResolvedValueOnce({ data: { status: 'success', data: { multiplier: 2.5 } } });
         client.post.mockResolvedValueOnce({ data: { success: true } });
         const { result } = renderHook(() => useAdminDashboard());
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 0));
+        });
+        adminCache.set('admin_dashboard_30', { multiplier: 1 });
 
         await act(async () => {
             await result.current.handleUpdateMultiplier(2.5);
         });
 
         expect(client.post).toHaveBeenCalledWith('/api/admin/update_duck_multiplier', { multiplier: 2.5 });
-        
+        expect(client.get).toHaveBeenCalledTimes(2);
+        expect(result.current.dashboardData).toEqual({ multiplier: 2.5 });
+        expect(adminCache.get('admin_dashboard_30')).toBeNull();
+        expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('fails to update multiplier', async () => {

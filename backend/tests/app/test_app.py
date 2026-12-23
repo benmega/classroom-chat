@@ -42,6 +42,7 @@ from application.models.project_template import ProjectTemplate
 from application.utilities.spa import frontend_url
 from flask import Flask, request, session
 from flask_limiter import Limiter, RateLimitExceeded
+from limits import parse as parse_limit
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -409,22 +410,23 @@ def test_load_user_and_context_processor(test_app, sample_user):
 def test_error_handlers(test_app):
     with test_app.test_request_context():
         handlers_413 = test_app.error_handler_spec.get(None, {}).get(413, {})
+        assert handlers_413
         for func in handlers_413.values():
             res, code = func(RequestEntityTooLarge())
             assert code == 413
             assert res.get_json() == {"error": "Request body too large"}
 
         handlers_429 = test_app.error_handler_spec.get(None, {}).get(429, {})
+        assert handlers_429
+        err = RateLimitExceeded(
+            SimpleNamespace(error_message=None, limit=parse_limit("5 per minute"))
+        )
         for func in handlers_429.values():
-            try:
-                err = RateLimitExceeded(limit="5 per minute")
-                err.description = "5 per minute"
-                res = func(err)
-                if isinstance(res, tuple):
-                    _res_obj, code = res
-                    assert code == 429
-            except Exception:
-                pass
+            res = func(err)
+            assert res.status_code == 429
+            assert res.get_json()["error"] == "Rate limit exceeded"
+            assert res.get_json()["retry_after"] == 60
+            assert res.headers["Retry-After"] == "60"
 
 
 def test_template_filter_format_number(test_app):

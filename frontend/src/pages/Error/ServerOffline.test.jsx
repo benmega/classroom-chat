@@ -194,13 +194,15 @@ describe('ServerOffline', () => {
         it('checks the server once more instead of reloading the page', async () => {
             render(<ServerOffline />);
             await clickWake();
+
+            // The 8 s poll runs all the way; its last tick is at 296 s and the next would be at 304 s,
+            // so a check in the final 200 ms can only be the countdown's own.
+            await advance(TOTAL_MS - 100);
             checkAuth.mockClear();
+            await advance(200);
 
-            await advance(TOTAL_MS + 200);
-
+            expect(checkAuth).toHaveBeenCalledTimes(1);
             expect(reload).not.toHaveBeenCalled();
-            // The 8 s poll still ran along the way; the final check is one more call after it.
-            expect(checkAuth).toHaveBeenCalled();
         });
 
         it('returns to the idle screen with a hint when the server is still down', async () => {

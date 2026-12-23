@@ -1,5 +1,5 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useProfile } from './useProfile';
 import client from '../api/client';
 import toast from 'react-hot-toast';
@@ -36,6 +36,13 @@ vi.mock('../utils/loadCropper', () => ({
 const profile = { viewer: { id: 1, role: 'student' }, target: { id: 1, notes: [{ id: 5 }, { id: 6 }] } };
 const ok = (data = profile) => ({ data: { data } });
 const httpError = (status) => Object.assign(new Error(`HTTP ${status}`), { response: { status, data: {} } });
+
+// For a test whose error is expected: restored afterwards, so later tests still report theirs
+let consoleErrorSpy;
+const muteConsoleError = () => {
+    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+};
+afterEach(() => consoleErrorSpy?.mockRestore());
 
 // A stand-in for the Cropper.js class that records how it was built and torn down.
 const makeFakeCropper = () => {
@@ -322,7 +329,7 @@ describe('useProfile', () => {
 
         it('tells the user and closes the dialog when the library cannot be loaded', async () => {
             const hook = await mountLoaded();
-            vi.spyOn(console, 'error').mockImplementation(() => {});
+            muteConsoleError();
 
             await openCropper(hook, Promise.reject(new Error('Failed to load the image cropper')));
 
@@ -332,7 +339,7 @@ describe('useProfile', () => {
 
         it('stays quiet about a failed load that arrives after the dialog was closed', async () => {
             const hook = await mountLoaded();
-            vi.spyOn(console, 'error').mockImplementation(() => {});
+            muteConsoleError();
             let failLoad;
             await openCropper(hook, new Promise((_, reject) => { failLoad = reject; }));
 
@@ -432,7 +439,7 @@ describe('useProfile', () => {
 
         it('reports a crop that throws', async () => {
             const hook = await openAndCrop();
-            vi.spyOn(console, 'error').mockImplementation(() => {});
+            muteConsoleError();
             hook.instances[0].getCroppedCanvas = vi.fn(() => { throw new Error('canvas'); });
 
             await save(hook);

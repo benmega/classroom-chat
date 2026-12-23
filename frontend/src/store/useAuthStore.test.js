@@ -32,7 +32,8 @@ describe('useAuthStore', () => {
   });
 
   it('initializes with default state', () => {
-    const state = useAuthStore.getState();
+    // The store's own initial values, not the ones beforeEach writes
+    const state = useAuthStore.getInitialState();
     expect(state.user).toBeNull();
     expect(state.isAuthenticated).toBe(false);
     expect(state.isLoading).toBe(true);
