@@ -15,6 +15,12 @@ const CameraModal = ({ isOpen, onClose, onCapture }) => {
 
     useEffect(() => {
         if (!isOpen) return undefined;
+        // Plain http (other than localhost) has no camera API at all
+        if (!navigator.mediaDevices?.getUserMedia) {
+            toast.error("Could not access camera.", { id: 'camera-unavailable' });
+            onCloseRef.current();
+            return undefined;
+        }
         let cancelled = false;
         let mediaStream = null;
         navigator.mediaDevices.getUserMedia({ video: true })

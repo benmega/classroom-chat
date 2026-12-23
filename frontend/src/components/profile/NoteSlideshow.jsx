@@ -12,6 +12,8 @@ const NoteSlideshow = ({ notes, currentIndex, onClose, onPrev, onNext }) => {
 
     if (!isOpen) return null;
 
+    const position = `Note ${currentIndex + 1} of ${notes.length}`;
+
     const handleKeyDown = (e) => {
         if (e.key === 'ArrowLeft') onPrev();
         else if (e.key === 'ArrowRight') onNext();
@@ -30,6 +32,7 @@ const NoteSlideshow = ({ notes, currentIndex, onClose, onPrev, onNext }) => {
             onKeyDown={handleKeyDown}
             onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
         >
+            <p className="sr-only" role="status">{position}</p>
             <button className="close-slideshow" onClick={onClose} aria-label="Close slideshow"><X size={32} /></button>
             <button className="nav-slide prev" onClick={(e) => { e.stopPropagation(); onPrev(); }} aria-label="Previous note">
                 <ChevronLeft size={48} />
@@ -37,7 +40,7 @@ const NoteSlideshow = ({ notes, currentIndex, onClose, onPrev, onNext }) => {
             <div className="slide-content">
                 <SmartImage
                     src={notes[currentIndex].url}
-                    alt="Note full view"
+                    alt={position}
                     fallbackType="project"
                 />
             </div>

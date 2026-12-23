@@ -47,16 +47,14 @@ const CourseProgress = ({ target, isParentView = false, studentId = null, submit
 
     return (
         <section className="dashboard-panel panel-progress">
-            <div role="button" tabIndex={0}
-                className="panel-header d-flex justify-between align-center cursor-pointer"
-                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }} onClick={(e) => handleNavigate(e)}
-                title="View Detailed Tree"
-            >
-                <h2 className="pointer-events-none d-flex align-center gap-sm">
-                    <Activity size={20} /> Course Progress
+            <div className="panel-header d-flex justify-between align-center">
+                <h2>
+                    <button type="button" className="panel-title-btn" title="View Detailed Tree" onClick={(e) => handleNavigate(e)}>
+                        <Activity size={20} /> Course Progress
+                    </button>
                 </h2>
                 {!isParentView && submitPath && (
-                    <Link to={submitPath} state={{ openSubmit: true }} title="Submit Challenge" className="text-secondary d-flex align-center ml-xs" onClick={e => e.stopPropagation()}>
+                    <Link to={submitPath} state={{ openSubmit: true }} title="Submit Challenge" className="text-secondary d-flex align-center ml-xs">
                         <Plus size={20} />
                     </Link>
                 )}

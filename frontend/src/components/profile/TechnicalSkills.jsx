@@ -14,16 +14,25 @@ const TechnicalSkills = ({ skills }) => {
         "Git & GitHub": "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/github/github-original.svg",
     };
 
+    const challengesFor = { 1: '10+', 2: '50+', 3: '100+' };
+
     const getTooltipText = (skill) => {
-        if (skill.category === 'language') {
-            if (skill.proficiency === 1) return `Level 1: Completed 10+ challenges in ${skill.name}`;
-            if (skill.proficiency === 2) return `Level 2: Completed 50+ challenges in ${skill.name}`;
-            if (skill.proficiency === 3) return `Level 3: Completed 100+ challenges in ${skill.name}`;
+        if (skill.category === 'language' && challengesFor[skill.proficiency]) {
+            return `Level ${skill.proficiency}: Completed ${challengesFor[skill.proficiency]} challenges in ${skill.name}`;
         }
         if (skill.category === 'tool' && skill.name === 'Git & GitHub') {
             return "Awarded for linking a GitHub repository to a project.";
         }
         return `Awarded for proficiency in ${skill.name}.`;
+    };
+
+    // The same, short enough to show on the card: a hover title never reaches a keyboard or a touch screen
+    const getCriteria = (skill) => {
+        if (skill.category === 'language' && challengesFor[skill.proficiency]) {
+            return `${challengesFor[skill.proficiency]} challenges`;
+        }
+        if (skill.category === 'tool' && skill.name === 'Git & GitHub') return 'Linked repo';
+        return null;
     };
 
     return (
@@ -46,6 +55,7 @@ const TechnicalSkills = ({ skills }) => {
                             )}
                             <span>{skill.name}</span>
                             <div className="skill-level">Lvl {skill.proficiency}</div>
+                            {getCriteria(skill) && <div className="skill-level">{getCriteria(skill)}</div>}
                         </div>
                     ))}
                 </div>

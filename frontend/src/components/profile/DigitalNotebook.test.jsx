@@ -109,6 +109,24 @@ describe('DigitalNotebook', () => {
             expect(screen.getByRole('button', { name: 'Delete note 1' })).toBeInTheDocument();
         });
 
+        it('moves focus to the note that took the deleted one\'s place, then to the panel', () => {
+            const props = {
+                isOwner: true, fileInputRef: React.createRef(), cameraInputRef: React.createRef(),
+                onFileUpload: vi.fn(), onDeleteNote: vi.fn(), setSlideshowIndex: vi.fn(),
+            };
+            const { rerender } = render(<DigitalNotebook notes={notes} {...props} />);
+
+            const first = screen.getByRole('button', { name: 'Delete note 1' });
+            first.focus();
+            fireEvent.click(first);
+            rerender(<DigitalNotebook notes={[notes[1]]} {...props} />);
+            expect(screen.getByRole('button', { name: 'Delete note 1' })).toHaveFocus();
+
+            fireEvent.click(screen.getByRole('button', { name: 'Delete note 1' }));
+            rerender(<DigitalNotebook notes={[]} {...props} canUpload />);
+            expect(screen.getByRole('region', { name: 'Digital Notebook' })).toHaveFocus();
+        });
+
         it('keeps delete but hides upload and scan for an admin viewing someone else', () => {
             renderNotebook({ isOwner: true, canUpload: false });
 

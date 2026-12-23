@@ -45,6 +45,15 @@ describe('CameraModal Component', () => {
     });
   });
 
+  it('toasts and closes instead of crashing where there is no camera API', () => {
+    Object.defineProperty(global.navigator, 'mediaDevices', { writable: true, value: undefined });
+
+    render(<CameraModal isOpen={true} onClose={mockOnClose} onCapture={mockOnCapture} />);
+
+    expect(toast.error).toHaveBeenCalledWith('Could not access camera.', { id: 'camera-unavailable' });
+    expect(mockOnClose).toHaveBeenCalled();
+  });
+
   it('stops a stream that arrives after the dialog was closed', async () => {
     let resolveStream;
     navigator.mediaDevices.getUserMedia.mockReturnValueOnce(new Promise((resolve) => { resolveStream = resolve; }));

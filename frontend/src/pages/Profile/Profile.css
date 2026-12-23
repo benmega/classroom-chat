@@ -25,6 +25,8 @@
 }
 
 .header-background {
+    /* Without a width, min-height times the ratio becomes a minimum width (1120px) and the card overflows */
+    width: 100%;
     aspect-ratio: 8 / 1;
     min-height: 140px;
     background: var(--gradient-primary);
@@ -320,6 +322,19 @@
 
 .panel-header svg {
     color: var(--primary-accessible);
+}
+
+/* A panel title that is also a control: looks like the heading around it */
+.panel-title-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
 }
 
 .panel-header.between {
