@@ -32,15 +32,25 @@ export const useProfile = () => {
 
     const [isCropperReady, setIsCropperReady] = useState(false);
 
+    // The same instance serves every /profile/:slug, so a response for a slug that is no longer shown is dropped.
+    const shownSlugRef = useRef(slug);
+
     // A refetch after a save keeps the page mounted; only a first load or a retry shows the skeleton.
     const fetchProfile = useCallback(async (background = false) => {
-        if (background !== true) setIsLoading(true);
+        if (shownSlugRef.current !== slug) return;
+        if (background !== true) {
+            setIsLoading(true);
+            // Whatever is loaded belongs to the previous slug: never leave it under this URL.
+            setProfileData(null);
+        }
         setLoadError(false);
         try {
             const endpoint = slug ? `/user/profile/${slug}` : '/user/profile';
             const response = await client.get(endpoint);
+            if (shownSlugRef.current !== slug) return;
             setProfileData(response.data.data);
         } catch (err) {
+            if (shownSlugRef.current !== slug) return;
             const status = err.response?.status;
             toast.error('Failed to load profile.');
             if (!slug && status === 401) {
@@ -51,11 +61,12 @@ export const useProfile = () => {
                 setLoadError(true);
             }
         } finally {
-            setIsLoading(false);
+            if (shownSlugRef.current === slug) setIsLoading(false);
         }
     }, [navigate, slug]);
 
     useEffect(() => {
+        shownSlugRef.current = slug;
         if (slug === 'edit' || slug === 'settings') {
             navigate('/settings', { replace: true });
             return;
