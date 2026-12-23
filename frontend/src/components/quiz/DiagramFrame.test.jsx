@@ -1,4 +1,6 @@
 import React from 'react';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import DiagramFrame from './DiagramFrame';
@@ -26,6 +28,25 @@ describe('DiagramFrame', () => {
     beforeEach(() => {
         observers = [];
         vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    });
+
+    it('has a rule for every class the seeded diagrams use', () => {
+        const folder = resolve(process.cwd(), '../backend/application/commands/quiz_data');
+        const used = new Set();
+        for (const file of readdirSync(folder).filter((name) => name.endsWith('.json'))) {
+            JSON.parse(readFileSync(resolve(folder, file), 'utf8'), (key, value) => {
+                if (key === 'diagram_html' && value) {
+                    for (const [, classes] of value.matchAll(/class="([^"]*)"/g)) {
+                        classes.split(/\s+/).filter(Boolean).forEach((name) => used.add(name));
+                    }
+                }
+                return value;
+            });
+        }
+
+        expect(used.size).toBeGreaterThan(50);
+        const selector = (name) => `.${name.replace(/[^\w-]/g, '\\$&')}`;
+        expect([...used].filter((name) => !diagramStyles.includes(selector(name)))).toEqual([]);
     });
 
     afterEach(() => {

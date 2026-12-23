@@ -476,6 +476,18 @@ describe('QuizResultView on a phone', () => {
     let media;
     afterEach(() => media?.restore());
 
+    it('marks wrong and skipped tiles apart without relying on colour', () => {
+        media = mockMatchMedia(['(max-width: 800px)']);
+        render(<QuizResultView attempt={result()} />);
+
+        const marks = [1, 2, 3].map((n) => screen
+            .getByRole('button', { name: new RegExp(`^Q${n}:`), hidden: true })
+            .querySelector('svg')?.getAttribute('class') ?? '');
+        expect(marks[0]).toBe('');
+        expect(marks[1]).toContain('lucide-x');
+        expect(marks[2]).toContain('lucide-minus');
+    });
+
     it('keeps the review closed until opened, and a grid tile opens its question', async () => {
         media = mockMatchMedia(['(max-width: 800px)']);
         const user = userEvent.setup();

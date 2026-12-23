@@ -528,7 +528,7 @@ describe('AdminTests', () => {
 
             const dialog = await screen.findByRole('dialog');
             expect(within(dialog).getByText('Delete result')).toBeInTheDocument();
-            expect(within(dialog).getByText('Ana B, CS 6-8')).toBeInTheDocument();
+            expect(within(dialog).getByText('Ana B, CS 6-8. A retake pays no ducks.')).toBeInTheDocument();
             expect(deleted).toEqual([]);
 
             await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
