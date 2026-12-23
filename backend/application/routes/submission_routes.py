@@ -46,6 +46,8 @@ def submit_work():
     file.seek(0, os.SEEK_END)
     size = file.tell()
     file.seek(0)
+    if size == 0:
+        return {"error": "File is empty"}, 400
     max_bytes = (
         Config.SUBMISSION_VIDEO_MAX_BYTES
         if extension in Config.ALLOWED_VIDEO_EXTENSIONS
@@ -72,6 +74,9 @@ def submit_work():
 
     stored_filename = f"{uuid.uuid4().hex}.{extension}"
     dest_path = os.path.join(directory, stored_filename)
+    stored_path = f"submissions/{stored_filename}"
+    # Before the write, so a write that fails part way (disk full) leaves no file behind
+    remove_unless_committed(db.session, stored_path)
     with open(dest_path, "wb") as dest:
         while True:
             chunk = file.read(64 * 1024)
@@ -79,7 +84,6 @@ def submit_work():
                 break
             dest.write(chunk)
             time.sleep(0)
-    stored_path = f"submissions/{stored_filename}"
 
     # Only a student in exactly one class has an unambiguous classroom
     classroom_id = user.classrooms[0].id if len(user.classrooms) == 1 else None
@@ -98,7 +102,6 @@ def submit_work():
         client_request_id=client_request_id,
     )
     db.session.add(submission)
-    remove_unless_committed(db.session, stored_path)
     try:
         db.session.commit()
     except IntegrityError:

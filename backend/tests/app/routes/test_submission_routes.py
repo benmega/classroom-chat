@@ -8,8 +8,10 @@ mark-reviewed endpoint, including the teacher_note field.
 from io import BytesIO
 
 import pytest
+from application.config import Config
 from application.extensions import db
 from application.models.submission import Submission
+from application.routes import submission_routes
 from tests.factories import ClassroomFactory, UserFactory
 
 
@@ -315,3 +317,42 @@ def test_submission_keeps_the_name_the_student_gave_the_file(client, init_db, se
 
     assert response.status_code == 201
     assert response.get_json()["data"]["submission"]["original_filename"] == shown
+
+
+def test_submit_work_refuses_an_empty_file(client, init_db):
+    sample_user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    response = client.post(
+        "/api/submissions",
+        data={"file": (BytesIO(b""), "homework.txt")},
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "File is empty"
+    assert Submission.query.count() == 0
+
+
+def test_a_write_that_fails_part_way_leaves_no_file(client, init_db, monkeypatch, tmp_path):
+    monkeypatch.setattr(Config, "UPLOAD_FOLDER", str(tmp_path))
+    sample_user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    def disk_full(_seconds):
+        # Runs after the first chunk is written
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(submission_routes.time, "sleep", disk_full)
+
+    response = client.post(
+        "/api/submissions",
+        data={"file": (BytesIO(b"x" * 200_000), "homework.txt")},
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 500
+    assert list((tmp_path / "submissions").iterdir()) == []
+    assert Submission.query.count() == 0
