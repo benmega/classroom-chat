@@ -121,6 +121,62 @@ describe('ColumnFilterDropdown', () => {
     });
   });
 
+  describe('keyboard focus', () => {
+    it.each([
+      ['Sort Ascending', {}],
+      ['Default order', { activeSort: { sortBy: 'role', sortDir: 'asc' } }],
+      ['Apply', {}],
+      ['Clear Filter', { selected: ['student'] }],
+    ])('returns to the trigger after %s', (name, props) => {
+      renderDropdown(props);
+      open();
+      const button = screen.getByText(name).closest('button');
+      button.focus();
+
+      fireEvent.click(button);
+
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('returns to the trigger when Escape closes the menu from inside', () => {
+      renderDropdown();
+      open();
+      checkbox('Student').focus();
+
+      fireEvent.keyDown(checkbox('Student'), { key: 'Escape' });
+
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('is left where it is when Escape is pressed outside the menu', () => {
+      renderDropdown();
+      open();
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      expect(document.body).toHaveFocus();
+    });
+  });
+
+  describe('default order', () => {
+    it('is offered only while this column is sorted, and clears the sort', () => {
+      const { onSort } = renderDropdown({ activeSort: { sortBy: 'role', sortDir: 'desc' } });
+      open();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Default order' }));
+
+      expect(onSort).toHaveBeenCalledWith('', 'asc');
+    });
+
+    it('is not offered for an unsorted column', () => {
+      renderDropdown({ activeSort: { sortBy: 'username', sortDir: 'asc' } });
+      open();
+
+      expect(screen.queryByRole('button', { name: 'Default order' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('filtering', () => {
     it('starts from the values that are currently selected', () => {
       renderDropdown({ selected: ['parent'] });
