@@ -1152,3 +1152,19 @@ Orphan,https://games.com/orphan,General,,,Web,No course,False,4.0,True
     assert result["success"] is True
     assert result["inserted"] == 1
     assert any("Orphan" in e for e in result["errors"])
+
+
+@pytest.mark.parametrize("rating", ["inf", "-Infinity", "nan"])
+def test_ingest_drops_a_rating_that_is_not_a_finite_number(init_db, rating):
+    course = Course(id="course_cs1", name="CS1", domain="codecombat.com")
+    db.session.add(course)
+    db.session.commit()
+
+    csv_data = (
+        "Title,Link,Assigned Lesson,Chapter,Chapter Name,Rating\n"
+        f"Game,https://games.com/1,1.1a,1,CS1,{rating}\n"
+    )
+    result = ingest_games_csv(csv_data, replace_all=True)
+
+    assert result["inserted"] == 1
+    assert LevelGame.query.one().rating is None

@@ -394,10 +394,13 @@ def ingest_games_csv(file_content_or_stream, replace_all=True):
             r_val = row.get(r_key)
             if r_val:
                 try:
-                    rating = float(r_val)
-                    break
+                    number = float(r_val)
                 except ValueError:
-                    pass
+                    continue
+                # "inf" and "nan" parse, but are not valid JSON when served back
+                if math.isfinite(number):
+                    rating = number
+                    break
 
         ver_val = row.get("verified", "").strip().lower()
         verified = True if ver_val == "" else ver_val in ("true", "1", "yes", "y", "t")
