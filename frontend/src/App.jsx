@@ -21,6 +21,7 @@ const ResetPassword = React.lazy(() => import('./pages/Auth/ResetPassword'));
 const Landing = React.lazy(() => import('./pages/General/Landing'));
 const Chat = React.lazy(() => import('./pages/Chat/Chat'));
 const Profile = React.lazy(() => import('./pages/Profile/index'));
+const NotFound = React.lazy(() => import('./pages/Error/NotFound'));
 import AccessDenied from './pages/Error/AccessDenied';
 import ServerOffline from './pages/Error/ServerOffline';
 
@@ -379,7 +380,12 @@ function App() {
 
         <Route path="/user/profile/:slug" element={<LegacyProfileRedirect />} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Addresses the app or the backend used before; anything else unknown says so */}
+        <Route path="/edit-profile" element={<Navigate to="/settings" replace />} />
+        <Route path="/submit-work" element={<Navigate to="/" replace />} />
+        <Route path="/challenges/submit" element={<Navigate to="/" replace />} />
+
+        <Route path="*" element={<NotFound homeTo={user ? authRedirect : '/'} homeLabel="Home" />} />
       </Routes>
       </Suspense>
       </RouteAwareBoundary>
