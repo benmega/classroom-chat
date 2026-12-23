@@ -1056,6 +1056,40 @@ def test_project_rejection_and_resubmission_lifecycle(client, sample_admin, samp
     assert project_id not in final_pending_ids
 
 
+def test_a_resubmitted_project_is_queued_by_when_it_came_back(client, sample_admin, sample_user):
+    from datetime import datetime
+
+    from application.models.project import Project
+
+    long_ago = datetime(2025, 3, 1)
+    waiting = Project(name="Waiting", user_id=sample_user.id, created_at=datetime(2025, 6, 1))
+    sent_back = Project(
+        name="Sent back",
+        user_id=sample_user.id,
+        status="rejected",
+        created_at=long_ago,
+        submitted_at=long_ago,
+    )
+    db.session.add_all([sent_back, waiting])
+    db.session.commit()
+    assert waiting.submitted_at is not None  # stamped at creation
+    waiting.submitted_at = None  # a row from before the column
+    db.session.commit()
+
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+    resp = client.post(f"/user/project/edit/{sent_back.id}", data={"name": "Sent back"})
+    assert resp.status_code == 200
+
+    login_as_admin(client, sample_admin)
+    queue = client.get("/api/admin/manage-projects?filter=pending").get_json()["data"]["projects"]
+
+    assert [p["name"] for p in queue] == ["Sent back", "Waiting"]
+    assert queue[0]["submitted_at"] > queue[0]["created_at"]
+    # A project from before the column has no time of submission to report
+    assert queue[1]["submitted_at"] is None
+
+
 def test_parent_child_endpoints(client, test_app, sample_admin):
     """Test the admin parent-student connection retrieval and listing endpoints."""
     from application.models.user import User

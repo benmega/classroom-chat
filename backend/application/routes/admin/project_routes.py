@@ -54,6 +54,11 @@ def manage_projects():
     else:
         limit = max(1, min(limit, MAX_PROJECTS_LIMIT))
 
+    # The review queue goes by the latest submission, so a resubmitted project is not
+    # filed under the day it was first made
+    if filter_type == "pending":
+        query = query.order_by(func.coalesce(Project.submitted_at, Project.created_at).desc())
+
     # to_dict() reads each project's student: load them with the projects
     query = query.options(joinedload(Project.user)).order_by(Project.id.desc())
     if limit is not None:

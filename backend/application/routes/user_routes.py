@@ -692,6 +692,7 @@ def edit_project(project_id):
             # If the project was rejected, mark it as pending (resubmission)
             if project.status == "rejected":
                 project.status = "pending"
+                project.submitted_at = utcnow_naive()
 
         try:
             store_project_files(project, uploads_from(request.files), file_ids_to_remove(data))

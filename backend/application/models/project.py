@@ -1,5 +1,5 @@
 from ..extensions import db
-from ..utilities.helper_functions import to_utc_iso
+from ..utilities.helper_functions import to_utc_iso, utcnow_naive
 from .project_file import FILE_LISTING_ORDER
 
 # What a project is: "3d" for a 3D model (Tinkercad, Blender), whose model file is the
@@ -47,6 +47,9 @@ class Project(db.Model):
     status = db.Column(db.String(20), default="pending", nullable=False)
     image_url = db.Column(db.String(255), nullable=True)  # Thumbnail for the card
     created_at = db.Column(db.DateTime, default=db.func.now())
+    # When the student last sent it for review: at creation and on each resubmission.
+    # Empty on projects from before the column; readers fall back to created_at.
+    submitted_at = db.Column(db.DateTime, default=utcnow_naive)
     # The ProjectTemplate this project was built from (nullable: custom projects
     # have none). Survives the student renaming the project, so approval can
     # still complete the template's linked challenge.
@@ -110,4 +113,5 @@ class Project(db.Model):
             "user_slug": self.user.slug if self.user else None,
             "user_username": self.user.username if self.user else None,
             "created_at": to_utc_iso(self.created_at),
+            "submitted_at": to_utc_iso(self.submitted_at),
         }
