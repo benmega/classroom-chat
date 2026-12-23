@@ -571,10 +571,6 @@
         font-size: var(--font-sm) !important;
     }
 
-    .ach-next-self {
-        display: none;
-    }
-
     .ach-desc {
         margin: 0;
         padding: 0 0.8rem 0.65rem;
