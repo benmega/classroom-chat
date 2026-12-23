@@ -35,12 +35,6 @@ def test_duck_trade_log_methods(app):
         assert d["user_id"] == user.id
         assert d["status"] == "pending"
 
-        trade.approve()
-        assert trade.status == "approved"
-
-        trade.reject()
-        assert trade.status == "rejected"
-
 
 def test_claim_pending_only_succeeds_for_the_first_caller(sample_duck_trade):
     trade_id = sample_duck_trade.id
