@@ -269,7 +269,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = [], initialV
     const fetchClassroomCards = async (classroomId) => {
         setIsFetchingCards(true);
         try {
-            const response = await client.get(`/api/admin/classrooms/${classroomId}/connection_cards`);
+            const response = await client.get(`/api/admin/classrooms/${encodeURIComponent(classroomId)}/connection_cards`);
             setClassroomCards(response.data.data?.cards || response.data.cards || []);
             return true;
         } catch (error) {

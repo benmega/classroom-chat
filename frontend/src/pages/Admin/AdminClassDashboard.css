@@ -1094,10 +1094,6 @@
         padding: 0 !important;
     }
 
-    .admin-class-dashboard .classwork-pane .assignments-card:first-child .card-custom-header {
-        display: none;
-    }
-
     .admin-class-dashboard .card-custom-header h3 {
         font-size: var(--font-md);
     }

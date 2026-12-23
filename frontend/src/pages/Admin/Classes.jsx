@@ -211,7 +211,7 @@ const Classes = () => {
             return;
         }
         try {
-            const res = await client.delete(`/api/admin/classrooms/${classroom.id}`);
+            const res = await client.delete(`/api/admin/classrooms/${encodeURIComponent(classroom.id)}`);
             if (res.data.success) {
                 adminCache.invalidate('admin_classes');
                 toast.success(res.data.message || 'Classroom deleted successfully');
@@ -226,6 +226,12 @@ const Classes = () => {
         e.preventDefault();
         if (!newId.trim() || !newName.trim() || !newLanguage.trim()) {
             toast.error('Classroom ID, Name, and Language are required.');
+            return;
+        }
+
+        // The ID is part of the class page's address and API paths
+        if (!/^[A-Za-z0-9_-]+$/.test(newId.trim())) {
+            toast.error('Classroom ID: letters, numbers, _ and - only.');
             return;
         }
 
@@ -326,7 +332,7 @@ const Classes = () => {
                                 onDragEnd={handleSort}
                                 onClick={() => {
                                     if (isDraggingRef.current) return;
-                                    navigate(`/admin/classes/${c.id}`);
+                                    navigate(`/admin/classes/${encodeURIComponent(c.id)}`);
                                 }}
                             >
                                 <div data-testid="class-card" className="class-card-header">
@@ -356,7 +362,7 @@ const Classes = () => {
                                         <ClassCardMenu classroom={c} onDelete={handleDeleteClassroom} />
                                     </div>
                                     <Link
-                                        to={`/admin/classes/${c.id}`}
+                                        to={`/admin/classes/${encodeURIComponent(c.id)}`}
                                         data-testid="class-card" className="class-card-title-link"
                                         onClick={(e) => {
                                             if (isDraggingRef.current) e.preventDefault();

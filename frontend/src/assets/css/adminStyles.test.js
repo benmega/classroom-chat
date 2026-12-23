@@ -328,6 +328,19 @@ describe('admin stylesheets', () => {
     }
   })
 
+  it('draws the Inbox review check with enough contrast to be seen', () => {
+    const button = ruleBody(sheet('/src/pages/Admin/AdminSubmissions.css'), '.submission-actions .btn-approve')
+    expect(
+      contrast(resolveToken(declaration(button, 'color')), resolveToken(declaration(button, 'background'))),
+    ).toBeGreaterThanOrEqual(3)
+  })
+
+  it('keeps the heading over the class language toggles on a phone', () => {
+    const rules = rulesOf(sheet('/src/pages/Admin/AdminClassDashboard.css'))
+    const hidden = rules.filter(({ selector, body }) => selector.includes('card-custom-header') && /display:\s*none/.test(body))
+    expect(hidden).toEqual([])
+  })
+
   it('draws the log console text and its sub-text with AA contrast', () => {
     const panel = sheet('/src/pages/Admin/AdvancedPanel.css')
     const consoleBg = resolveToken(declaration(ruleBody(panel, '.advanced-modal-console'), 'background'))

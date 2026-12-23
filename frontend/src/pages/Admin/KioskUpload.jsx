@@ -37,7 +37,7 @@ const KioskUpload = () => {
         setIsLoading(true);
         setLoadFailure(null);
         try {
-            const res = await client.get(`/api/admin/classrooms/${classId}`);
+            const res = await client.get(`/api/admin/classrooms/${encodeURIComponent(classId)}`);
             setClassroom(res.data.classroom);
         } catch (err) {
             console.error('Failed to fetch classroom for kiosk:', err);
@@ -107,7 +107,7 @@ const KioskUpload = () => {
     };
 
     const handleExit = () => {
-        navigate(`/admin/classes/${classId}`);
+        navigate(`/admin/classes/${encodeURIComponent(classId)}`);
     };
 
     if (isLoading) {

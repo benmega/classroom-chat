@@ -888,4 +888,43 @@ describe('AdminClassDashboard', () => {
             expect(within(offline).getByRole('img', { name: 'Offline' })).toHaveAttribute('title', 'Offline');
         });
     });
+
+    describe('saving', () => {
+        const classroom = { id: 'cls123', name: 'Python Level 1', language: 'python,html', students: [], course_assignments: [] };
+
+        it('ignores a second language toggle until the first has been saved and shown', async () => {
+            mockClassroomApi(classroom);
+            let finish;
+            client.put.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+            renderWithRouter(<AdminClassDashboard />);
+            fireEvent.click(await screen.findByRole('tab', { name: 'Classwork' }));
+            const python = screen.getByRole('button', { name: /^Python/ });
+            const javascript = screen.getByRole('button', { name: /^JavaScript/ });
+
+            fireEvent.click(python);
+            fireEvent.click(javascript);
+
+            expect(client.put).toHaveBeenCalledTimes(1);
+            expect(javascript).toHaveAttribute('aria-disabled', 'true');
+
+            client.put.mockResolvedValueOnce({ data: { success: true } });
+            finish({ data: { success: true } });
+            await waitFor(() => expect(javascript).toHaveAttribute('aria-disabled', 'false'));
+            fireEvent.click(javascript);
+            expect(client.put).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps the name field open and says why when the name is blank', async () => {
+            mockClassroomApi(classroom);
+            renderWithRouter(<AdminClassDashboard />);
+            fireEvent.click(await screen.findByRole('button', { name: 'Edit classroom name' }));
+            fireEvent.change(screen.getByLabelText('Classroom name'), { target: { value: '   ' } });
+
+            fireEvent.click(screen.getByRole('button', { name: 'Save classroom name' }));
+
+            expect(toast.error).toHaveBeenCalledWith('Classroom name is required.');
+            expect(screen.getByLabelText('Classroom name')).toBeInTheDocument();
+            expect(client.put).not.toHaveBeenCalled();
+        });
+    });
 });

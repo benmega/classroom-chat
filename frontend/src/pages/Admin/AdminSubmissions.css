@@ -259,7 +259,7 @@
 }
 
 .submission-actions .btn-approve {
-    background: var(--primary-color);
+    background: var(--primary-accessible);
     color: var(--text-on-primary);
     box-shadow: 0 4px 14px rgba(14, 178, 187, 0.3);
 }
