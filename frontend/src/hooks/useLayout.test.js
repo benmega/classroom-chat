@@ -325,6 +325,30 @@ describe('useLayout - unread count', () => {
     expect(currentStoreState.setUnreadCount).toHaveBeenCalledWith(0);
   });
 
+  it('drops the answer when the chat marked messages as read while it was out', async () => {
+    localStorage.setItem('last_read_message_id_1', '40');
+    let answer;
+    client.get.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+    renderHook(() => useLayout());
+    localStorage.setItem('last_read_message_id_1', '45');
+    await act(async () => answer({ data: { success: true, count: 3, latest_id: 45 } }));
+
+    expect(currentStoreState.setUnreadCount).not.toHaveBeenCalled();
+    expect(currentStoreState.setLastReadMessageId).not.toHaveBeenCalled();
+  });
+
+  it('keeps what the socket counted and the feed showed while it was out', async () => {
+    localStorage.setItem('last_read_message_id_1', '40');
+    storeWith({ unreadCount: 2, lastReadMessageId: 47 });
+    client.get.mockResolvedValue({ data: { success: true, count: 1, latest_id: 45 } });
+
+    renderHook(() => useLayout());
+
+    await waitFor(() => expect(currentStoreState.setUnreadCount).toHaveBeenCalledWith(2));
+    expect(currentStoreState.setLastReadMessageId).toHaveBeenCalledWith(47);
+  });
+
   it('shows no unread messages when the feed is empty', async () => {
     renderHook(() => useLayout());
 

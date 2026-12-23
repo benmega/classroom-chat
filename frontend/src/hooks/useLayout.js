@@ -75,14 +75,20 @@ export const useLayout = () => {
                 });
                 const { count, latest_id: latestMsgId } = response.data;
 
+                // The chat marked messages as read while this was out: the answer is about the old marker
+                if (localStorage.getItem(key) !== lastReadIdVal) return;
+
                 if (latestMsgId) {
                     if (lastReadId === null) {
                         localStorage.setItem(key, latestMsgId.toString());
                         setUnreadCount(0);
                         setLastReadMessageId(latestMsgId);
                     } else {
-                        setUnreadCount(count);
-                        setLastReadMessageId(lastReadId);
+                        // Messages counted over the socket meanwhile stay counted, and the marker the
+                        // feed has moved on to (an open but hidden tab) does not move back
+                        const { unreadCount: counted, lastReadMessageId: shown } = useAuthStore.getState();
+                        setUnreadCount(Math.max(count, counted || 0));
+                        setLastReadMessageId(Math.max(lastReadId, shown || 0));
                     }
                 } else {
                     setUnreadCount(0);

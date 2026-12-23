@@ -532,6 +532,24 @@ describe('useAuthStore', () => {
       expect(resetSocket).toHaveBeenCalledTimes(1);
     });
 
+    it('drops an answer that arrives after another account signed in', async () => {
+      let answer;
+      server.use(http.get('*/user/api/auth/status', async () => {
+        await new Promise((resolve) => { answer = resolve; });
+        return HttpResponse.json({ data: { logged_in: true, user: { ...signedIn, duck_balance: 99 } } });
+      }));
+      const other = { id: 2, username: 'other', role: 'student', duck_balance: 1 };
+
+      const pending = useAuthStore.getState().refreshUser();
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      useAuthStore.getState().clearSession();
+      useAuthStore.setState({ user: other, isAuthenticated: true });
+      answer();
+      await pending;
+
+      expect(useAuthStore.getState().user).toBe(other);
+    });
+
     it('drops an answer that arrives after the user signed out', async () => {
       let answer;
       server.use(http.get('*/user/api/auth/status', async () => {
