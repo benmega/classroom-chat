@@ -102,6 +102,27 @@ describe('GameRewardsCsvModal Component', () => {
     });
   });
 
+  it('stays open and lists the rows that were skipped', async () => {
+    client.post.mockResolvedValueOnce({
+      data: { success: true, inserted: 1, total_rows: 3, errors: ['Row 2: Invalid URL.', 'Row 3: Missing game title/name.'] },
+    });
+    const onClose = vi.fn();
+    render(<GameRewardsCsvModal isOpen={true} onClose={onClose} />);
+
+    const file = new File(['a,b'], 'rewards.csv', { type: 'text/csv' });
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: /upload csv/i }));
+
+    expect(await screen.findByText('1 saved, 2 skipped')).toBeInTheDocument();
+    expect(screen.getByText('Row 2: Invalid URL.')).toBeInTheDocument();
+    expect(screen.getByText('Row 3: Missing game title/name.')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('removes the selected file from the keyboard', async () => {
     render(<GameRewardsCsvModal isOpen={true} onClose={vi.fn()} />);
 

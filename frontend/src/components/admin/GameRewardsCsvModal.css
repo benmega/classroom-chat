@@ -187,3 +187,18 @@
     background: var(--primary-accessible);
   }
 }
+
+/* Rows an upload left out */
+.csv-skipped-summary {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.csv-skipped-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  max-height: 10rem;
+  overflow-y: auto;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}

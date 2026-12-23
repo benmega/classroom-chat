@@ -11,12 +11,15 @@ const GameRewardsCsvModal = ({ isOpen, onClose }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isDownloadingSample, setIsDownloadingSample] = useState(false);
+  // Set after an upload that skipped rows, so the reasons stay on screen: { inserted, errors }
+  const [skipped, setSkipped] = useState(null);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
     if (isOpen) {
       setCsvFile(null);
       setIsDragging(false);
+      setSkipped(null);
     }
   }, [isOpen]);
 
@@ -86,6 +89,7 @@ const GameRewardsCsvModal = ({ isOpen, onClose }) => {
     }
 
     setIsUploading(true);
+    setSkipped(null);
     try {
       const formData = new FormData();
       formData.append('file', csvFile);
@@ -97,10 +101,15 @@ const GameRewardsCsvModal = ({ isOpen, onClose }) => {
       });
 
       if (res.data?.success || res.status === 200 || res.status === 201) {
-        const inserted = res.data?.inserted ?? res.data?.total_rows ?? '';
-        toast.success(`CSV uploaded successfully! ${inserted ? `${inserted} games saved.` : ''}`);
+        const inserted = res.data?.inserted ?? res.data?.total_rows;
+        const errors = res.data?.errors || [];
         setCsvFile(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
+        if (errors.length > 0) {
+          setSkipped({ inserted: inserted ?? 0, errors });
+          return;
+        }
+        toast.success(`CSV uploaded successfully! ${inserted !== undefined ? `${inserted} games saved.` : ''}`);
         onClose();
       } else {
         toast.error(res.data?.message || 'Failed to upload CSV.');
@@ -191,6 +200,19 @@ const GameRewardsCsvModal = ({ isOpen, onClose }) => {
           )}
         </div>
 
+        {skipped && (
+          <div className="csv-skipped" role="alert">
+            <p className="csv-skipped-summary">
+              {skipped.inserted} saved, {skipped.errors.length} skipped
+            </p>
+            {/* A list this long scrolls, so it takes focus for keyboard scrolling */}
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <ul className="csv-skipped-list" tabIndex={0} aria-label="Skipped rows">
+              {skipped.errors.map((reason) => <li key={reason}>{reason}</li>)}
+            </ul>
+          </div>
+        )}
+
         {/* Action Buttons */}
         <div className="modal-actions d-flex justify-end gap-md mt-1rem">
           <button
@@ -199,7 +221,7 @@ const GameRewardsCsvModal = ({ isOpen, onClose }) => {
             onClick={onClose}
             disabled={isUploading}
           >
-            Cancel
+            {skipped ? 'Close' : 'Cancel'}
           </button>
           <button
             type="button"
