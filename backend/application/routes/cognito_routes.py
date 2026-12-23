@@ -25,6 +25,29 @@ cognito_bp = Blueprint("cognito", __name__)
 # Cognito errors that tell an anonymous caller whether an address has an account.
 _ACCOUNT_LOOKUP_ERRORS = {"UserNotFoundException", "UserNotConfirmedException"}
 _GENERIC_CODE_ERROR = "Invalid verification code"
+_UNAVAILABLE = "Sign-in service unavailable, try again shortly"
+
+# Cognito reports throttling and its own setup faults through the same exception as a
+# wrong password, so only these codes are blamed on what the caller sent.
+_SIGN_IN_ERRORS = {
+    "NotAuthorizedException",
+    "PasswordResetRequiredException",
+    "UserNotConfirmedException",
+    "UserNotFoundException",
+}
+# InvalidParameterException is the caller's (a malformed address, say) everywhere but
+# sign-in, where it means the app client does not allow this flow.
+_CALLER_ERRORS = _SIGN_IN_ERRORS | {
+    "AliasExistsException",
+    "CodeMismatchException",
+    "ExpiredCodeException",
+    "InvalidParameterException",
+    "InvalidPasswordException",
+    "PasswordHistoryPolicyViolationException",
+    "UserLambdaValidationException",
+    "UsernameExistsException",
+}
+_THROTTLE_ERRORS = {"LimitExceededException", "TooManyFailedAttemptsException", "TooManyRequestsException"}
 
 
 def get_unverified_claims(token):
@@ -59,7 +82,21 @@ def get_boto_client():
 def _service_unavailable():
     """The answer when Cognito cannot be reached (connection failure, timeout)."""
     current_app.logger.exception("Cognito request failed")
-    return jsonify({"error": "Sign-in service unavailable, try again shortly"}), 503
+    return jsonify({"error": _UNAVAILABLE}), 503
+
+
+def _cognito_error(error, status=400, caller_errors=_CALLER_ERRORS):
+    """The answer to a Cognito ``ClientError``: ``status`` with Cognito's message when the
+    request was at fault, 429 when Cognito throttles, else a logged 502."""
+    details = error.response["Error"]
+    code = details.get("Code")
+    if code in _THROTTLE_ERRORS:
+        current_app.logger.warning("Cognito throttled a request: %s", code)
+        return jsonify({"error": "Too many attempts, try again shortly"}), 429, {"Retry-After": "60"}
+    if code not in caller_errors:
+        current_app.logger.error("Cognito request failed: %s: %s", code, details.get("Message"))
+        return jsonify({"error": _UNAVAILABLE}), 502
+    return jsonify({"error": details.get("Message")}), status
 
 
 def get_secret_hash(username):
@@ -149,7 +186,7 @@ def register():
         client.sign_up(**kwargs)
         return jsonify({"success": True, "message": "Verification code sent to email"})
     except ClientError as e:
-        return jsonify({"error": e.response["Error"]["Message"]}), 400
+        return _cognito_error(e)
     except BotoCoreError:
         return _service_unavailable()
 
@@ -186,7 +223,7 @@ def verify():
     except ClientError as e:
         if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
             return jsonify({"error": _GENERIC_CODE_ERROR}), 400
-        return jsonify({"error": e.response["Error"]["Message"]}), 400
+        return _cognito_error(e)
     except BotoCoreError:
         return _service_unavailable()
 
@@ -216,7 +253,7 @@ def resend():
         client.resend_confirmation_code(**kwargs)
         return jsonify({"success": True, "message": "Verification code sent to email"})
     except ClientError as e:
-        return jsonify({"error": e.response["Error"]["Message"]}), 400
+        return _cognito_error(e)
 
 
 @cognito_bp.route("/login", methods=["POST"])
@@ -276,10 +313,13 @@ def login():
         return jsonify({"success": True, "role": user.role, "username": user.username})
 
     except ClientError as e:
-        body = {"error": e.response["Error"]["Message"]}
-        if e.response["Error"].get("Code") == "UserNotConfirmedException":
-            body["code"] = "UserNotConfirmed"  # the page offers the confirmation step
-        return jsonify(body), 401
+        code = e.response["Error"].get("Code")
+        if code == "UserNotConfirmedException":
+            # The page offers the confirmation step
+            return jsonify({"error": e.response["Error"]["Message"], "code": "UserNotConfirmed"}), 401
+        if code == "UserNotFoundException":
+            return jsonify({"error": "Incorrect username or password."}), 401
+        return _cognito_error(e, status=401, caller_errors=_SIGN_IN_ERRORS)
     except BotoCoreError:
         return _service_unavailable()
 
@@ -311,7 +351,7 @@ def forgot_password():
     except ClientError as e:
         if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
             return jsonify({"success": True, "message": "Verification code sent to email"})
-        return jsonify({"error": e.response["Error"]["Message"]}), 400
+        return _cognito_error(e)
     except BotoCoreError:
         return _service_unavailable()
 
@@ -350,6 +390,6 @@ def confirm_forgot_password():
     except ClientError as e:
         if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
             return jsonify({"error": _GENERIC_CODE_ERROR}), 400
-        return jsonify({"error": e.response["Error"]["Message"]}), 400
+        return _cognito_error(e)
     except BotoCoreError:
         return _service_unavailable()

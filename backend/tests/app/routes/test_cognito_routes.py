@@ -143,8 +143,8 @@ def test_resend_client_error(client, mock_boto_client):
         error_response, "resend_confirmation_code"
     )
     resp = client.post("/api/auth/cognito/resend", json={"email": "parent@example.com"})
-    assert resp.status_code == 400
-    assert "Too many requests" in resp.json["error"]
+    assert resp.status_code == 429
+    assert resp.headers["Retry-After"] == "60"
 
 
 def test_login_flags_an_unconfirmed_account(client, mock_boto_client):
@@ -424,6 +424,45 @@ def test_cognito_client_has_short_timeouts(client):
 
 def _client_error(code, operation):
     return ClientError({"Error": {"Code": code, "Message": f"{code} detail"}}, operation)
+
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [
+        ("NotAuthorizedException", 401),
+        ("UserNotFoundException", 401),
+        ("TooManyRequestsException", 429),
+        ("InternalErrorException", 502),
+        ("InvalidParameterException", 502),
+        ("ResourceNotFoundException", 502),
+    ],
+)
+def test_login_answers_by_the_kind_of_cognito_error(client, mock_boto_client, code, status):
+    mock_boto_client.initiate_auth.side_effect = _client_error(code, "initiate_auth")
+
+    resp = client.post(
+        "/api/auth/cognito/login",
+        json={"email": "parent@example.com", "password": "Password123!"},
+    )
+
+    assert resp.status_code == status
+    if status != 401 or code == "UserNotFoundException":
+        assert code not in resp.json["error"]
+
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [("InvalidParameterException", 400), ("TooManyRequestsException", 429), ("InternalErrorException", 502)],
+)
+def test_register_answers_by_the_kind_of_cognito_error(client, mock_boto_client, code, status):
+    mock_boto_client.sign_up.side_effect = _client_error(code, "sign_up")
+
+    resp = client.post(
+        "/api/auth/cognito/register",
+        json={"email": "parent@example.com", "password": "Password123!"},
+    )
+
+    assert resp.status_code == status
 
 
 def test_forgot_password_does_not_reveal_a_missing_account(client, mock_boto_client):
