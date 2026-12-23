@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { X, Mic, MicOff, Settings, Monitor, Play, Pause, Square, Video } from 'lucide-react';
 import SetupTestRecorder from './SetupTestRecorder';
 import { showConfirm } from '../../utils/confirm';
-import useModalA11y from '../../hooks/useModalA11y';
+import useModalA11y, { getFocusable } from '../../hooks/useModalA11y';
 import './ScreenRecorder.css';
 
 class ScreenRecorderCore {
@@ -313,6 +313,21 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
     }
   }, [isOpen]);
 
+  // Changing stage unmounts the button that was pressed, which drops focus on the page behind the dialog.
+  // Move it into the new panel: back on setup, to the button that led away from it.
+  const shownStageRef = useRef(stage);
+  const leftSetupByRef = useRef(null);
+  useEffect(() => {
+    const changed = shownStageRef.current !== stage;
+    shownStageRef.current = stage;
+    const dialog = modalRef.current;
+    if (!changed || !isOpen || !dialog || dialog.contains(document.activeElement)) return;
+    const panel = dialog.querySelector('.screen-recorder-page');
+    if (!panel) return;
+    const back = stage === 'setup' && leftSetupByRef.current && panel.querySelector(leftSetupByRef.current);
+    (back || getFocusable(panel)[0] || dialog).focus();
+  }, [stage, isOpen]);
+
   // A take in progress (or starting) is only ended by the X, after a confirmation
   useModalA11y({
     isOpen,
@@ -326,6 +341,8 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
   const handleStartRecording = async () => {
     setStartError('');
     setIsPaused(false);
+    setStatus('');
+    leftSetupByRef.current = '.btn-record';
     setStage('recording');
     const recorder = new ScreenRecorderCore(settings, setStatus, setTimer);
     recorderRef.current = recorder;
@@ -406,6 +423,21 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
     }
   };
 
+  const positionButton = (position) => {
+    const select = () => setSettings({ ...settings, overlayPosition: position });
+    return (
+      <div
+        className={`corner-target ${position}`}
+        tabIndex="0"
+        role="button"
+        onClick={select}
+        onKeyDown={(e) => handleKeyDownAction(e, select)}
+        aria-label={`Position overlay ${position}`}
+        aria-pressed={settings.overlayPosition === position}
+      ></div>
+    );
+  };
+
   const modalContent = (
     <div className="screen-recorder-modal-overlay" onClick={() => { if (stage !== 'recording') onClose(); }} role="presentation">
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events */}
@@ -424,15 +456,17 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
           </h1>
           <button className="screen-recorder-close-btn" onClick={handleClose} aria-label="Close recorder"><X size={32} /></button>
         </header>
+        {/* The heading shows the status but is not read out when it changes */}
+        <span className="sr-only" role="status">{stage === 'recording' ? status : ''}</span>
 
         {stage === 'setup' ? (
           <div className="screen-recorder-page">
             <div className="hud-container">
               <div className="layout-preview">
-                <div className="corner-target top-left" tabIndex="0" role="button" onClick={() => setSettings({...settings, overlayPosition: 'top-left'})} onKeyDown={(e) => handleKeyDownAction(e, () => setSettings({...settings, overlayPosition: 'top-left'}))} aria-label="Position overlay top-left"></div>
-                <div className="corner-target top-right" tabIndex="0" role="button" onClick={() => setSettings({...settings, overlayPosition: 'top-right'})} onKeyDown={(e) => handleKeyDownAction(e, () => setSettings({...settings, overlayPosition: 'top-right'}))} aria-label="Position overlay top-right"></div>
-                <div className="corner-target bottom-left" tabIndex="0" role="button" onClick={() => setSettings({...settings, overlayPosition: 'bottom-left'})} onKeyDown={(e) => handleKeyDownAction(e, () => setSettings({...settings, overlayPosition: 'bottom-left'}))} aria-label="Position overlay bottom-left"></div>
-                <div className="corner-target bottom-right" tabIndex="0" role="button" onClick={() => setSettings({...settings, overlayPosition: 'bottom-right'})} onKeyDown={(e) => handleKeyDownAction(e, () => setSettings({...settings, overlayPosition: 'bottom-right'}))} aria-label="Position overlay bottom-right"></div>
+                {positionButton('top-left')}
+                {positionButton('top-right')}
+                {positionButton('bottom-left')}
+                {positionButton('bottom-right')}
                 
                 <div 
                   className="preview-camera" 
@@ -442,7 +476,7 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
                   tabIndex="0"
                   role="button"
                   title="Click to change shape"
-                  aria-label="Change camera shape"
+                  aria-label={`Change camera shape, now ${settings.overlayShape}`}
                 ></div>
               </div>
 
@@ -487,7 +521,7 @@ const ScreenRecorder = ({ isOpen, onClose, onRecordingComplete }) => {
               
               {startError && <p className="setup-test-error" role="alert">{startError}</p>}
               <button onClick={handleStartRecording} className="btn-record">RECORD</button>
-              <button type="button" onClick={() => setStage('test')} className="btn-test-setup">
+              <button type="button" onClick={() => { leftSetupByRef.current = '.btn-test-setup'; setStage('test'); }} className="btn-test-setup">
                 <Video size={18} /> Test camera + mic first
               </button>
             </div>

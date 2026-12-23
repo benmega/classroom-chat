@@ -448,6 +448,23 @@ describe('SubmitProgressModal', () => {
         });
     });
 
+    describe('closing with Escape', () => {
+        it('returns focus to the button that opened the popover', () => {
+            const opener = document.createElement('button');
+            opener.id = 'claim-ducks-btn';
+            document.body.appendChild(opener);
+            const onClose = vi.fn();
+            renderModal({ onClose });
+            document.getElementById('url').focus();
+
+            fireEvent.keyDown(document.getElementById('url'), { key: 'Escape' });
+
+            expect(onClose).toHaveBeenCalled();
+            expect(opener).toHaveFocus();
+            opener.remove();
+        });
+    });
+
     describe('tagging a helper', () => {
         const openHelpers = () => fireEvent.click(screen.getByTitle('Tag a helper'));
 
@@ -475,7 +492,8 @@ describe('SubmitProgressModal', () => {
             fireEvent.change(screen.getByPlaceholderText('Search by username or nickname...'), { target: { value: 'amy' } });
             expect(screen.getByText('amy', { selector: 'strong' })).toBeInTheDocument();
             fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
-            expect(screen.getByTitle('Helper: amy')).toBeInTheDocument();
+            // Named on the button itself, not only in the hover title
+            expect(screen.getByRole('button', { name: 'Helper: amy' })).toHaveTextContent('amy');
             typeUrl('https://codecombat.com/play/level/x');
             submit();
 
