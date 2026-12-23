@@ -94,6 +94,7 @@ describe('TakeTest', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        vi.restoreAllMocks();
     });
 
     describe('question view', () => {
@@ -196,7 +197,9 @@ describe('TakeTest', () => {
             await screen.findByText('Prompt 1');
             const prev = screen.getByRole('button', { name: 'Prev' });
             const next = screen.getByRole('button', { name: 'Next' });
-            expect(prev).toBeDisabled();
+            expect(prev).toHaveAttribute('aria-disabled', 'true');
+            await userEvent.click(prev);
+            expect(screen.getByText('1 of 4')).toBeInTheDocument();
 
             await userEvent.click(next);
             expect(screen.getByText('Prompt 2')).toBeInTheDocument();
@@ -205,10 +208,27 @@ describe('TakeTest', () => {
             await userEvent.click(next);
             await userEvent.click(next);
             expect(screen.getByText('4 of 4')).toBeInTheDocument();
-            expect(next).toBeDisabled();
+            expect(next).toHaveAttribute('aria-disabled', 'true');
+            // Still focused, not dropped to the page body; pressing again does nothing.
+            expect(next).toHaveFocus();
+            await userEvent.keyboard('{Enter}');
+            expect(screen.getByText('4 of 4')).toBeInTheDocument();
 
             await userEvent.click(prev);
             expect(screen.getByText('Prompt 3')).toBeInTheDocument();
+        });
+
+        it('announces each new question from a live region that stays in place', async () => {
+            serve();
+            renderTake();
+            const region = (await screen.findByText('Prompt 1')).closest('[aria-live="polite"]');
+            expect(region).toHaveAttribute('aria-atomic', 'true');
+
+            await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+            expect(region).toBeInTheDocument();
+            expect(region).toHaveTextContent('2 of 4');
+            expect(region).toHaveTextContent('Prompt 2');
         });
 
         it('keeps each question its own answer when moving around', async () => {
@@ -238,6 +258,23 @@ describe('TakeTest', () => {
             expect(screen.getByText('Prompt 3')).toBeInTheDocument();
             expect(within(palette).getByRole('button', { name: 'Question 3, unanswered' })).toHaveAttribute('aria-current', 'step');
             expect(within(palette).getByRole('button', { name: 'Question 1, unanswered' })).not.toHaveAttribute('aria-current');
+        });
+
+        it('keeps focus on the progress toggle after a pick closes the palette on phones', async () => {
+            vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+                matches: true, media: query, addEventListener() {}, removeEventListener() {},
+            }));
+            serve();
+            renderTake();
+            await screen.findByText('Prompt 1');
+            const toggle = screen.getByRole('button', { name: '0/4' });
+            await userEvent.click(toggle);
+
+            await userEvent.click(screen.getByRole('button', { name: 'Question 3, unanswered' }));
+
+            expect(screen.getByText('Prompt 3')).toBeInTheDocument();
+            expect(screen.queryByRole('navigation', { name: 'Questions' })).not.toBeInTheDocument();
+            expect(toggle).toHaveFocus();
         });
 
         it('flags and unflags a question', async () => {

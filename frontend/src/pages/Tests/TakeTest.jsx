@@ -83,6 +83,7 @@ const TakeTest = () => {
     const [submitting, setSubmitting] = useState(false);
     const [paletteOpen, setPaletteOpen] = useState(false);
     const phone = useMediaQuery('(max-width: 800px)');
+    const paletteToggleRef = useRef(null);
 
     const attemptIdRef = useRef(null);
     const answersRef = useRef({});
@@ -391,12 +392,15 @@ const TakeTest = () => {
 
             <div className="take-test-layout">
                 <section className="take-test-card" aria-label={`Question ${index + 1} of ${total}`}>
-                    <div className="take-test-meta">
-                        <span className="take-test-count">{index + 1} of {total}</span>
-                        {question.domain && <span className="take-test-domain">{question.domain}</span>}
-                    </div>
+                    {/* Persists across questions, so a screen reader reads each new one. */}
+                    <div aria-live="polite" aria-atomic="true">
+                        <div className="take-test-meta">
+                            <span className="take-test-count">{index + 1} of {total}</span>
+                            {question.domain && <span className="take-test-domain">{question.domain}</span>}
+                        </div>
 
-                    <p id={promptId} className="take-test-prompt">{question.prompt}</p>
+                        <p id={promptId} className="take-test-prompt">{question.prompt}</p>
+                    </div>
 
                     {question.diagram_html && (
                         <div className="take-test-diagram">
@@ -429,7 +433,7 @@ const TakeTest = () => {
                             type="button"
                             className="btn-secondary"
                             onClick={() => setIndex((i) => Math.max(0, i - 1))}
-                            disabled={index === 0}
+                            aria-disabled={index === 0}
                         >
                             Prev
                         </button>
@@ -445,7 +449,7 @@ const TakeTest = () => {
                             type="button"
                             className="btn-secondary"
                             onClick={() => setIndex((i) => Math.min(total - 1, i + 1))}
-                            disabled={index === total - 1}
+                            aria-disabled={index === total - 1}
                         >
                             Next
                         </button>
@@ -456,6 +460,7 @@ const TakeTest = () => {
                     <aside className="take-test-side">
                         <div className="take-test-side-bar">
                             <button
+                                ref={paletteToggleRef}
                                 type="button"
                                 className="btn-secondary take-test-progress-toggle"
                                 aria-expanded={paletteOpen}
@@ -471,7 +476,11 @@ const TakeTest = () => {
                         </div>
                         {paletteOpen && (
                             <nav id="take-test-palette" className="take-test-palette" aria-label="Questions">
-                                {renderDots(() => setPaletteOpen(false))}
+                                {renderDots(() => {
+                                    // The picked dot goes away with the palette: keep focus on its toggle.
+                                    paletteToggleRef.current?.focus({ preventScroll: true });
+                                    setPaletteOpen(false);
+                                })}
                             </nav>
                         )}
                     </aside>
