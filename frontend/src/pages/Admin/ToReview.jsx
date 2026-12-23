@@ -1401,6 +1401,8 @@ const ToReview = () => {
                         return (
                             <button
                                 key={tab.id}
+                                type="button"
+                                aria-pressed={active}
                                 className={`review-tab-item ${active ? 'active' : ''}`}
                                 onClick={() => setActiveTab(tab.id)}
                             >

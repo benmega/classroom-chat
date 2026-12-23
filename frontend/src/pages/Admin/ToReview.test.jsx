@@ -208,6 +208,20 @@ describe('ToReview Component', () => {
     expect(screen.getByText('Cert 1')).toBeInTheDocument();
   });
 
+  it('marks the selected queue tab as pressed', async () => {
+    client.get.mockResolvedValue({ data: { data: {} } });
+    render(<ToReview />);
+    const all = await screen.findByRole('button', { name: /All Items/ });
+    const trades = screen.getByRole('button', { name: /Duck Trades/ });
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(trades).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(trades);
+
+    expect(trades).toHaveAttribute('aria-pressed', 'true');
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('renders resubmitted badge and previous feedback for resubmitted project', async () => {
     client.get.mockImplementation((url) => {
       if (url.includes('projects')) {
