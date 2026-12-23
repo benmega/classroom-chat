@@ -325,11 +325,6 @@ def seed_courses(csv_path):
             # A blank cell leaves the column to the model's default
             if row.get("description"):
                 course.description = row["description"]
-            if row.get("default_challenge_value"):
-                default_value = float(row["default_challenge_value"])
-                course.default_challenge_value = (
-                    int(default_value) if default_value.is_integer() else default_value
-                )
             db.session.add(course)
             known_ids.add(course_id)
             inserted += 1

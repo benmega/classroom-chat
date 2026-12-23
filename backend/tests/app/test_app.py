@@ -557,7 +557,7 @@ def test_seed_command_missing_files(test_app):
 
 _LEVEL_CSV_HEADER = "name,slug,domain,course_id,description,difficulty,value\n"
 _INSTANCE_CSV_HEADER = "id,classroom_id,course_id\n"
-_COURSE_CSV_HEADER = "id,name,domain,description,default_challenge_value\n"
+_COURSE_CSV_HEADER = "id,name,domain,description\n"
 _ACHIEVEMENT_CSV_HEADER = "slug,name,description,type,requirement_value,reward,source\n"
 
 
@@ -1000,7 +1000,6 @@ def test_seed_command_gives_a_new_database_its_courses_and_achievements(test_app
                 row["domain"],
                 row["description"],
             )
-            assert course.default_challenge_value == float(row["default_challenge_value"])
             assert course.is_active is True
 
         # Same order as the file, so a new database numbers them the same way
@@ -1038,7 +1037,6 @@ def test_seed_command_never_changes_an_existing_course_or_achievement(test_app):
                 domain="codecombat.com",
                 description="Edited",
                 is_active=False,
-                default_challenge_value=3,
             )
         )
         db.session.add(
@@ -1057,8 +1055,8 @@ def test_seed_command_never_changes_an_existing_course_or_achievement(test_app):
     output = _run_seed(
         test_app,
         courses_csv=_COURSE_CSV_HEADER
-        + "course_1,CS1,codecombat.com,No description provided.,0\n"
-        + "course_2,Chapter3,www.ozaria.com,,1.5\n",
+        + "course_1,CS1,codecombat.com,No description provided.\n"
+        + "course_2,Chapter3,www.ozaria.com,\n",
         achievements_csv=_ACHIEVEMENT_CSV_HEADER
         + "first-duck,First Duck,Earn your first duck,ducks,1,1,\n"
         + "duckling,Duckling,Earn 10 ducks,ducks,10,5,\n",
@@ -1068,18 +1066,16 @@ def test_seed_command_never_changes_an_existing_course_or_achievement(test_app):
     assert "Successfully inserted 1 new achievements (existing ones are left as they are)." in output
     with test_app.app_context():
         edited = db.session.get(Course, "course_1")
-        assert (
-            edited.name,
-            edited.description,
-            edited.is_active,
-            edited.default_challenge_value,
-        ) == ("Renamed by an admin", "Edited", False, 3)
+        assert (edited.name, edited.description, edited.is_active) == (
+            "Renamed by an admin",
+            "Edited",
+            False,
+        )
         added = db.session.get(Course, "course_2")
         # A blank description falls back to the default of the model
-        assert (added.name, added.description, added.default_challenge_value) == (
+        assert (added.name, added.description) == (
             "Chapter3",
             "No description provided.",
-            1.5,
         )
 
         kept = Achievement.query.filter_by(slug="first-duck").one()
@@ -1105,9 +1101,9 @@ def test_seed_command_skips_blank_and_repeated_definition_rows(test_app):
     output = _run_seed(
         test_app,
         courses_csv=_COURSE_CSV_HEADER
-        + ",No Id,codecombat.com,,\n"
-        + "course_1,First,codecombat.com,,\n"
-        + "course_1,Again,codecombat.com,,\n",
+        + ",No Id,codecombat.com,\n"
+        + "course_1,First,codecombat.com,\n"
+        + "course_1,Again,codecombat.com,\n",
         achievements_csv=_ACHIEVEMENT_CSV_HEADER
         + ",No Slug,,ducks,1,1,\n"
         + "twice,First,,ducks,1,,\n"
@@ -1128,7 +1124,7 @@ def test_a_definition_file_that_cannot_be_used_does_not_stop_the_rest(test_app):
     output = _run_seed(
         test_app,
         challenges_csv=_LEVEL_CSV_HEADER + "Level,level,www.ozaria.com,course_1,desc,Easy,1\n",
-        courses_csv=_COURSE_CSV_HEADER + "course_1,First,codecombat.com,,\n",
+        courses_csv=_COURSE_CSV_HEADER + "course_1,First,codecombat.com,\n",
         achievements_csv=_ACHIEVEMENT_CSV_HEADER
         + "fine,Fine,,ducks,1,1,\n"
         + "broken,Broken,,ducks,1,many,\n",
