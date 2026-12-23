@@ -86,7 +86,10 @@ describe('ResetPassword', () => {
         expect(passwordInput).toHaveAttribute('type', 'password');
         expect(confirmInput).toHaveAttribute('type', 'password');
 
-        const toggleBtns = screen.getAllByRole('button', { name: 'Show password' });
+        const toggleBtns = [
+            screen.getByRole('button', { name: 'Show new password' }),
+            screen.getByRole('button', { name: 'Show confirm new password' }),
+        ];
         
         fireEvent.click(toggleBtns[0]);
         expect(passwordInput).toHaveAttribute('type', 'text');
@@ -243,7 +246,9 @@ describe('ResetPassword', () => {
         it('reaches both show-password buttons with Tab and announces their state', async () => {
             const user = userEvent.setup();
             renderReset();
-            const [passwordToggle, confirmToggle] = screen.getAllByRole('button', { name: 'Show password' });
+            const passwordToggle = screen.getByRole('button', { name: 'Show new password' });
+            const confirmToggle = screen.getByRole('button', { name: 'Show confirm new password' });
+            expect(screen.getByLabelText('New password', { selector: 'input' })).toHaveAccessibleDescription('At least 8 characters');
             expect(passwordToggle).not.toHaveAttribute('tabindex');
             expect(confirmToggle).not.toHaveAttribute('tabindex');
 

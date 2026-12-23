@@ -1,15 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils';
 import Signup from './Signup';
 import client from '../../api/client';
+import useAuthStore from '../../store/useAuthStore';
 import toast from 'react-hot-toast';
 
 vi.mock('../../api/client', () => {
   return {
     default: {
+      get: vi.fn(),
       post: vi.fn(),
     },
   };
@@ -26,10 +28,41 @@ describe('Signup Component', () => {
   let locationBackup;
   beforeEach(() => {
     vi.clearAllMocks();
+    useAuthStore.getState().clearSession();
+    // What the server says about the session a parent's login starts
+    client.get.mockResolvedValue({ data: { data: { logged_in: true, user: { username: 'parent', role: 'parent' } } } });
     locationBackup = global.window.location;
     delete global.window.location;
     global.window.location = { href: '', assign: vi.fn() };
   });
+
+  // A memory router: this file stubs window.location, which a browser router needs to navigate
+  const Where = () => {
+    const { pathname, search } = useLocation();
+    return <p data-testid="where">{pathname + search}</p>;
+  };
+  const renderRouted = (entry = '/signup') => render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/signup" element={<Signup />} />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  const submitAs = async (fields) => {
+    if (fields.email) {
+      fireEvent.click(screen.getByText('Parent'));
+      fireEvent.change(screen.getByPlaceholderText(/email address/i), { target: { value: fields.email } });
+    } else {
+      fireEvent.change(screen.getByPlaceholderText(/username/i), { target: { value: fields.username } });
+    }
+    fireEvent.change(screen.getByPlaceholderText(/^Password/i), { target: { value: 'password123' } });
+    fireEvent.change(screen.getByPlaceholderText(/^Confirm Password/i), { target: { value: 'password123' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Request Access/i }));
+    });
+  };
+  const exists = { response: { status: 409, data: { error: 'Username already exists.' } } };
 
   afterEach(() => {
     global.window.location = locationBackup;
@@ -82,7 +115,7 @@ describe('Signup Component', () => {
     renderWithProviders(<Signup />);
     const passInput = screen.getByPlaceholderText(/^Password/i);
     const confirmInput = screen.getByPlaceholderText(/^Confirm Password/i);
-    const toggleBtns = screen.getAllByRole('button', { name: /Show password/i });
+    const toggleBtns = screen.getAllByRole('button', { name: /Show (confirm )?password/i });
     
     expect(passInput.type).toBe('password');
     fireEvent.click(toggleBtns[0]);
@@ -204,22 +237,8 @@ describe('Signup Component', () => {
 
   it('sends a parent to log in when the code was accepted but the login failed', async () => {
     client.post.mockResolvedValueOnce({ data: { success: true } });
-    // A memory router: this file stubs window.location, which a browser router needs to navigate
-    render(
-      <MemoryRouter initialEntries={['/signup']}>
-        <Routes>
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/login" element={<p>Log in page</p>} />
-        </Routes>
-      </MemoryRouter>
-    );
-    fireEvent.click(screen.getByText('Parent'));
-    fireEvent.change(screen.getByPlaceholderText(/email address/i), { target: { value: 'p@ex.com' } });
-    fireEvent.change(screen.getByPlaceholderText(/^Password/i), { target: { value: 'password123' } });
-    fireEvent.change(screen.getByPlaceholderText(/^Confirm Password/i), { target: { value: 'password123' } });
-    await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /Request Access/i }));
-    });
+    renderRouted();
+    await submitAs({ email: 'p@ex.com' });
 
     client.post.mockResolvedValueOnce({ data: { success: true } });
     client.post.mockRejectedValueOnce({ response: { status: 429, data: { error: 'Too many requests' } } });
@@ -230,46 +249,81 @@ describe('Signup Component', () => {
 
     expect(toast.error).toHaveBeenCalledWith('Email verified, but logging in failed. Please log in.');
     expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Log in page')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/login');
   });
 
   it('handles existing parent account login fallback', async () => {
     client.post.mockRejectedValueOnce({ response: { data: { error: 'already exists' } } });
     client.post.mockResolvedValueOnce({ data: { success: true } });
 
-    renderWithProviders(<Signup />);
-    fireEvent.click(screen.getByText('Parent'));
-    fireEvent.change(screen.getByPlaceholderText(/email address/i), { target: { value: 'p@ex.com' } });
-    fireEvent.change(screen.getByPlaceholderText(/^Password/i), { target: { value: 'password123' } });
-    fireEvent.change(screen.getByPlaceholderText(/^Confirm Password/i), { target: { value: 'password123' } });
-    
-    await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /Request Access/i }));
-    });
+    renderRouted();
+    await submitAs({ email: 'p@ex.com' });
 
-    await waitFor(() => {
-      expect(client.post).toHaveBeenCalledWith('/api/auth/cognito/login', { email: 'p@ex.com', password: 'password123' });
-      expect(window.location.href).toBe('/parent/dashboard');
-    });
+    expect(client.post).toHaveBeenCalledWith('/api/auth/cognito/login', { email: 'p@ex.com', password: 'password123' });
+    expect(screen.getByTestId('where')).toHaveTextContent('/parent/dashboard');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
   });
 
   it('handles existing student account login fallback', async () => {
-    client.post.mockRejectedValueOnce({ response: { status: 409, data: { error: 'Username already exists.' } } });
-    client.post.mockResolvedValueOnce({ data: { success: true } });
+    client.post.mockRejectedValueOnce(exists);
+    client.post.mockResolvedValueOnce({ data: { user: { username: 'stu1', role: 'student' } } });
 
+    renderRouted();
+    await submitAs({ username: 'stu1' });
+
+    expect(client.post).toHaveBeenCalledWith('/user/login', { username: 'stu1', password: 'password123' });
+    expect(toast.success).toHaveBeenCalledWith('Account found! Logging you in...');
+    expect(screen.getByTestId('where').textContent).toBe('/');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('does not claim to be logging in an account that still needs its two-factor code', async () => {
+    client.post.mockRejectedValueOnce(exists);
+    client.post.mockResolvedValueOnce({ data: { two_factor: 'code' } });
+
+    renderRouted();
+    await submitAs({ username: 'staff1' });
+
+    expect(toast.success).toHaveBeenCalledWith('Account found! Please log in.');
+    expect(toast.success).not.toHaveBeenCalledWith('Account found! Logging you in...');
+    expect(screen.getByTestId('where')).toHaveTextContent('/login');
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it.each([
+    [401, 'Invalid username or password.'],
+    [403, 'Your account is awaiting admin approval.'],
+  ])('gives the reason when the existing student account answers %i', async (status, reason) => {
+    client.post.mockRejectedValueOnce(exists);
+    client.post.mockRejectedValueOnce({ response: { status, data: { error: reason } } });
+
+    renderRouted();
+    await submitAs({ username: 'stu1' });
+
+    expect(toast.error).toHaveBeenCalledWith(`Account exists. ${reason}`);
+    expect(screen.getByTestId('where')).toHaveTextContent('/login');
+  });
+
+  it('states the password rule on the field for students and parents', () => {
     renderWithProviders(<Signup />);
-    fireEvent.change(screen.getByPlaceholderText(/username/i), { target: { value: 'stu1' } });
-    fireEvent.change(screen.getByPlaceholderText(/^Password/i), { target: { value: 'password123' } });
-    fireEvent.change(screen.getByPlaceholderText(/^Confirm Password/i), { target: { value: 'password123' } });
-    
-    await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /Request Access/i }));
-    });
+    const field = () => screen.getByLabelText('Password', { selector: 'input' });
 
-    await waitFor(() => {
-      expect(client.post).toHaveBeenCalledWith('/user/login', { username: 'stu1', password: 'password123' });
-      expect(window.location.href).toBe('/');
-    });
+    expect(field()).toHaveAccessibleDescription('At least 8 characters');
+    fireEvent.click(screen.getByRole('button', { name: 'Parent' }));
+    expect(field()).toHaveAccessibleDescription('At least 8 characters');
+  });
+
+  it('moves focus to the code field, and to the message once a request is in', async () => {
+    client.post.mockResolvedValueOnce({ data: { success: true } });
+    const { unmount } = renderRouted();
+    await submitAs({ email: 'p@ex.com' });
+    expect(screen.getByRole('textbox', { name: 'Verification code' })).toHaveFocus();
+    unmount();
+
+    client.post.mockResolvedValueOnce({ data: {} });
+    renderRouted();
+    await submitAs({ username: 'stu1' });
+    expect(screen.getByRole('heading', { name: 'Request Submitted!' })).toHaveFocus();
   });
 
   it('handles generic error on student signup', async () => {
@@ -286,29 +340,6 @@ describe('Signup Component', () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Some error');
     });
-  });
-
-  it('handles existing student account login fallback failure', async () => {
-    client.post.mockRejectedValueOnce({ response: { status: 409, data: { error: 'Username already exists.' } } });
-    client.post.mockRejectedValueOnce(new Error('Wrong password'));
-
-    
-
-    renderWithProviders(<Signup />);
-    fireEvent.change(screen.getByPlaceholderText(/username/i), { target: { value: 'stu1' } });
-    fireEvent.change(screen.getByPlaceholderText(/^Password/i), { target: { value: 'password123' } });
-    fireEvent.change(screen.getByPlaceholderText(/^Confirm Password/i), { target: { value: 'password123' } });
-    
-    await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /Request Access/i }));
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Account exists, but password was incorrect. Please log in.');
-      
-    });
-
-    
   });
 
   it('shows the envelope error text on student signup failure', async () => {
@@ -402,11 +433,12 @@ describe('Signup Component', () => {
     it('shows the reason when the existing account rejects the password', async () => {
       client.post.mockRejectedValueOnce({ response: { data: { error: 'User already exists' } } });
       client.post.mockRejectedValueOnce({ response: { status: 401, data: { error: 'Incorrect username or password.' } } });
-      renderWithProviders(<Signup />);
+      renderRouted();
       fillParent();
       await submit();
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Incorrect username or password.'));
+      expect(screen.getByTestId('where')).toHaveTextContent('/login');
     });
   });
 
@@ -467,7 +499,7 @@ describe('Signup Component', () => {
     it('reaches the fields and both show-password buttons with Tab', async () => {
       const user = userEvent.setup();
       renderWithProviders(<Signup />);
-      const [passwordToggle, confirmToggle] = screen.getAllByRole('button', { name: 'Show password' });
+      const [passwordToggle, confirmToggle] = screen.getAllByRole('button', { name: /^Show (confirm )?password$/ });
       expect(passwordToggle).not.toHaveAttribute('tabindex');
       expect(confirmToggle).not.toHaveAttribute('tabindex');
 
@@ -492,7 +524,7 @@ describe('Signup Component', () => {
     it('announces each visibility toggle as a pressed state', async () => {
       const user = userEvent.setup();
       renderWithProviders(<Signup />);
-      const [passwordToggle, confirmToggle] = screen.getAllByRole('button', { name: 'Show password' });
+      const [passwordToggle, confirmToggle] = screen.getAllByRole('button', { name: /^Show (confirm )?password$/ });
       expect(passwordToggle).toHaveAttribute('aria-pressed', 'false');
       expect(confirmToggle).toHaveAttribute('aria-pressed', 'false');
 
