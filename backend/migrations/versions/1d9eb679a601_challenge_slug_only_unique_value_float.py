@@ -89,10 +89,11 @@ def upgrade():
     with op.batch_alter_table(
         TABLE, schema=None, naming_convention=_NAMING
     ) as batch_op:
+        # Guarded by the loops: only names read from the database
         for name in constraints:
-            batch_op.drop_constraint(name, type_="unique")
+            batch_op.drop_constraint(name, type_="unique")  # lint: guarded
         for name in indexes:
-            batch_op.drop_index(name)
+            batch_op.drop_index(name)  # lint: guarded
         if retype:
             batch_op.alter_column("value", type_=sa.Float())
 

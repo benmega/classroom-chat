@@ -2,13 +2,17 @@ import ast
 import os
 import sys
 
+ROUTE_DECORATORS = {"route", "get", "post", "put", "patch", "delete"}
+
 
 def check_admin_security(file_path):
     with open(file_path, "r", encoding="utf-8") as f:
         try:
             tree = ast.parse(f.read())
-        except SyntaxError:
-            return False
+        except SyntaxError as e:
+            # A file that was not read is not a secured one
+            print(f"[FAIL] {file_path}: cannot be parsed: {e}")
+            return True
 
     failed = False
     for node in ast.walk(tree):
@@ -16,12 +20,13 @@ def check_admin_security(file_path):
             is_admin_route = False
             is_secured = False
             for dec in node.decorator_list:
+                # Every blueprint in routes/admin serves admin routes (admin_bp, crud_bp)
                 if (
                     isinstance(dec, ast.Call)
                     and isinstance(dec.func, ast.Attribute)
-                    and dec.func.attr == "route"
+                    and dec.func.attr in ROUTE_DECORATORS
                     and isinstance(dec.func.value, ast.Name)
-                    and dec.func.value.id == "admin_bp"
+                    and dec.func.value.id.endswith("_bp")
                 ):
                     is_admin_route = True
                 if isinstance(dec, ast.Name) and dec.id in [

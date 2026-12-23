@@ -384,7 +384,8 @@ with `NoSuchTableError: users`).
 - Change the schema only with Alembic: change the models, run `flask db migrate -m "..."`, review the
   generated file and commit it with the model change. Run `flask db heads` before pushing; there must be
   one head. `backend/scripts/lint_migrations.py` (run by `scripts/preflight.ps1`) lints migrations for
-  idempotency.
+  idempotency: a batch add or drop in `upgrade()` sits inside an `if`, or carries `# lint: guarded` when it
+  is guarded another way.
 - `backend/tests/test_schema.py` fails when a model changes without a migration. It upgrades a legacy
   schema (`backend/tests/schemas/legacy_b2fd06ed54ab.sql`, no rows) to head and compares it with the
   models, checks that a database built from the models and stamped needs no migration, and that there is
