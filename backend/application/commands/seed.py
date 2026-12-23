@@ -42,7 +42,9 @@ def seed_command(overwrite):
     to rewrite those rows from the files instead.
 
     A section that fails is rolled back and reported, the others still run, and
-    the command then exits non-zero so that a deploy does not pass."""
+    the command then exits non-zero so that a deploy does not pass. A challenge
+    row that cannot be read is reported and skipped, the rest of its file is
+    seeded, and the command exits non-zero all the same."""
     from application.extensions import db
     from application.models.challenge import Challenge
     from application.models.classroom import Classroom
@@ -140,22 +142,44 @@ def seed_command(overwrite):
         updated_challenges = 0
         unchanged_challenges = 0
         skipped_challenges = 0
+        unreadable_challenges = 0
+        duplicate_challenges = 0
+        # slug -> the line of the file that first used it
+        seen_slugs = {}
         try:
             with open(challenges_csv, mode="r", encoding="utf-8") as f:
                 reader = csv.DictReader(f)
                 for row in reader:
-                    name = row.get("name", "").strip()
-                    if name.endswith(" - In Progress"):
-                        name = name[:-14]
-                    domain = row.get("domain", "").strip()
-                    if not name or not domain:
+                    line = reader.line_num
+                    try:
+                        # DictReader gives None for the cells a short row lacks
+                        if None in row.values():
+                            raise ValueError("fewer cells than the header")
+                        name = row.get("name", "").strip()
+                        if name.endswith(" - In Progress"):
+                            name = name[:-14]
+                        domain = row.get("domain", "").strip()
+                        if not name or not domain:
+                            continue
+
+                        csv_slug = row.get("slug", "").strip() or generate_kebab_slug(name)
+                        difficulty = row.get("difficulty", "medium").capitalize()
+                        value = float(row.get("value") or 1)
+                        description = row.get("description", "No description provided.")
+                        course_id = row.get("course_id")
+                    except ValueError as e:
+                        click.echo(f"Skipping challenge on line {line}: {e}")
+                        unreadable_challenges += 1
                         continue
 
-                    csv_slug = row.get("slug", "").strip() or generate_kebab_slug(name)
-                    difficulty = row.get("difficulty", "medium").capitalize()
-                    value = float(row.get("value") or 1)
-                    description = row.get("description", "No description provided.")
-                    course_id = row.get("course_id")
+                    if csv_slug in seen_slugs:
+                        click.echo(
+                            f"Skipping challenge on line {line}: slug '{csv_slug}'"
+                            f" is already used on line {seen_slugs[csv_slug]}."
+                        )
+                        duplicate_challenges += 1
+                        continue
+                    seen_slugs[csv_slug] = line
 
                     # The slug alone identifies a challenge: levels may share a
                     # name, even inside one domain. A slug that is already in the
@@ -219,6 +243,11 @@ def seed_command(overwrite):
                     " that create_all built, delete it or stamp it and then"
                     " upgrade (docs/infrastructure_and_devops.md, section 8)."
                 )
+            if duplicate_challenges:
+                summary += f" Skipped {duplicate_challenges} rows with a repeated slug."
+            if unreadable_challenges:
+                summary += f" Skipped {unreadable_challenges} unreadable rows."
+                failed_sections.append("challenges")
             click.echo(summary)
         except Exception as e:
             section_failed("challenges", e)

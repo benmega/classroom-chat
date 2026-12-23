@@ -799,6 +799,43 @@ def test_seed_command_skips_only_the_rows_the_database_rejects(test_app):
             db.session.rollback()
 
 
+def test_seed_command_skips_only_the_unreadable_rows_and_still_fails(test_app):
+    csv_text = (
+        _LEVEL_CSV_HEADER
+        + "Alpha,alpha,www.ozaria.com,course_1,first,Easy,1\n"
+        + "Short,short\n"
+        + 'Comma,comma,www.ozaria.com,course_1,third,Easy,"1,5"\n'
+        + "Beta,beta,www.ozaria.com,course_1,second,Easy,2\n"
+    )
+
+    output = _run_seed(test_app, csv_text, exit_code=1)
+
+    assert "Skipping challenge on line 3: fewer cells than the header" in output
+    assert "Skipping challenge on line 4: could not convert string to float" in output
+    assert "Skipped 2 unreadable rows." in output
+    assert "Seeding failed: challenges." in output
+    with test_app.app_context():
+        assert {c.slug for c in Challenge.query.all()} >= {"alpha", "beta"}
+        assert Challenge.query.filter(Challenge.slug.in_(["short", "comma"])).count() == 0
+        db.session.rollback()
+
+
+def test_seed_command_reports_a_repeated_slug(test_app):
+    csv_text = (
+        _LEVEL_CSV_HEADER
+        + "Alpha,alpha,www.ozaria.com,course_1,first,Easy,1\n"
+        + "Other,alpha,www.ozaria.com,course_1,second,Easy,2\n"
+    )
+
+    output = _run_seed(test_app, csv_text)
+
+    assert "Skipping challenge on line 3: slug 'alpha' is already used on line 2." in output
+    assert "(0 unchanged). Skipped 1 rows with a repeated slug." in output
+    with test_app.app_context():
+        assert Challenge.query.filter_by(slug="alpha").one().name == "Alpha"
+        db.session.rollback()
+
+
 _SEED_V1_CSV = (
     _LEVEL_CSV_HEADER
     + "Alpha,alpha,www.ozaria.com,course_1,from the file,Easy,1\n"

@@ -358,6 +358,9 @@ on a schema that does not match the code.
      (`application/commands/projects_data.py`, keyed on name): insert-only, so admin edits survive.
      Only `flask seed --overwrite` (never run by `deploy.sh`; see the
      [Developer Guide](DEVELOPER_GUIDE.md#seeding-the-database)) rewrites them from the files.
+     A challenge row that cannot be read (too few cells, a value that is not a number) is skipped and
+     reported, the rest of the file is seeded, and the command exits non-zero. A repeated slug is
+     reported and only its first row is used.
    - Student tests (`application/commands/quiz_data/*.json`): content follows the files, admin settings
      are kept; see [student_tests.md](student_tests.md#9-seed-data).
 7. Admin role: `sqlite3 ... UPDATE users SET role='admin' WHERE LOWER(username)='ben'`.
