@@ -314,6 +314,7 @@ export const ManageChildrenModal = ({ isOpen, onClose, parent, students = [], pa
                                             className={`btn-primary ${isLinked ? 'danger' : ''} btn-small-link`}
                                             onClick={() => onToggleLink(parent.id, s.id, isLinked)}
                                             disabled={loading}
+                                            aria-label={`${isLinked ? 'Unlink' : 'Link'} ${s.nickname || s.username} (@${s.username})`}
                                         >
                                             {isLinked ? 'Unlink' : 'Link'}
                                         </button>

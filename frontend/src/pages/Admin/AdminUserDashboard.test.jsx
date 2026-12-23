@@ -582,4 +582,60 @@ describe('AdminUserDashboard Component Redesign', () => {
             expect(client.get).not.toHaveBeenCalledWith('/api/quizzes/students/1/attempts');
         });
     });
+
+    describe('states that must not rest on colour or silence', () => {
+        const renderPage = () => render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
+
+        it('writes On or Off on each perk', async () => {
+            useUser({ has_double_duck: true });
+            renderPage();
+
+            expect(await screen.findByRole('button', { name: /2x Duck Earnings/ })).toHaveTextContent('On');
+            expect(screen.getByRole('button', { name: /Custom Wallpaper/ })).toHaveTextContent('Off');
+        });
+
+        it('names the account on each link button', async () => {
+            const base = client.get.getMockImplementation();
+            client.get.mockImplementation((url, ...rest) => (url.includes('/api/admin/users')
+                ? Promise.resolve({ data: { users: [{ id: 7, username: 'pat', nickname: 'Pat', role: 'parent' }] } })
+                : base(url, ...rest)));
+            renderPage();
+            await screen.findByText('John D');
+
+            fireEvent.click(screen.getByText('Account & Connections'));
+
+            expect(await screen.findByRole('button', { name: 'Link Pat (@pat)' })).toBeInTheDocument();
+        });
+
+        it('announces the chapter pass preview', async () => {
+            client.post.mockResolvedValue({ data: { status: 'success', data: { preview: { ducks_to_award: 12, challenges_to_complete: 3 } } } });
+            renderPage();
+            await screen.findByText('John D');
+            fireEvent.click(screen.getByRole('button', { name: 'Pass Chapter' }));
+            const dialog = await screen.findByRole('dialog');
+            const status = within(dialog).getByRole('status');
+
+            fireEvent.change(within(dialog).getByRole('combobox', { name: 'Chapter' }), { target: { value: 'cs1' } });
+            fireEvent.click(within(dialog).getByRole('button', { name: /Preview Pass/ }));
+
+            await waitFor(() => expect(status).toHaveTextContent('Pass will grant 12 ducks and complete 3 tasks.'));
+        });
+
+        it('says the tests failed to load and offers a retry', async () => {
+            const base = client.get.getMockImplementation();
+            let calls = 0;
+            client.get.mockImplementation((url, ...rest) => {
+                if (url !== '/api/quizzes/students/1/attempts') return base(url, ...rest);
+                calls += 1;
+                return calls === 1 ? Promise.reject(new Error('down')) : Promise.resolve({ data: { data: { attempts: [] } } });
+            });
+            renderPage();
+            expect(await screen.findByText('Could not load tests.')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+            await waitFor(() => expect(screen.queryByText('Could not load tests.')).not.toBeInTheDocument());
+            expect(calls).toBe(2);
+        });
+    });
 });

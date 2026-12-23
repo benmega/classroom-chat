@@ -119,6 +119,17 @@
     color: var(--success-text);
 }
 
+.perk-list-item .perk-state {
+    align-self: flex-start;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.perk-list-item.on .perk-state {
+    color: var(--success-text);
+}
+
 .perk-list-item .perk-desc {
     font-size: 0.7rem;
     color: var(--text-secondary, var(--text-muted));

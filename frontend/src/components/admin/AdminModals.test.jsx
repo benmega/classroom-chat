@@ -272,8 +272,9 @@ describe('AdminModals', () => {
       expect(screen.getByText('stud1')).toBeInTheDocument();
       expect(screen.getByText('stud2')).toBeInTheDocument();
 
-      const unlinkBtn = screen.getByRole('button', { name: 'Unlink' });
-      const linkBtn = screen.getByRole('button', { name: 'Link' });
+      // Each button names the account it changes
+      const unlinkBtn = screen.getByRole('button', { name: 'Unlink stud1 (@stud1)' });
+      const linkBtn = screen.getByRole('button', { name: 'Link stud2 (@stud2)' });
 
       await userEvent.click(unlinkBtn);
       expect(onToggleLink).toHaveBeenCalledWith('parent1', 'student1', true);
