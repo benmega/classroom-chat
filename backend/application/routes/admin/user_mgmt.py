@@ -622,6 +622,52 @@ def _remove_perk_purchase(user_obj, perk_key, refund):
         user_obj.add_packets(item.base_price, reason=f"Refund: {item.name}")
 
 
+def _most_recent_challenge(user_id):
+    """(course slug, challenge name) of the student's last completed challenge.
+
+    ChallengeLog rows are only ever written at challenge-completion time (the
+    claim endpoint, admin bulk-pass), so the newest row by timestamp is that
+    challenge and its course_id tells which course it belongs to.
+    """
+    log = (
+        ChallengeLog.query.filter(
+            ChallengeLog.user_id == user_id, ChallengeLog.course_id.isnot(None)
+        )
+        .order_by(ChallengeLog.timestamp.desc())
+        .first()
+    )
+    if not log:
+        return None, None
+
+    from application.models.challenge import Challenge
+
+    challenge = Challenge.query.filter_by(slug=log.challenge_slug).first()
+    return (
+        get_canonical_course_slug(log.course_id),
+        challenge.name if challenge else log.challenge_slug,
+    )
+
+
+def _admin_user_payload(user_obj):
+    """The user as the admin dashboard reads it, the same for a load and a save.
+
+    The page replaces its user with the save response and sends the whole edit
+    form back, so a field missing here is lost on screen or wiped by the next save.
+    """
+    d = user_obj.to_dict()
+    for field in ["password_hash", "salt", "ip_address"]:
+        d.pop(field, None)
+    # Admin only: to_dict() is also what other people are shown
+    d["email"] = user_obj.email
+    d["pronouns"] = user_obj.pronouns
+    d["perk_refunds"] = _perk_refunds(user_obj.id)
+    (
+        d["most_recently_completed_challenge_course"],
+        d["most_recently_completed_challenge_name"],
+    ) = _most_recent_challenge(user_obj.id)
+    return d
+
+
 @admin_bp.route("/user/<int:user_id>", methods=["GET"])
 @admin_only
 def get_user_details(user_id):
@@ -630,37 +676,7 @@ def get_user_details(user_id):
     if not user:
         return jsonify({"error": "User not found"}), 404
 
-    d = user.to_dict()
-    for field in ["password_hash", "salt", "ip_address"]:
-        d.pop(field, None)
-    d["perk_refunds"] = _perk_refunds(user.id)
-    d["pronouns"] = user.pronouns
-
-    # ChallengeLog rows are only ever written at challenge-completion time
-    # (the claim endpoint, admin bulk-pass), so the newest row by timestamp is
-    # the student's most recently completed challenge; its course_id tells us
-    # which course that challenge belongs to.
-    most_recently_completed_challenge = (
-        ChallengeLog.query.filter(
-            ChallengeLog.user_id == user_id, ChallengeLog.course_id.isnot(None)
-        )
-        .order_by(ChallengeLog.timestamp.desc())
-        .first()
-    )
-    d["most_recently_completed_challenge_course"] = (
-        get_canonical_course_slug(most_recently_completed_challenge.course_id)
-        if most_recently_completed_challenge
-        else None
-    )
-
-    if most_recently_completed_challenge:
-        from application.models.challenge import Challenge
-        chal = Challenge.query.filter_by(slug=most_recently_completed_challenge.challenge_slug).first()
-        d["most_recently_completed_challenge_name"] = chal.name if chal else most_recently_completed_challenge.challenge_slug
-    else:
-        d["most_recently_completed_challenge_name"] = None
-
-    return jsonify({"user": d})
+    return jsonify({"user": _admin_user_payload(user)})
 
 
 @admin_bp.route("/user/<int:user_id>", methods=["PUT", "POST"])
@@ -782,12 +798,10 @@ def update_user_details(user_id):
             from application.socket_events import sync_user_rooms
 
             sync_user_rooms(user_obj.id)
-        d = user_obj.to_dict()
-        for field in ["password_hash", "salt", "ip_address"]:
-            d.pop(field, None)
-        d["perk_refunds"] = _perk_refunds(user_obj.id)
-        d["pronouns"] = user_obj.pronouns
-        return {"message": f"Updated profile for @{user_obj.username}", "user": d}
+        return {
+            "message": f"Updated profile for @{user_obj.username}",
+            "user": _admin_user_payload(user_obj),
+        }
     except sqlalchemy.exc.IntegrityError:
         db.session.rollback()
         return {"error": "Database integrity error updating user fields"}, 409

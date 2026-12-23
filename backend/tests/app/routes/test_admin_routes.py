@@ -1560,6 +1560,37 @@ def test_pronouns_stay_out_of_what_other_users_are_sent(sample_user, test_app):
         assert "he/him" not in str([user.to_dict(), user.to_dict_auth(), project.to_dict()])
 
 
+def test_admin_save_keeps_the_email_and_the_latest_challenge(client, sample_admin, sample_user):
+    """The dashboard sends its whole form back and replaces its user with the answer."""
+    from tests.factories import ChallengeLogFactory
+
+    login_as_admin(client, sample_admin)
+    url = f"/api/admin/user/{sample_user.id}"
+    sample_user.email = "someone@example.com"
+    ChallengeLogFactory(user_id=sample_user.id, challenge_slug="no-such-challenge")
+    db.session.commit()
+
+    loaded = client.get(url).get_json()["user"]
+    assert loaded["email"] == "someone@example.com"
+
+    saved = client.put(url, json={"email": loaded["email"], "bio": "Hi"}).get_json()
+    saved = saved["data"]["user"]
+    for field in (
+        "email",
+        "most_recently_completed_challenge_course",
+        "most_recently_completed_challenge_name",
+    ):
+        assert saved[field] == loaded[field]
+    assert saved["most_recently_completed_challenge_name"] == "no-such-challenge"
+
+    # Emptying the field is still how an admin removes an address
+    assert client.put(url, json={"email": ""}).get_json()["data"]["user"]["email"] is None
+
+    # Nobody else is sent it
+    user = db.session.get(User, sample_user.id)
+    assert "email" not in user.to_dict()
+
+
 def test_generate_project_comment_without_api_key(
     client, sample_admin, sample_user, test_app, monkeypatch
 ):
