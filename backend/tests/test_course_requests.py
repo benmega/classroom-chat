@@ -1,5 +1,18 @@
+import pytest
+from application.models.classroom import Classroom
+from application.models.course import Course
 from application.models.course_instance import CourseInstance
 from application.models.course_instance_request import CourseInstanceRequest
+
+
+def _add_classroom_and_course(database):
+    database.session.add_all(
+        [
+            Classroom(id="class_1", name="Class 1", language="python", join_code="CLASS1"),
+            Course(id="course_1", name="Course 1", domain="codecombat.com"),
+        ]
+    )
+    database.session.commit()
 
 
 def test_submit_request_unauthenticated(client):
@@ -88,6 +101,7 @@ def test_get_pending_requests_admin(logged_in_admin, init_db, sample_user):
 
 
 def test_approve_request(logged_in_admin, init_db, sample_user):
+    _add_classroom_and_course(init_db)
     req = CourseInstanceRequest(
         student_id=sample_user.id,
         course_instance_id="test_instance_approve",
@@ -228,3 +242,29 @@ def test_approve_request_rejects_a_different_classroom_for_an_existing_instance(
     assert response.status_code == 200
     init_db.session.refresh(req)
     assert req.status == "approved"
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        ({"classroom_id": "gone", "course_id": "course_1"}, 404),
+        ({"classroom_id": "class_1", "course_id": "gone"}, 404),
+        ({"classroom_id": ["class_1"], "course_id": "course_1"}, 400),
+    ],
+)
+def test_approve_request_needs_a_real_classroom_and_course(
+    logged_in_admin, init_db, sample_user, body, status
+):
+    _add_classroom_and_course(init_db)
+    req = CourseInstanceRequest(
+        student_id=sample_user.id, course_instance_id="stale_instance", url="http://test.url", status="pending"
+    )
+    init_db.session.add(req)
+    init_db.session.commit()
+
+    response = logged_in_admin.post(f"/api/course-requests/{req.id}/approve", json=body)
+
+    assert response.status_code == status
+    init_db.session.refresh(req)
+    assert req.status == "pending"
+    assert init_db.session.get(CourseInstance, "stale_instance") is None

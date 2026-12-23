@@ -59,6 +59,7 @@ SLUG_RE = re.compile(r"[a-z0-9-]+")
 SLUG_ERROR = "Slug may only contain lowercase letters, digits and hyphens."
 REWARD_ERROR = "Reward must be a whole number of at least 1."
 REQUIREMENT_ERROR = "Requirement must be a whole number of at least 1."
+BODY_ERROR = "Request body must be a JSON object."
 
 # Badge uploads are normalised to <slug>.png, the only name every consumer looks for.
 # The other extensions are what older uploads may have left behind.
@@ -431,6 +432,11 @@ def get_achievements_json():
 @admin_only
 def add_achievement():
     data = request.get_json() if request.is_json else request.form
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": BODY_ERROR}), 400
+    for field in ("name", "description", "type", "source"):
+        if data.get(field) is not None and not isinstance(data[field], str):
+            return jsonify({"status": "error", "message": f"{field} must be text."}), 400
 
     name = data.get("name")
     slug = data.get("slug")
@@ -592,6 +598,8 @@ def submit_certificate():
         return jsonify({"success": False, "error": "User not found!"}), 400
 
     data = request.get_json(silent=True) or request.form
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "error": BODY_ERROR}), 400
     url = data.get("certificate_url")
     url = url.strip() if isinstance(url, str) else ""
 
@@ -786,11 +794,16 @@ def mark_reviewed(cert_id):
 def reject_certificate(cert_id):
     cert = db.get_or_404(UserCertificate, cert_id)
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": BODY_ERROR}), 400
+    note = data.get("review_note")
+    if note is not None and not isinstance(note, str):
+        return jsonify({"status": "error", "message": "review_note must be text."}), 400
     if cert.status == "approved":
         # Its achievement and reward are already out and are never taken back
         return jsonify({"status": "error", "message": "Certificate is already approved."}), 400
     cert.status = "rejected"
-    cert.review_note = data.get("review_note")
+    cert.review_note = note
     cert.reviewed_at = utcnow_naive()
     db.session.commit()
 
@@ -1002,7 +1015,11 @@ def admin_certificate_templates_upload(course_id):
 @admin_only
 def admin_certificate_templates_test_generate(course_id):
     data = request.get_json(silent=True) or request.form
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "success": False, "error": BODY_ERROR}), 400
     student_name = data.get("student_name", "Test Student")
+    if not isinstance(student_name, str):
+        return jsonify({"status": "error", "success": False, "error": "student_name must be text."}), 400
 
     from application.utilities.cert_generator import generate_certificate
     try:
