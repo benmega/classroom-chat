@@ -7,20 +7,10 @@ import { setParentChildren } from './useParentChildrenStore';
 import adminCache from '../utils/adminCache';
 
 
-const getHamburgerOverride = (username) => {
-  const val = localStorage.getItem(`hamburger_override_${username}`);
-  return val !== null ? parseFloat(val) : null;
-};
-
-const setHamburgerOverride = (username, progress) => {
-  localStorage.setItem(`hamburger_override_${username}`, progress);
-};
-
 // The signed-out state: the user and everything derived from them
 const SIGNED_OUT = {
   user: null,
   isAuthenticated: false,
-  hamburgerProgress: 0,
   unreadCount: 0,
   lastReadMessageId: null,
   activityUnreadCount: 0,
@@ -31,10 +21,7 @@ const sessionFromStatus = ({ logged_in: loggedIn, user }) => {
   if (!loggedIn) {
     return { ...SIGNED_OUT, isServerOffline: false };
   }
-  const completedChallenges = user.completed_challenges_count ?? 0;
-  const savedOverride = getHamburgerOverride(user.username);
-  const progress = savedOverride !== null ? savedOverride : Math.min(completedChallenges / 10, 1.0);
-  return { user, isAuthenticated: true, isServerOffline: false, hamburgerProgress: progress };
+  return { user, isAuthenticated: true, isServerOffline: false };
 };
 
 const fetchAuthStatus = async () => {
@@ -45,10 +32,7 @@ const fetchAuthStatus = async () => {
 // What a successful password or two-factor login does: sign the user in and report what to welcome them with
 const signIn = (set, data) => {
   const { user } = data;
-  const completedChallenges = user.completed_challenges_count ?? 0;
-  const savedOverride = getHamburgerOverride(user.username);
-  const progress = savedOverride !== null ? savedOverride : Math.min(completedChallenges / 10, 1.0);
-  set({ user, isAuthenticated: true, hamburgerProgress: progress });
+  set({ user, isAuthenticated: true });
   return {
     success: true,
     awarded_duck: data.awarded_duck,
@@ -62,7 +46,6 @@ const useAuthStore = create((set, get) => ({
   isAuthenticated: false,
   isLoading: true,
   isServerOffline: false,
-  hamburgerProgress: 0,
   unreadCount: 0,
   lastReadMessageId: null,
   activityUnreadCount: 0,
@@ -73,13 +56,6 @@ const useAuthStore = create((set, get) => ({
 
   setServerOffline: (isOffline) => set({ isServerOffline: isOffline }),
   
-  setHamburgerProgress: (progress) => set((state) => {
-    if (state.user) {
-      setHamburgerOverride(state.user.username, progress);
-    }
-    return { hamburgerProgress: progress };
-  }),
-  
   // The session check: App on mount, the dev login and the server-offline page. It is the only call
   // that may declare the server unreachable, and (unless background) it puts the app behind the loader.
   checkAuth: async (background = false) => {
@@ -88,7 +64,7 @@ const useAuthStore = create((set, get) => ({
       set(sessionFromStatus(await fetchAuthStatus()));
     } catch (error) {
       const isOffline = !error.response || [502, 503, 504].includes(error.response.status);
-      set({ user: null, isAuthenticated: false, isServerOffline: isOffline, hamburgerProgress: 0 });
+      set({ user: null, isAuthenticated: false, isServerOffline: isOffline });
     } finally {
       if (!background) set({ isLoading: false });
     }
