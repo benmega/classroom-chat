@@ -141,6 +141,13 @@ describe('focus indicators (T6c)', () => {
         expect(offenders).toEqual([]);
     });
 
+    // The input follows its label (DigitalNotebook.test.jsx holds the markup to that), so the selector looks ahead.
+    it('rings the note upload labels while their hidden file input is focused', () => {
+        const css = readCss('pages/Profile/Profile.css');
+        const body = bodyOf(css, '.note-actions label.btn-icon:has(+ input:focus-visible)');
+        expect(body).toMatch(/outline:\s*2px solid var\(--primary-accessible\)/);
+    });
+
     it('gives the BitShift input container a forced-colors outline while its input is focused', () => {
         const css = readCss('pages/General/BitShift.css');
         expect(bodyOf(css, '.input-combined-container:focus-within')).toMatch(/outline:\s*2px solid transparent/);

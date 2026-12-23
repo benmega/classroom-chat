@@ -158,6 +158,25 @@ describe('DigitalNotebook', () => {
             expect(onFileUpload).toHaveBeenCalledWith(expect.anything(), 'upload');
         });
 
+        // Profile.css draws the ring on `label:has(+ input:focus-visible)`: the input must follow its label.
+        it('puts each file input straight after the label that shows its focus', () => {
+            vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile');
+            renderNotebook({ isOwner: true, canUpload: true });
+
+            ['camera-upload-input', 'file-upload-input'].forEach((id) => {
+                const input = document.getElementById(id);
+                expect(input.previousElementSibling).toBe(document.querySelector(`label.btn-icon[for="${id}"]`));
+                expect(input).not.toHaveAttribute('tabindex');
+            });
+        });
+
+        it('leaves no invisible tab stop for the camera input on desktop, where a button scans', () => {
+            renderNotebook({ isOwner: true, canUpload: true });
+
+            expect(document.getElementById('camera-upload-input')).toHaveAttribute('tabindex', '-1');
+            expect(document.getElementById('file-upload-input')).not.toHaveAttribute('tabindex');
+        });
+
         it('keeps the file inputs focusable (visually hidden, not display:none)', () => {
             renderNotebook({ isOwner: true, canUpload: true });
 

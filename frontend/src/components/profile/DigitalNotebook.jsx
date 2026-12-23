@@ -39,7 +39,7 @@ const DigitalNotebook = ({ notes, isOwner, canUpload, isUploading = false, onFil
                             Programmatic clicks (via button onClick) will also strip the capture intent on iOS. Always use 
                             <label htmlFor="..."> to trigger the hidden file input on mobile.
                         */}
-                        <input id="camera-upload-input" type="file" ref={cameraInputRef} disabled={isUploading} onChange={(e) => onFileUpload(e, 'camera')} style={{ position: 'absolute', width: '1px', height: '1px', padding: 0, margin: '-1px', overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }} accept="image/*" capture aria-label="Scan note" />
+                        <input id="camera-upload-input" type="file" ref={cameraInputRef} disabled={isUploading} tabIndex={isMobile ? undefined : -1} onChange={(e) => onFileUpload(e, 'camera')} style={{ position: 'absolute', width: '1px', height: '1px', padding: 0, margin: '-1px', overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }} accept="image/*" capture aria-label="Scan note" />
                         
                         <label className="btn-icon" htmlFor="file-upload-input" title="Upload Note" aria-label="Upload note" aria-busy={isUploading} aria-disabled={isUploading} style={{ cursor: isUploading ? 'default' : 'pointer', opacity: isUploading ? 0.5 : 1 }}>
                             {isUploading ? <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> : <Upload size={18} />}
