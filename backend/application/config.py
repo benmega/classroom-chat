@@ -178,14 +178,6 @@ class Config:
     PROJECT_FILES_MAX_TOTAL_BYTES = 150 * 1024 * 1024  # per project
 
 
-    ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
-    ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
-    if not ADMIN_PASSWORD:
-        if flask_env() == "production":
-            raise RuntimeError("ADMIN_PASSWORD must be set in production environment!")
-        ADMIN_PASSWORD = "admin-dev-password"  # Slightly better than 1234
-    elif flask_env() == "production":
-        reject_placeholder_secret("ADMIN_PASSWORD", ADMIN_PASSWORD)
     # Read per request by routes/api_webhooks.py; only checked here when it is set.
     if flask_env() == "production" and os.getenv("WEBHOOK_SECRET"):
         reject_placeholder_secret("WEBHOOK_SECRET", os.getenv("WEBHOOK_SECRET"))

@@ -7,7 +7,7 @@
 #
 # Prerequisites (one-time server setup):
 #   - venv at ~/classroom-chat/venv  (pip install -r backend/requirements.txt)
-#   - backend/.env with FLASK_ENV, SECRET_KEY, ADMIN_PASSWORD, DATABASE_URL
+#   - backend/.env with FLASK_ENV, SECRET_KEY, DATABASE_URL
 #   - nginx configured (see docs/infrastructure_and_devops.md)
 #   - gunicorn service WorkingDirectory set to ~/classroom-chat/backend
 
@@ -102,7 +102,7 @@ echo "Running preflight checks..."
 # Abort if .env is missing — running without it uses insecure dev defaults
 if [[ ! -f "$APP_DIR/backend/.env" ]]; then
     echo "ERROR: $APP_DIR/backend/.env not found."
-    echo "Create it with FLASK_ENV, SECRET_KEY, ADMIN_PASSWORD, and DATABASE_URL before deploying."
+    echo "Create it with FLASK_ENV, SECRET_KEY and DATABASE_URL before deploying."
     exit 1
 fi
 

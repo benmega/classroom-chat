@@ -88,7 +88,6 @@ aborts when the file is missing. `backend/.env.example` is the template for deve
 | :--- | :--- | :--- |
 | `FLASK_ENV` | `config.py`, `__init__.py`, routes | `production` on EC2; only an explicit `development` or `testing` enables dev-only behaviour (`/dev-login`, `create_all`), unset or anything else is production |
 | `SECRET_KEY` | `config.py` | Required in production; obvious placeholders are rejected |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `config.py` | `ADMIN_PASSWORD` required in production; placeholders rejected |
 | `DATABASE_URL` | `config.py` (production) | Default is `backend/instance/prod_users.db`; `deploy.yml` writes the same path |
 | `DEV_DATABASE_URI` | `config.py` (development) | Optional dev override |
 | `WEBHOOK_SECRET` | `routes/api_webhooks.py` | Webhook calls are rejected (and logged) while unset; a production boot without it logs a warning |
@@ -288,7 +287,8 @@ sudo systemctl reload nginx
   agent-written code can read `OPENAI_API_KEY` and that job's read-only token (never the personal
   access token): the owner-only trigger is the protection, and the OpenAI key needs a spending limit.
 
-GitHub Secrets used: `EC2_USERNAME`, `EC2_SSH_KEY`, `SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`,
+GitHub Secrets used: `EC2_USERNAME`, `EC2_SSH_KEY`, `SECRET_KEY`, `ADMIN_USERNAME` and `ADMIN_PASSWORD`
+(written to `.env` but not read by the app),
 `WEBHOOK_SECRET`, `OPENAI_API_KEY`, the `COGNITO_*` values, `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY` (also used for the S3 sync), the `AWS_SES_*`, `SES_SENDER_EMAIL` and
 `ADMIN_EMAIL_ADDRESS` values, and `MY_WORKFLOW_TOKEN` (personal access token, `ai-coder.yml`).
