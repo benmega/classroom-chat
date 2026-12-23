@@ -174,14 +174,10 @@ const AdminTests = () => {
         try {
             await deleteAttempt(row.id);
             setResults((prev) => prev.filter((r) => r.id !== row.id));
-            setQuizzes((prev) => prev.map((q) => {
-                if (q.slug !== row.quiz?.slug) return q;
-                return {
-                    ...q,
-                    attempt_count: Math.max(0, q.attempt_count - 1),
-                    submitted_count: row.status === 'submitted' ? Math.max(0, q.submitted_count - 1) : q.submitted_count,
-                };
-            }));
+            // The counts and the average are worked out by the server, so read the list again
+            listAdminQuizzes()
+                .then((data) => setQuizzes(data?.quizzes || []))
+                .catch((error) => toast.error(getErrorMessage(error, 'Failed to load tests')));
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to delete'));
         } finally {

@@ -62,7 +62,7 @@ const useServer = ({ quizzes = QUIZZES, results = RESULTS, onResults } = {}) => 
             return envelope({ results: results.filter((r) => (!params.quiz || r.quiz.slug === params.quiz)
                 && (!params.status || r.status === params.status)) });
         }),
-        http.get('*/api/quizzes/admin', () => envelope({ quizzes })),
+        http.get('*/api/quizzes/admin', () => envelope({ quizzes: typeof quizzes === 'function' ? quizzes() : quizzes })),
     );
 };
 
@@ -512,9 +512,9 @@ describe('AdminTests', () => {
     });
 
     describe('delete', () => {
-        it('asks first and deletes the result once confirmed, updating the counts', async () => {
-            useServer();
+        it('asks first and deletes the result once confirmed, updating the counts and average', async () => {
             const deleted = [];
+            useServer({ quizzes: () => (deleted.length ? [makeQuiz({ attempt_count: 1, submitted_count: 1, average_percent: 42 })] : QUIZZES) });
             server.use(http.delete('*/api/quizzes/admin/attempts/:id', ({ params }) => {
                 deleted.push(params.id);
                 return envelope({ deleted: Number(params.id) });
@@ -536,21 +536,8 @@ describe('AdminTests', () => {
             await waitFor(() => expect(within(table).queryByText('Ana B')).not.toBeInTheDocument());
             expect(deleted).toEqual(['101']);
             expect(within(table).getByText('bo')).toBeInTheDocument();
+            await waitFor(() => expect(within(rowFor(tests, 'CS 6-8')).getByText('42%')).toBeInTheDocument());
             expect(within(rowFor(tests, 'CS 6-8')).getAllByRole('cell')[2]).toHaveTextContent('1');
-        });
-
-        it('keeps the submitted count when an in-progress attempt is deleted', async () => {
-            useServer({ quizzes: [makeQuiz({ slug: 'cs-9-11', title: 'CS 9-11', attempt_count: 1, submitted_count: 4 })] });
-            server.use(http.delete('*/api/quizzes/admin/attempts/:id', ({ params }) => envelope({ deleted: Number(params.id) })));
-            renderPage();
-            const tests = await testsTable();
-            const table = await resultsTable();
-
-            await userEvent.click(within(table).getByRole('button', { name: 'Delete: bo, CS 9-11' }));
-            await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
-
-            await waitFor(() => expect(within(table).queryByText('bo')).not.toBeInTheDocument());
-            expect(within(rowFor(tests, 'CS 9-11')).getAllByRole('cell')[2]).toHaveTextContent('4');
         });
 
         it('does nothing when the confirmation is cancelled', async () => {
