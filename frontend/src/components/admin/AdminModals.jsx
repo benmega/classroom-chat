@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Key, Copy, RefreshCw, HelpCircle, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
@@ -6,6 +6,28 @@ import SmartImage from '../common/SmartImage';
 import ConnectionQr from './ConnectionQr';
 import DuckIcon from '../Icons/DuckIcon';
 import { getApiUrl } from '../../utils/apiUrl';
+
+// Ties an invalid field to its message: spread on the field, and render <FieldError> with the same id.
+const invalidProps = (id, error) => (error ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } : {});
+
+const FieldError = ({ id, error }) => (
+    <span id={`${id}-error`} className="error-message" role="alert">{error}</span>
+);
+
+// The validated modal form: a rejected submit moves focus to the first invalid field.
+const ValidatedForm = ({ onSubmit, formErrors, children }) => {
+    const formRef = useRef(null);
+
+    useEffect(() => {
+        formRef.current?.querySelector('[aria-invalid="true"]')?.focus();
+    }, [formErrors]);
+
+    return (
+        <form ref={formRef} onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
+            {children}
+        </form>
+    );
+};
 
 export const CreateUserModal = ({ isOpen, onClose, onSubmit, formErrors = {}, loading, defaultRole = 'student' }) => {
     const [showPassword, setShowPassword] = useState(false);
@@ -24,7 +46,7 @@ export const CreateUserModal = ({ isOpen, onClose, onSubmit, formErrors = {}, lo
 
     return (
     <Modal isOpen={isOpen} onClose={onClose} title="Create New User">
-        <form onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
+        <ValidatedForm onSubmit={onSubmit} formErrors={formErrors}>
             <div className="form-group">
                 <label htmlFor="create-user-role">Role</label>
                 <select
@@ -42,9 +64,9 @@ export const CreateUserModal = ({ isOpen, onClose, onSubmit, formErrors = {}, lo
             </div>
             <div className={`form-group ${formErrors.username ? 'has-error' : ''}`}>
                 <label htmlFor="input-13">Username</label>
-                <input id="input-13" type="text" name="username" placeholder="lowercase_only" />
+                <input id="input-13" {...invalidProps("input-13", formErrors.username)} type="text" name="username" placeholder="lowercase_only" />
                 {formErrors.username ? (
-                    <span className="error-message">{formErrors.username}</span>
+                    <FieldError id="input-13" error={formErrors.username} />
                 ) : (
                     <small>3-30 chars, lowercase, numbers, or underscores.</small>
                 )}
@@ -52,7 +74,7 @@ export const CreateUserModal = ({ isOpen, onClose, onSubmit, formErrors = {}, lo
             <div className={`form-group ${formErrors.password ? 'has-error' : ''}`}>
                 <label htmlFor="input-22">Initial Password</label>
                 <div className="pos-rel">
-                    <input id="input-22" 
+                    <input id="input-22" {...invalidProps("input-22", formErrors.password)}
                         type={showPassword ? "text" : "password"} 
                         name="password" 
                         className="pr-2-5rem"
@@ -67,7 +89,7 @@ export const CreateUserModal = ({ isOpen, onClose, onSubmit, formErrors = {}, lo
                         {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                     </button>
                 </div>
-                {formErrors.password && <span className="error-message">{formErrors.password}</span>}
+                {formErrors.password && <FieldError id="input-22" error={formErrors.password} />}
             </div>
             {role === 'student' ? (
                 <div className="form-group">
@@ -80,14 +102,14 @@ export const CreateUserModal = ({ isOpen, onClose, onSubmit, formErrors = {}, lo
             <button type="submit" className="btn-primary" disabled={loading}>
                 {loading ? 'Creating...' : 'Create User'}
             </button>
-        </form>
+        </ValidatedForm>
     </Modal>
     );
 };
 
 export const AdjustDucksModal = ({ isOpen, onClose, onSubmit, user, users, formErrors, loading }) => (
     <Modal isOpen={isOpen} onClose={onClose} title="Adjust Duck Balance">
-        <form onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
+        <ValidatedForm onSubmit={onSubmit} formErrors={formErrors}>
             <div className="form-group">
                 {user
                     ? <div id="adjust-ducks-user-label" className="form-label">Target User</div>
@@ -119,9 +141,9 @@ export const AdjustDucksModal = ({ isOpen, onClose, onSubmit, user, users, formE
             </div>
             <div className={`form-group ${formErrors.amount ? 'has-error' : ''}`}>
                 <label htmlFor="input-83">Adjustment Amount</label>
-                <input id="input-83" type="number" name="amount" step="any" placeholder="e.g. 10 or -5" />
+                <input id="input-83" {...invalidProps("input-83", formErrors.amount)} type="number" name="amount" step="any" placeholder="e.g. 10 or -5" />
                 {formErrors.amount ? (
-                    <span className="error-message">{formErrors.amount}</span>
+                    <FieldError id="input-83" error={formErrors.amount} />
                 ) : (
                     <small>Positive to add, negative to subtract.</small>
                 )}
@@ -129,13 +151,13 @@ export const AdjustDucksModal = ({ isOpen, onClose, onSubmit, user, users, formE
             <button type="submit" className="btn-primary" disabled={loading}>
                 {loading ? 'Applying...' : 'Apply Adjustment'}
             </button>
-        </form>
+        </ValidatedForm>
     </Modal>
 );
 
 export const AdjustPacketsModal = ({ isOpen, onClose, onSubmit, user, users, formErrors, loading }) => (
     <Modal isOpen={isOpen} onClose={onClose} title="Adjust Packets Balance">
-        <form onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
+        <ValidatedForm onSubmit={onSubmit} formErrors={formErrors}>
             <div className="form-group">
                 {user
                     ? <div id="adjust-packets-user-label" className="form-label">Target User</div>
@@ -167,9 +189,9 @@ export const AdjustPacketsModal = ({ isOpen, onClose, onSubmit, user, users, for
             </div>
             <div className={`form-group ${formErrors.amount ? 'has-error' : ''}`}>
                 <label htmlFor="input-129">Adjustment Amount</label>
-                <input id="input-129" type="number" name="amount" step="any" placeholder="e.g. 10 or -5" />
+                <input id="input-129" {...invalidProps("input-129", formErrors.amount)} type="number" name="amount" step="any" placeholder="e.g. 10 or -5" />
                 {formErrors.amount ? (
-                    <span className="error-message">{formErrors.amount}</span>
+                    <FieldError id="input-129" error={formErrors.amount} />
                 ) : (
                     <small>Positive to add, negative to subtract.</small>
                 )}
@@ -177,7 +199,7 @@ export const AdjustPacketsModal = ({ isOpen, onClose, onSubmit, user, users, for
             <button type="submit" className="btn-primary" disabled={loading}>
                 {loading ? 'Applying...' : 'Apply Adjustment'}
             </button>
-        </form>
+        </ValidatedForm>
     </Modal>
 );
 
@@ -187,7 +209,7 @@ export const ResetPasswordModal = ({ isOpen, onClose, onSubmit, user, formErrors
 
     return (
     <Modal isOpen={isOpen} onClose={onClose} title="Reset User Password">
-        <form onSubmit={onSubmit} className="admin-form admin-modal-form" noValidate>
+        <ValidatedForm onSubmit={onSubmit} formErrors={formErrors}>
             <div className="form-group">
                 <label htmlFor="input-178">User</label>
                 <input id="input-178" type="text" name="username" value={user?.username || ''} readOnly className="readonly" />
@@ -195,7 +217,7 @@ export const ResetPasswordModal = ({ isOpen, onClose, onSubmit, user, formErrors
             <div className={`form-group ${formErrors.new_password ? 'has-error' : ''}`}>
                 <label htmlFor="input-182">New Password</label>
                 <div className="pos-rel">
-                    <input id="input-182" 
+                    <input id="input-182" {...invalidProps("input-182", formErrors.new_password)}
                         type={showNewPassword ? "text" : "password"} 
                         name="new_password" 
                         className="pr-2-5rem"
@@ -210,12 +232,12 @@ export const ResetPasswordModal = ({ isOpen, onClose, onSubmit, user, formErrors
                         {showNewPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                     </button>
                 </div>
-                {formErrors.new_password && <span className="error-message">{formErrors.new_password}</span>}
+                {formErrors.new_password && <FieldError id="input-182" error={formErrors.new_password} />}
             </div>
             <div className={`form-group ${formErrors.confirm_password ? 'has-error' : ''}`}>
                 <label htmlFor="input-201">Confirm Password</label>
                 <div className="pos-rel">
-                    <input id="input-201" 
+                    <input id="input-201" {...invalidProps("input-201", formErrors.confirm_password)}
                         type={showConfirmPassword ? "text" : "password"} 
                         name="confirm_password" 
                         className="pr-2-5rem"
@@ -230,12 +252,12 @@ export const ResetPasswordModal = ({ isOpen, onClose, onSubmit, user, formErrors
                         {showConfirmPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                     </button>
                 </div>
-                {formErrors.confirm_password && <span className="error-message">{formErrors.confirm_password}</span>}
+                {formErrors.confirm_password && <FieldError id="input-201" error={formErrors.confirm_password} />}
             </div>
             <button type="submit" className="btn-warning" disabled={loading}>
                 {loading ? 'Resetting...' : 'Reset Password'}
             </button>
-        </form>
+        </ValidatedForm>
     </Modal>
     );
 };
