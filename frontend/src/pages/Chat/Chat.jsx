@@ -39,6 +39,7 @@ const Chat = ({ filterClassroomId = null }) => {
     setShowEmojiPicker,
     classrooms,
     users,
+    contextLoading,
     isGlobal,
     setIsGlobal,
     targetLive,
@@ -66,6 +67,23 @@ const Chat = ({ filterClassroomId = null }) => {
   } = useFeedLogic(filterClassroomId);
 
   const fileInputRef = React.useRef(null);
+  const emojiToggleRef = React.useRef(null);
+  const emojiDialogRef = React.useRef(null);
+  const replyTargetId = React.useId();
+
+  // The emoji picker takes focus when it opens, and Escape closes it
+  useEffect(() => {
+    if (!showEmojiPicker) return undefined;
+    emojiDialogRef.current?.focus();
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setShowEmojiPicker(false);
+      // Back to the toggle, unless the user has already moved somewhere else
+      if (emojiPickerRef.current?.contains(document.activeElement)) emojiToggleRef.current?.focus();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [showEmojiPicker, setShowEmojiPicker, emojiPickerRef]);
 
   const [isArcadeModalOpen, setIsArcadeModalOpen] = useState(false);
   const [sandboxStatusMap, setSandboxStatusMap] = useState({});
@@ -78,19 +96,20 @@ const Chat = ({ filterClassroomId = null }) => {
   }, [filterClassroomId, classrooms]);
 
   useEffect(() => {
-    if (targetClassroomIds.length === 0) return;
+    // The context may still bring the status, so nothing is asked for before it has answered
+    if (contextLoading || targetClassroomIds.length === 0) return;
     let isMounted = true;
 
-    classrooms?.forEach((c) => {
-      if (targetClassroomIds.includes(String(c.id)) && c.sandbox_active !== undefined) {
+    targetClassroomIds.forEach((cid) => {
+      const known = classrooms?.find((c) => String(c.id) === cid)?.sandbox_active;
+      if (known !== undefined) {
         setSandboxStatusMap(prev => ({
           ...prev,
-          [String(c.id)]: Boolean(c.sandbox_active)
+          [cid]: Boolean(known)
         }));
+        return;
       }
-    });
 
-    targetClassroomIds.forEach((cid) => {
       client.get(`/api/classrooms/${cid}/sandbox-status`)
         .then((res) => {
           if (isMounted && res?.data) {
@@ -108,7 +127,7 @@ const Chat = ({ filterClassroomId = null }) => {
     return () => {
       isMounted = false;
     };
-  }, [targetClassroomIds, classrooms]);
+  }, [targetClassroomIds, classrooms, contextLoading]);
 
   const activeSandboxClassroomId = React.useMemo(() => {
     if (filterClassroomId) {
@@ -275,7 +294,7 @@ const Chat = ({ filterClassroomId = null }) => {
                 )}
                 {replyTo && !file && (
                   <div className="reply-bar">
-                    <div className="reply-bar-content">
+                    <div className="reply-bar-content" id={replyTargetId}>
                       <span className="reply-quote-author">Replying to {replyTo.user_name || 'Unknown'}</span>
                       <span className="reply-quote-text">{replyTo.content}</span>
                     </div>
@@ -292,6 +311,7 @@ const Chat = ({ filterClassroomId = null }) => {
                   placeholder={cooldown > 0 ? `Please wait ${cooldown}s...` : (file ? `Add a note for your submission...` : `What's on your mind, ${user?.nickname || user?.username || 'Student'}?`)}
                   className="feed-input-field"
                   aria-label="Write a message"
+                  aria-describedby={replyTo && !file ? replyTargetId : undefined}
                   rows={2}
                   maxLength={user?.role === 'admin' ? 4000 : 500}
                   readOnly={cooldown > 0}
@@ -381,6 +401,7 @@ const Chat = ({ filterClassroomId = null }) => {
                     </button>
                     <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
                         <button
+                          ref={emojiToggleRef}
                           type="button"
                           className="toolbar-btn"
                           onClick={() => setShowEmojiPicker(!showEmojiPicker)}
@@ -393,7 +414,7 @@ const Chat = ({ filterClassroomId = null }) => {
                           <Smile size={20} color={showEmojiPicker ? "var(--primary-color)" : "inherit"} />
                         </button>
                         {showEmojiPicker && (
-                          <div className="emoji-picker-container emoji-picker-container-absolute" role="dialog" aria-label="Emoji picker">
+                          <div ref={emojiDialogRef} tabIndex={-1} className="emoji-picker-container emoji-picker-container-absolute" role="dialog" aria-label="Emoji picker">
                             <React.Suspense fallback={<div>Loading emojis...</div>}>
                               <EmojiPicker
                                 onEmojiClick={onEmojiClick}
@@ -414,7 +435,11 @@ const Chat = ({ filterClassroomId = null }) => {
                     >
                       <Send size={18} /> <span className={cooldown > 0 ? 'send-wait' : 'send-label'}>{cooldown > 0 ? `Wait (${cooldown}s)` : 'Post'}</span>
                     </button>
-                    <span className="sr-only" role="status">{cooldown > 0 ? 'Wait to post again' : ''}</span>
+                    <span className="sr-only" role="status">
+                      {replyTo && !file
+                        ? `Replying to ${replyTo.user_name || 'Unknown'}: ${replyTo.content}`
+                        : (cooldown > 0 ? 'Wait to post again' : '')}
+                    </span>
                   </div>
                 </div>
             </div>

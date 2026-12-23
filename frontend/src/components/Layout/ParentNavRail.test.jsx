@@ -31,6 +31,14 @@ describe('ParentNavRail', () => {
         expect(await screen.findByRole('link', { name: "Alice's Report" })).toBeInTheDocument();
     });
 
+    it('is a named navigation landmark holding the links', async () => {
+        renderRail();
+
+        const rail = screen.getByRole('navigation', { name: 'Main' });
+        expect(rail).toContainElement(await screen.findByRole('link', { name: "Alice's Report" }));
+        expect(rail).toContainElement(screen.getByRole('link', { name: 'Dashboard' }));
+    });
+
     it('follows a child linked or removed elsewhere without a reload', async () => {
         renderRail();
         await screen.findByRole('link', { name: "Alice's Report" });

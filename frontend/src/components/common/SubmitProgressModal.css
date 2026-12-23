@@ -27,6 +27,13 @@
     border-color: var(--primary-color);
 }
 
+.submit-helper-name {
+    max-width: 16ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* Compact popover variant: the decorative top accent bar below clashes with the
    input's own border (mismatched thickness/radius at the top corners), so it's
    suppressed here in favor of a single continuous border on the input itself. */
@@ -346,10 +353,24 @@
     }
 
     .submit-helper-btn {
-        width: 44px !important;
+        min-width: 44px !important;
         height: 44px !important;
         top: 0.75rem !important;
         right: 0.75rem !important;
+    }
+
+    /* Beside the link field there is only room for a narrow button, so the name sits under the icon */
+    .submit-helper-btn {
+        max-width: 3.5rem;
+        flex-direction: column;
+        gap: 0 !important;
+        padding: 0 4px !important;
+        border-radius: var(--radius-md) !important;
+    }
+
+    .submit-helper-name {
+        max-width: 100%;
+        font-size: 0.65rem;
     }
 
     .submit-cert-note,

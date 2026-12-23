@@ -24,6 +24,21 @@ const isCsrfFailure = (error) => {
   return typeof text === 'string' && /csrf/i.test(text);
 };
 
+// A request with responseType 'blob' gets its error body as a Blob too. Read it back into the JSON or
+// text the server sent, so it can be classified and the call site can show the server's reason.
+const readBlobError = (blob) => new Promise((resolve) => {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      resolve(JSON.parse(reader.result));
+    } catch {
+      resolve(reader.result);
+    }
+  };
+  reader.onerror = () => resolve(blob);
+  reader.readAsText(blob);
+});
+
 const client = axios.create({
   baseURL: getApiBaseUrl(),
   timeout: DEFAULT_TIMEOUT_MS,
@@ -62,7 +77,10 @@ client.interceptors.request.use((config) => {
 
 client.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    if (error.response?.data instanceof Blob) {
+      error.response.data = await readBlobError(error.response.data);
+    }
     if (error.response && error.response.status === 401) {
       // Avoid redirect loops if we are already on a sign-in page
       if (!isGuestPath(window.location.pathname)) {

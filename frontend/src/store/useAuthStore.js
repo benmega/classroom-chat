@@ -57,6 +57,9 @@ const signIn = (set, data) => {
   };
 };
 
+// Counts sign-ins and sign-outs, so an answer can be matched to the session it was asked for
+let sessionGeneration = 0;
+
 const useAuthStore = create((set, get) => ({
   user: null,
   isAuthenticated: false,
@@ -99,11 +102,11 @@ const useAuthStore = create((set, get) => ({
   // about the session, and a session that really ended is already cleared by the 401 interceptor.
   // A server that answers "not logged in" is a real answer, so that one still signs the user out.
   refreshUser: async () => {
-    const wasAuthenticated = get().isAuthenticated;
+    const askedIn = sessionGeneration;
     try {
       const session = sessionFromStatus(await fetchAuthStatus());
       // The session changed while the request was out (a logout, a login): this answer is about the old one
-      if (get().isAuthenticated !== wasAuthenticated) return;
+      if (sessionGeneration !== askedIn) return;
       set(session);
     } catch (error) {
       console.warn('Could not refresh the user; keeping the current session', error);
@@ -197,6 +200,9 @@ const useAuthStore = create((set, get) => ({
 // failed auth check, a login), the old socket must go: after a login the next one is opened with the
 // new cookies, and a socket the server refused while the visitor was anonymous is never reused.
 useAuthStore.subscribe((state, prev) => {
+  if (prev.isAuthenticated !== state.isAuthenticated || prev.user?.id !== state.user?.id) {
+    sessionGeneration += 1;
+  }
   if (prev.isAuthenticated !== state.isAuthenticated) {
     resetSocket();
     setParentChildren([]);

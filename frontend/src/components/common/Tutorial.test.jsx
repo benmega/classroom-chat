@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Tutorial from './Tutorial';
 import useAuthStore from '../../store/useAuthStore';
@@ -19,7 +19,7 @@ const addElement = (html, rect = ZERO_RECT) => {
     return el;
 };
 
-const renderTutorial = (path = '/') => render(
+const renderTutorial = (path = '/chat') => render(
     <MemoryRouter initialEntries={[path]}>
         <Tutorial />
     </MemoryRouter>
@@ -64,7 +64,7 @@ describe('Tutorial', () => {
     });
 
     it('renders nothing before the delay has passed and for users who have seen it', async () => {
-        renderTutorial('/');
+        renderTutorial();
         expect(document.querySelector('.spotlight-overlay')).toBeNull();
 
         act(() => { useAuthStore.setState({ user: { id: 1, role: 'student', has_seen_tutorial: true } }); });
@@ -72,13 +72,49 @@ describe('Tutorial', () => {
         expect(document.querySelector('.spotlight-overlay')).toBeNull();
     });
 
-    it('stays closed off the tutorial path and when signed out', async () => {
-        renderTutorial('/shop');
+    // Where sign-in and the landing page actually send students.
+    it.each(['/chat', '/course-progress/student1'])('opens for a new student on %s', async (path) => {
+        await openTutorial(path);
+
+        expect(title()).toBe('Welcome!');
+    });
+
+    it('stays closed during a test and when signed out', async () => {
+        renderTutorial('/tests/some-test');
         await act(async () => { vi.advanceTimersByTime(2000); });
         expect(document.querySelector('.spotlight-overlay')).toBeNull();
 
         act(() => { useAuthStore.setState({ user: null }); });
         await act(async () => { vi.advanceTimersByTime(2000); });
+        expect(document.querySelector('.spotlight-overlay')).toBeNull();
+    });
+
+    it.each(['admin', 'observer'])('does not open for an %s', async (role) => {
+        useAuthStore.setState({ user: { id: 3, role, has_seen_tutorial: false } });
+        renderTutorial();
+        await act(async () => { vi.advanceTimersByTime(2000); });
+
+        expect(document.querySelector('.spotlight-overlay')).toBeNull();
+    });
+
+    it('stays closed on later pages when recording that it was seen failed', async () => {
+        const Elsewhere = () => {
+            const navigate = useNavigate();
+            return <button type="button" data-testid="go" onClick={() => navigate('/shop')}>Shop</button>;
+        };
+        // completeTutorial is a stub here, so has_seen_tutorial stays false as after a failed request.
+        render(
+            <MemoryRouter initialEntries={['/chat']}>
+                <Tutorial />
+                <Elsewhere />
+            </MemoryRouter>
+        );
+        await act(async () => { vi.advanceTimersByTime(1000); });
+        await act(async () => { fireEvent.click(screen.getByLabelText('Close tutorial')); });
+
+        await act(async () => { fireEvent.click(screen.getByTestId('go')); });
+        await act(async () => { vi.advanceTimersByTime(2000); });
+
         expect(document.querySelector('.spotlight-overlay')).toBeNull();
     });
 
@@ -312,7 +348,7 @@ describe('Tutorial', () => {
 
         it('returns focus to the element that had it before the tour opened', async () => {
             const trigger = addElement('<button id="before-tour">Menu</button>', rectAt(0, 0, 10, 10));
-            renderTutorial('/');
+            renderTutorial();
             trigger.focus();
             await act(async () => { vi.advanceTimersByTime(1000); });
             await act(async () => { vi.advanceTimersByTime(20); });

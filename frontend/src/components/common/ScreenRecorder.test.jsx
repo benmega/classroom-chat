@@ -262,3 +262,44 @@ describe('ScreenRecorder start and close', () => {
         return waitFor(() => expect(props.onClose).toHaveBeenCalled());
     });
 });
+
+describe('ScreenRecorder accessibility', () => {
+    it('says which corner and shape are chosen', () => {
+        renderRecorder();
+        const corner = (name) => screen.getByRole('button', { name: `Position overlay ${name}` });
+
+        expect(corner('bottom-left')).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(corner('top-right'));
+        expect(corner('top-right')).toHaveAttribute('aria-pressed', 'true');
+        expect(corner('bottom-left')).toHaveAttribute('aria-pressed', 'false');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Change camera shape, now circle' }));
+        expect(screen.getByRole('button', { name: 'Change camera shape, now rectangle' })).toBeInTheDocument();
+    });
+
+    it('keeps focus in the dialog when the stage changes', async () => {
+        renderRecorder();
+        const record = screen.getByRole('button', { name: 'RECORD' });
+        record.focus();
+        fireEvent.click(record);
+
+        expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
+        // No screen capture here, so the start fails and the setup panel comes back
+        await waitFor(() => expect(screen.getByRole('button', { name: 'RECORD' })).toHaveFocus());
+    });
+
+    it('announces the recording status in a live region', async () => {
+        renderRecorder();
+        const status = screen.getByRole('status');
+        expect(status).toBeEmptyDOMElement();
+
+        const getDisplayMedia = vi.fn(() => new Promise(() => {}));
+        Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getDisplayMedia } });
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'RECORD' }));
+            await waitFor(() => expect(status).toHaveTextContent('Initializing...'));
+        } finally {
+            delete navigator.mediaDevices;
+        }
+    });
+});

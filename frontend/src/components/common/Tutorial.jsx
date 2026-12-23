@@ -81,6 +81,8 @@ const Tutorial = () => {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [spotlightRect, setSpotlightRect] = useState(null);
   const cardRef = useRef(null);
+  // Closed once is closed, even if recording it on the server failed.
+  const closedForRef = useRef(null);
   const titleId = useId();
   const location = useLocation();
   const { user, completeTutorial } = useAuthStore();
@@ -93,13 +95,14 @@ const Tutorial = () => {
   const slideIndex = Math.min(currentSlide, visibleSlides.length - 1);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || closedForRef.current === user.id) return;
     
     // Check path based on role
     if (isParent) {
         if (location.pathname !== '/parent/dashboard') return;
     } else {
-        if (location.pathname !== '/') return;
+        // Students land on different pages after signing in, so any page will do, except a test.
+        if (user.role !== 'student' || location.pathname.startsWith('/tests')) return;
     }
 
     if (!user.has_seen_tutorial) {
@@ -116,6 +119,7 @@ const Tutorial = () => {
     if (user && !user.has_seen_tutorial) {
       completeTutorial();
     }
+    closedForRef.current = user?.id;
     setIsOpen(false);
   }, [user, completeTutorial]);
 

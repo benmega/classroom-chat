@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi } from 'vitest';
 import DesktopNavRail from './DesktopNavRail';
@@ -81,5 +81,14 @@ describe('DesktopNavRail accessible names', () => {
             expect(name).toBeTruthy();
         });
         expect(document.querySelector('a[data-tooltip="Chat"]')).toHaveAttribute('aria-label', 'Chat');
+    });
+});
+
+describe('DesktopNavRail landmark', () => {
+    it('is a named navigation landmark holding every link', () => {
+        renderRail({ role: 'admin' });
+
+        const rail = screen.getByRole('navigation', { name: 'Main' });
+        screen.getAllByRole('link').forEach((link) => expect(rail).toContainElement(link));
     });
 });

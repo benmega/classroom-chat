@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SandboxArcadeModal from './SandboxArcadeModal';
 import client from '../../api/client';
@@ -104,6 +104,23 @@ describe('SandboxArcadeModal Component', () => {
 
     expect(screen.queryByText(/open in new tab/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /back to games/i })).not.toBeInTheDocument();
+  });
+
+  it('refetches for a new class without celebrating again, ignoring the late answer for the old one', async () => {
+    let answerFirst;
+    client.get
+      .mockReturnValueOnce(new Promise((resolve) => { answerFirst = resolve; }))
+      .mockResolvedValueOnce({ data: { games: [{ id: 'b', game_name: 'Class B Game', game_url: 'https://example.com/b' }] } });
+
+    const { rerender } = render(<SandboxArcadeModal isOpen={true} onClose={vi.fn()} classId="classA" />);
+    rerender(<SandboxArcadeModal isOpen={true} onClose={vi.fn()} classId="classB" />);
+    expect(await screen.findByText('Class B Game')).toBeInTheDocument();
+
+    await act(async () => answerFirst({ data: mockGamesData }));
+
+    expect(screen.getByText('Class B Game')).toBeInTheDocument();
+    expect(screen.queryByText('Dungeon Crawler')).not.toBeInTheDocument();
+    expect(confetti).toHaveBeenCalledTimes(1);
   });
 
   it('handles empty games list gracefully', async () => {

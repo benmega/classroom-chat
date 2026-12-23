@@ -166,7 +166,7 @@ const AdminLayout = ({ children }) => {
                 </button>
 
                 {/* Nav items — center section */}
-                <div className="admin-rail-center">
+                <nav className="admin-rail-center" aria-label="Admin">
                     <span className="admin-nav-group-label mobile-only">Management</span>
 
                     {navItems.map((item) => {
@@ -219,7 +219,7 @@ const AdminLayout = ({ children }) => {
                             </div>
                         );
                     })}
-                </div>
+                </nav>
 
                 {/* Bottom section — logout */}
                 <div className="admin-rail-bottom">

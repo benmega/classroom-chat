@@ -53,7 +53,13 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
         const handleKeyDown = (e) => {
             // The helper modal handles its own Escape key; don't also close the outer popover
             if (showHelperModal) return;
-            if (e.key === 'Escape') onClose();
+            if (e.key !== 'Escape') return;
+            // The focused field goes away with the popover: hand focus back to the button that opened it.
+            // Not if the user has already moved somewhere else on the page.
+            const active = document.activeElement;
+            const wasInside = !active || active === document.body || popoverRef.current?.contains(active);
+            onClose();
+            if (wasInside) document.getElementById('claim-ducks-btn')?.focus();
         };
         const handleClickOutside = (e) => {
             // Helper modal renders via portal outside popoverRef; ignore clicks while it's open
@@ -197,19 +203,23 @@ const SubmitProgressModal = ({ isOpen, onClose, onUrlChange }) => {
                         background: 'var(--surface-primary)',
                         border: '1px solid var(--border-subtle)',
                         boxShadow: 'var(--shadow-sm)',
-                        borderRadius: '50%',
-                        width: '32px',
+                        borderRadius: helpers ? '999px' : '50%',
+                        minWidth: '32px',
                         height: '32px',
                         cursor: 'pointer',
                         color: helpers ? 'var(--primary-color)' : 'var(--text-muted)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        gap: '6px',
+                        padding: helpers ? '0 10px' : 0,
                         zIndex: 1002
                     }}
                     title={helpers ? `Helper: ${helpers}` : "Tag a helper"}
+                    aria-label={helpers ? `Helper: ${helpers}` : "Tag a helper"}
                 >
                     <Users size={16} />
+                    {helpers && <span className="submit-helper-name">{helpers}</span>}
                 </button>
 
                 <Modal

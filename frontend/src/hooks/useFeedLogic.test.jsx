@@ -128,6 +128,21 @@ describe('useFeedLogic', () => {
       expect(result.current.messages).toEqual([]);
     });
 
+    it('shows the messages without waiting for the context', async () => {
+      let answerContext;
+      client.get.mockImplementation((url) => (url === CONTEXT_URL
+        ? new Promise((resolve) => { answerContext = resolve; })
+        : Promise.resolve({ data: { messages: [msg(1)] } })));
+
+      const { result } = await mountFeed();
+
+      expect(result.current.messages).toEqual([msg(1)]);
+      expect(result.current.contextLoading).toBe(true);
+      await act(async () => answerContext({ data: { classrooms: [{ id: 'a', name: 'A' }] } }));
+      expect(result.current.contextLoading).toBe(false);
+      expect(result.current.classrooms).toHaveLength(1);
+    });
+
     it('still loads the feed when the context cannot be loaded', async () => {
       client.get.mockImplementation((url) => {
         if (url === CONTEXT_URL) return Promise.reject(new Error('context down'));
@@ -938,6 +953,27 @@ describe('useFeedLogic', () => {
         const [first, second] = client.post.mock.calls.map(([, body]) => body.get('client_request_id'));
         expect(first).toMatch(/^[A-Za-z0-9-]{8,64}$/);
         expect(second).toBe(first);
+      });
+
+      it('keeps a file, note and reply started while the upload was running', async () => {
+        let finishUpload;
+        client.post.mockReturnValue(new Promise((resolve) => { finishUpload = resolve; }));
+        const next = new File(['pdf'], 'more.pdf', { type: 'application/pdf' });
+        const { result } = await mountFeed();
+        typeMessage(result, 'first one');
+        act(() => result.current.setFile(file));
+        let upload;
+        act(() => { upload = result.current.handleSendMessage(); });
+
+        act(() => result.current.setFile(next));
+        typeMessage(result, 'and this one');
+        act(() => result.current.startReply(msg(7)));
+        await act(async () => { finishUpload({ data: {} }); await upload; });
+
+        expect(result.current.file).toBe(next);
+        expect(result.current.newMessage).toBe('and this one');
+        expect(result.current.replyTo).toEqual(msg(7));
+        expect(result.current.isSending).toBe(false);
       });
 
       it('keeps the file and the note when the upload fails', async () => {

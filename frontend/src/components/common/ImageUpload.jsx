@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useId } from 'react';
 import axios from '../../api/client';
 import { Upload, X, CheckCircle, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -34,6 +34,7 @@ const ImageUpload = ({
   const [progress, setProgress] = useState(0);
   const [success, setSuccess] = useState(false);
   const fileInputRef = useRef(null);
+  const hintId = useId();
   const abortControllerRef = useRef(null);
   const isMountedRef = useRef(true);
   // The image that is actually stored: a failed upload puts the preview back to it
@@ -190,6 +191,7 @@ const ImageUpload = ({
           accept="image/*"
           className="sr-only"
           aria-label={label}
+          aria-describedby={hintId}
         />
         
         {preview ? (
@@ -200,6 +202,7 @@ const ImageUpload = ({
               className="preview-img" 
               fallbackType="project"
             />
+            <span id={hintId} className="sr-only">{secondaryLabel}</span>
             <div className="preview-controls">
               {!isUploading && (
                 <button 
@@ -226,7 +229,7 @@ const ImageUpload = ({
               <Upload size={24} className="upload-icon" />
             </div>
             <p className="upload-text">{uploadText}</p>
-            <p className="upload-hint">{secondaryLabel}</p>
+            <p className="upload-hint" id={hintId}>{secondaryLabel}</p>
           </div>
         )}
 

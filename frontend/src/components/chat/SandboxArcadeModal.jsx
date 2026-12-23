@@ -19,25 +19,33 @@ const SandboxArcadeModal = ({ isOpen, onClose, classId }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  // Only the newest request may write: the class can change while an older one is still out
+  const latestRequestRef = useRef(0);
+
   const fetchGames = useCallback(async () => {
-    if (!classId) return;
+    const request = ++latestRequestRef.current;
+    if (!classId) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
       const res = await client.get(`/api/student/classrooms/${classId}/sandbox-games`);
-      if (res.data) {
+      if (request === latestRequestRef.current && res.data) {
         setGames(res.data.games || []);
         setHighestMilestone(res.data.highest_milestone || '');
       }
     } catch (err) {
       console.error('Failed to load sandbox games:', err);
+      if (request !== latestRequestRef.current) return;
       setError('Unable to load sandbox games right now.');
     } finally {
-      setIsLoading(false);
+      if (request === latestRequestRef.current) setIsLoading(false);
     }
   }, [classId]);
 
-  // Load sandbox games when opened & trigger celebration
+  // Celebrate once per opening, not again when the class changes underneath
   useEffect(() => {
     if (isOpen) {
       // Launch celebratory confetti burst
@@ -52,12 +60,12 @@ const SandboxArcadeModal = ({ isOpen, onClose, classId }) => {
       } catch (err) {
         console.error('Confetti trigger failed:', err);
       }
-
-      if (classId) {
-        fetchGames();
-      }
     }
-  }, [isOpen, classId, fetchGames]);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) fetchGames();
+  }, [isOpen, fetchGames]);
 
   // Escape, a Tab trap, focus in on open and back on the opener on close
   const dialogRef = useRef(null);

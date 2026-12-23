@@ -20,7 +20,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
     const { unreadCount, activityUnreadCount } = useAuthStore();
 
     return (
-        <aside className="desktop-nav-rail">
+        <nav className="desktop-nav-rail" aria-label="Main">
             <Link to="/chat" className="nav-rail-logo" data-tooltip="Classroom Chat">
                 <img src="/images/logo.png" alt="Classroom Chat Logo" />
             </Link>
@@ -181,7 +181,7 @@ const DesktopNavRail = ({ user, location, handleLogout }) => {
                     </button>
                 </div>
             </div>
-        </aside>
+        </nav>
     );
 };
 

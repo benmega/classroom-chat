@@ -14,7 +14,7 @@ const ParentNavRail = ({ user, handleLogout }) => {
     const isReportActive = (childId) => location.pathname === `/parent/report/${childId}`;
 
     return (
-        <aside className="desktop-nav-rail">
+        <nav className="desktop-nav-rail" aria-label="Main">
             {/* Logo */}
             <Link to={dashboardPath} className="nav-rail-logo" data-tooltip="Classroom Chat">
                 <img src="/images/logo.png" alt="Classroom Chat Logo" />
@@ -85,7 +85,7 @@ const ParentNavRail = ({ user, handleLogout }) => {
                     </button>
                 </div>
             </div>
-        </aside>
+        </nav>
     );
 };
 

@@ -168,6 +168,68 @@ describe('useProfile', () => {
         });
     });
 
+    describe('changing the slug', () => {
+        const showAda = async () => {
+            mockSlug = 'ada';
+            const hook = renderHook(() => useProfile());
+            await waitFor(() => expect(hook.result.current.profileData).toEqual(profile));
+            return hook;
+        };
+
+        it.each([[404, false], [500, true]])(
+            'drops the previous profile when the next one fails with a %i',
+            async (status, retryable) => {
+                client.get.mockResolvedValueOnce(ok()).mockRejectedValueOnce(httpError(status));
+                const { result, rerender } = await showAda();
+
+                mockSlug = 'gone';
+                rerender();
+
+                await waitFor(() => expect(result.current.isLoading).toBe(false));
+                expect(client.get).toHaveBeenLastCalledWith('/user/profile/gone');
+                expect(result.current.profileData).toBeNull();
+                expect(result.current.loadError).toBe(retryable);
+            },
+        );
+
+        it('ignores a slow response for the slug that was left', async () => {
+            let finishAda;
+            client.get
+                .mockReturnValueOnce(new Promise((resolve) => { finishAda = resolve; }))
+                .mockRejectedValueOnce(httpError(404));
+            mockSlug = 'ada';
+            const { result, rerender } = renderHook(() => useProfile());
+
+            mockSlug = 'gone';
+            rerender();
+            await waitFor(() => expect(result.current.isLoading).toBe(false));
+            await act(async () => { finishAda(ok()); });
+
+            expect(result.current.profileData).toBeNull();
+        });
+
+        it('does not refetch the slug that was left when an upload for it finishes late', async () => {
+            client.get.mockResolvedValue(ok());
+            const { result, rerender } = await showAda();
+            let finishUpload;
+            client.post.mockReturnValueOnce(new Promise((resolve) => { finishUpload = resolve; }));
+            let upload;
+            act(() => {
+                upload = result.current.handleFileUpload({ target: { files: [new File(['n'], 'n.txt')] } });
+            });
+
+            mockSlug = 'bea';
+            rerender();
+            await waitFor(() => expect(result.current.isLoading).toBe(false));
+            await act(async () => {
+                finishUpload({ data: { status: 'success' } });
+                await upload;
+            });
+
+            expect(client.get.mock.calls.map(([url]) => url)).toEqual(['/user/profile/ada', '/user/profile/bea']);
+        });
+    });
+
     describe('notes', () => {
         it('removes a deleted note from the profile', async () => {
             const { result } = await mountLoaded();

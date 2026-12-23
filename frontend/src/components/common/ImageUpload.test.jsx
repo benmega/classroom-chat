@@ -302,3 +302,15 @@ describe('ImageUpload Component', () => {
     });
   });
 });
+
+describe('ImageUpload limits', () => {
+  it('describes the file input with the type and size limit, with or without a preview', () => {
+    const { container, rerender } = render(<ImageUpload uploadUrl="/api/upload" />);
+    const input = () => container.querySelector('input[type="file"]');
+
+    expect(input()).toHaveAccessibleDescription('PNG, JPG, WebP or GIF (max. 10MB)');
+
+    rerender(<ImageUpload uploadUrl="/api/upload" initialImage="/images/test.jpg" />);
+    expect(input()).toHaveAccessibleDescription('PNG, JPG, WebP or GIF (max. 10MB)');
+  });
+});

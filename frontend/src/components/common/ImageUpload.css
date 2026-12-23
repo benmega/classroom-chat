@@ -265,8 +265,14 @@
     height: 40px;
     margin-bottom: 0;
   }
+  /* Off screen rather than display:none, so the file input it describes still reads it out */
   .upload-hint {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
   }
   .image-upload-container .image-preview-overlay {
     height: 140px;
