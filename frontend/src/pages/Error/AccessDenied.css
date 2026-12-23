@@ -1,6 +1,8 @@
 .access-denied-page {
   display: flex;
   flex-direction: column;
+  max-width: none;
+  margin: 0;
   justify-content: center;
   align-items: center;
   min-height: 100vh;

@@ -1,6 +1,8 @@
 .server-offline-container {
   display: flex;
   flex-direction: column;
+  max-width: none;
+  margin: 0;
   align-items: center;
   justify-content: center;
   min-height: 100vh;

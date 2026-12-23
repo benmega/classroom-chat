@@ -22,6 +22,15 @@ describe('AccessDenied Page', () => {
         expect(screen.getByRole('button', { name: /go back/i })).toBeInTheDocument();
     });
 
+    it('is the main landmark on its own, and not a second one inside the layout', () => {
+        const { unmount } = render(<MemoryRouter><AccessDenied /></MemoryRouter>);
+        expect(screen.getByRole('main')).toBeInTheDocument();
+        unmount();
+
+        render(<MemoryRouter><AccessDenied as="div" /></MemoryRouter>);
+        expect(screen.queryByRole('main')).not.toBeInTheDocument();
+    });
+
     it('goes back in history when there is a previous page', () => {
         render(
             <MemoryRouter initialEntries={['/earlier', '/denied']} initialIndex={1}>

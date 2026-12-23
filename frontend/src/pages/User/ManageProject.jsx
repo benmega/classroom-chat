@@ -185,7 +185,7 @@ const ManageProject = () => {
         </div>
     );
 
-    if (error === 'forbidden') return <AccessDenied />;
+    if (error === 'forbidden') return <AccessDenied as="div" />;
     if (error === 'not_found') return <NotFound message="The project you are looking for does not exist or you do not have permission to view it." />;
 
     if (error === 'load_failed') return (
