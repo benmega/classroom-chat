@@ -393,6 +393,60 @@ describe('AdminChallenges', () => {
 
         await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/challenges/edit/1', expect.objectContaining({ difficulty: stored })));
     });
+
+    const serve = (list) => {
+        const get = client.get.getMockImplementation();
+        client.get.mockImplementation((url) => (url.includes('all_grouped')
+            ? Promise.resolve({ data: { data: { challenges: { cs1: list } } } })
+            : get(url)));
+    };
+
+    it('shows the stored sequence rather than the position in the list', async () => {
+        serve([{ ...challenges[0], sequence: 10 }, { ...challenges[1], sequence: null }]);
+        await openCourse();
+
+        const meta = [...document.querySelectorAll('.challenge-list-meta')].map((m) => m.textContent);
+        expect(meta[0]).toContain('Seq: 10 ');
+        expect(meta[1]).toContain('Seq: \u2014 ');
+    });
+
+    it.each([0.5, 0])('saves an edit of a challenge worth %s without changing its value', async (stored) => {
+        serve([{ id: 1, name: 'Loops', slug: 'loops', course_id: 'cs1', value: stored }]);
+        client.put.mockResolvedValueOnce({ data: {} });
+        await openCourse();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Loops' }));
+        const value = screen.getByLabelText('Value');
+        expect(value).toHaveValue(stored);
+        expect(value).toBeValid();
+        fireEvent.submit(value.closest('form'));
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/challenges/edit/1', expect.objectContaining({ value: String(stored) })));
+    });
+
+    describe('a file with bad rows', () => {
+        const upload = async (csv) => {
+            await openCourse();
+            fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
+            fireEvent.change(document.getElementById('csv-upload'), { target: { files: [new File([csv], 'levels.csv', { type: 'text/csv' })] } });
+        };
+
+        it('says which rows lack a name, slug or course ID, counting blank lines', async () => {
+            await upload('name,slug,course_id\n\nHalf Way,half-way,cs1\n,no-name,cs1\nNo Course,no-course,\n');
+
+            expect(await screen.findByText('2 rows skipped: no name, slug or course ID')).toBeInTheDocument();
+            expect(screen.getByRole('list', { name: 'Rejected rows' })).toHaveTextContent('Row 4Row 5');
+            expect(screen.getByRole('button', { name: 'Import 1 Challenges' })).toBeInTheDocument();
+        });
+
+        it('imports nothing when an unquoted comma shifts a row', async () => {
+            await upload('name,slug,course_id,value\nHalf Way,half-way,cs1,1\nLoops, again,loops,cs1,1\n');
+
+            expect(await screen.findByText('File not imported')).toBeInTheDocument();
+            expect(screen.getByRole('list', { name: 'Rejected rows' })).toHaveTextContent('Row 3: more cells than the header');
+            expect(screen.queryByRole('button', { name: /Import \d+ Challenges/ })).not.toBeInTheDocument();
+        });
+    });
 });
 
 describe('AdminChallenges - 3D Modeling domain', () => {

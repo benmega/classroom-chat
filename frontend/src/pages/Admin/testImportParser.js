@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { checkCsvShape, cutLeadingBlankLines, numberedCsvRows } from '../../utils/csvRows';
 
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 8;
@@ -227,35 +228,17 @@ export const parseJsonTest = ({ content, filename = '', currentTitle = '' }) => 
 // Columns a row may leave off its end without moving any other cell; '' and _1 come from a header's trailing commas
 const OPTIONAL_COLUMN = /^(domain|topic|explanation|(_\d+)?)$/;
 
-// A row with the wrong number of cells, or a broken quote, puts text under the wrong column, so nothing is imported
-const checkCsvShape = ({ data, errors, meta }) => {
-    const quoteError = errors.find((e) => e.type === 'Quotes');
-    if (quoteError) {
-        // Papa counts the header line for quote errors, but not for field count errors
-        throw new Error(`Row ${(quoteError.row ?? 0) + 1}: a double quote is unclosed or misplaced`);
-    }
-
-    for (const { type, code, row } of errors) {
-        if (type !== 'FieldMismatch') continue;
-        if (code === 'TooFewFields') {
-            const missing = meta.fields.slice(Object.keys(data[row]).length);
-            if (missing.every((field) => OPTIONAL_COLUMN.test(field))) continue;
-            throw new Error(`Row ${row + 2}: fewer cells than the header`);
-        }
-        throw new Error(`Row ${row + 2}: more cells than the header. Put text that contains commas in double quotes`);
-    }
-};
-
 export const parseCsvTest = ({ content, filename = '', currentTitle = '' }) => {
-    const parseResult = Papa.parse(content, {
+    const { text, headerRow } = cutLeadingBlankLines(content);
+    const parseResult = Papa.parse(text, {
         header: true,
-        skipEmptyLines: 'greedy',
+        skipEmptyLines: false,
         transformHeader: (h) => h.trim().toLowerCase(),
     });
 
-    checkCsvShape(parseResult);
+    checkCsvShape(parseResult, OPTIONAL_COLUMN, headerRow);
 
-    const rows = parseResult.data;
+    const rows = numberedCsvRows(parseResult.data, headerRow);
     if (!rows || rows.length === 0) {
         throw new Error('File contains no questions');
     }
@@ -263,8 +246,8 @@ export const parseCsvTest = ({ content, filename = '', currentTitle = '' }) => {
         throw new Error(`File exceeds maximum limit of ${MAX_QUESTIONS} questions (found ${rows.length})`);
     }
 
-    const questions = rows.map((row, index) => {
-        const prefix = `Row ${index + 2}`;
+    const questions = rows.map(({ row, number }) => {
+        const prefix = `Row ${number}`;
 
         const prompt = cleanText(row['prompt'] ?? row['question']);
         if (!prompt) {
@@ -344,5 +327,6 @@ export const parseTestFile = ({ content, filename = '', currentTitle = '' }) => 
         return parseJsonTest({ content: trimmed, filename, currentTitle });
     }
 
-    return parseCsvTest({ content: trimmed, filename, currentTitle });
+    // Untrimmed: cutting blank lines off the top here would shift the row numbers in errors
+    return parseCsvTest({ content: content.replace(/^\uFEFF/, ''), filename, currentTitle });
 };

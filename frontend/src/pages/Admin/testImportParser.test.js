@@ -400,6 +400,23 @@ Q3,x,y,A`;
         });
     });
 
+    describe('row numbers around blank lines', () => {
+        it('numbers a bad row as it is in the file, wherever the blank lines are', () => {
+            const content = `\n\nprompt,option_a,option_b,answer\n\nQ1,x,y,A\n,,,\n,x,y,A\n`;
+            expect(() => parseTestFile({ content, filename: 'q.csv' })).toThrow('Row 7: prompt is required');
+        });
+
+        it('counts them for a row with the wrong number of cells too', () => {
+            const content = `prompt,option_a,option_b,answer\n\nQ1,x,y,A\nQ2,x,y,A,extra\n`;
+            expect(() => parseCsvTest({ content })).toThrow('Row 4: more cells than the header');
+        });
+
+        it('imports a file with blank lines and Windows line endings', () => {
+            const content = `prompt,option_a,option_b,answer\r\n\r\nQ1,x,y,A\r\n\r\n`;
+            expect(parseTestFile({ content, filename: 'q.csv' }).questions).toHaveLength(1);
+        });
+    });
+
     describe('parseTestFile', () => {
         it('throws when file content is empty', () => {
             expect(() => parseTestFile({ content: '   ' })).toThrow('File is empty');
