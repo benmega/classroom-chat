@@ -27,8 +27,8 @@ This workflow systematically addresses open GitHub Issues for this repository us
     - Commit the fix (on a branch) with `Fixes #<number>` in the commit message or PR description so the issue closes when it merges.
     - Post a comment on the issue with a **Root Cause** section (Why did it happen?) and the list of changed files: `gh issue comment <number> --body-file <file>`.
     - Only close manually (`gh issue close <number> --comment "..."`) if the fix needs no PR.
-7.  **Knowledge Sync**: 
-    - If the resolution established a new reusable pattern or revealed an architectural constraint, update or create a Knowledge Item (KI) in the `knowledge/` directory.
+7.  **Docs**: 
+    - If the resolution changed a design decision or made a doc wrong, edit the doc for that area (listed in [docs/README.md](../../../docs/README.md)), as [AGENTS.md](../../AGENTS.md) describes.
 8.  **Partial Completion and Roadblocks**: If you cannot complete all parts of the task or hit an unresolvable roadblock:
     - Create a NEW issue for the remaining work: `gh issue create --title "..." --body-file <file>` (do not use the `ai-plan` or `ai-draft` labels; they trigger AI workflows).
     - Document exactly what was achieved, what blocked you, and provide clear "Next Steps" for the next agent.

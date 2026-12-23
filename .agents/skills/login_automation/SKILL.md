@@ -13,6 +13,7 @@ description: Authenticate agents in the application. Holds the /dev-login role m
 | :--- | :--- |
 | `admin` | `ben` |
 | `student` | `blossomstudent01` |
+| `parent` | `test_parent` |
 
 ---
 
@@ -23,7 +24,7 @@ Use **only** when the task goal is to verify that the login or signup UI works c
 | Field | Value |
 | :--- | :--- |
 | **URL** | `http://localhost:5173/login` |
-| **Username Field** | `#username` |
+| **Username Field** | `#usernameOrEmail` |
 | **Password Field** | `#password` |
 | **Submit Button** | `#login-submit-btn` |
 
