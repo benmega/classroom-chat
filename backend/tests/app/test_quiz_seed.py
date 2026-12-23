@@ -137,6 +137,22 @@ def test_seeding_keeps_the_admin_settings_and_syncs_the_content(init_db, tmp_pat
     assert third.domain == "Python"
 
 
+def test_seeding_clears_a_field_the_file_no_longer_has(init_db, tmp_path):
+    _write(tmp_path)
+    seed_quizzes(tmp_path)
+    data = json.loads((tmp_path / "one.json").read_text(encoding="utf-8"))
+    for field in ("description", "source_url", "sort_order"):
+        del data[field]
+    (tmp_path / "one.json").write_text(json.dumps(data), encoding="utf-8")
+
+    stats = seed_quizzes(tmp_path)
+
+    assert stats["quizzes_updated"] == 1
+    db.session.expire_all()
+    quiz = Quiz.query.one()
+    assert (quiz.description, quiz.source_url, quiz.sort_order) == (None, None, 0)
+
+
 def test_seeding_keeps_the_attempts_of_a_quiz(init_db, tmp_path):
     _write(tmp_path)
     seed_quizzes(tmp_path)
@@ -223,6 +239,8 @@ def _bad(questions=None, **changes):
         (_bad(questions=[_question(True)]), "number"),
         (_bad(questions=[_question(1, answer="C")]), "answer"),
         (_bad(questions=[_question(1, answer=None)]), "answer"),
+        (_bad(questions=[_question(1, answer=["B"])]), "answer"),
+        (_bad(questions=[_question(1, answer={"B": 1})]), "answer"),
         (_bad(questions=[_question(1, options={})]), "options"),
         (_bad(questions=[_question(1, options={"AB": "a", "B": "b"}, answer="B")]), "letters"),
         (_bad(questions=[_question(1, options={"A": "", "B": "b"})]), "option A"),
