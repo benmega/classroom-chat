@@ -15,9 +15,11 @@ const CertificationsList = ({ certificates, isOwner = false }) => {
         <section className="dashboard-panel panel-certs">
             <div className="panel-header d-flex justify-between align-center">
                 <h2><Award size={20} /> Certifications</h2>
-                <Link to="/submit-work#certificate" title="Submit Certificate" className="text-secondary d-flex align-center">
-                    <Plus size={20} />
-                </Link>
+                {isOwner && (
+                    <Link to="/submit-work#certificate" title="Submit Certificate" className="text-secondary d-flex align-center">
+                        <Plus size={20} />
+                    </Link>
+                )}
             </div>
             <div className="cert-list-container">
                 <div className="cert-list">
