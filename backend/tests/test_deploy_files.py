@@ -16,6 +16,7 @@ DEPLOY_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy.yml"
 GUNICORN_UNIT = REPO_ROOT / "infrastructure" / "ec2" / "gunicorn-benmega.service"
 NGINX_DIR = REPO_ROOT / "infrastructure" / "nginx"
 NGINX_API_CONF = NGINX_DIR / "api-blossom.benmega.com.conf"
+TRANSCRIBER_DIR = REPO_ROOT / "infrastructure" / "lambda_transcriber"
 
 pytestmark = pytest.mark.skipif(
     not DEPLOY_SH.exists(), reason="repository deploy files are not present"
@@ -236,3 +237,15 @@ def test_nginx_proxies_exactly_the_url_prefixes_the_app_serves(app):
     served -= {"", "<path:path>", "static", "dev-login"}
 
     assert proxied == served
+
+
+def test_the_transcriber_image_pins_what_it_downloads():
+    """ffmpeg by digest, torch and every requirement by exact version."""
+    dockerfile = _text(TRANSCRIBER_DIR / "Dockerfile")
+
+    assert re.search(r"^FROM mwader/static-ffmpeg:\S+@sha256:[0-9a-f]{64} AS ffmpeg$", dockerfile, re.MULTILINE)
+    assert "wget" not in dockerfile and "curl" not in dockerfile
+    assert re.search(r"pip install torch==[\d.]+ ", dockerfile)
+
+    requirements = _text(TRANSCRIBER_DIR / "requirements.txt").split()
+    assert requirements and all("==" in line for line in requirements)
