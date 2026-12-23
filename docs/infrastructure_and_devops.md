@@ -279,7 +279,8 @@ sudo systemctl reload nginx
   directly) label on an issue or PR; do not add those labels casually. The `analyze` and `code` jobs
   hold read-only tokens; `code` exports its changes as one patch without `.github/`, and `publish`
   applies it to a fresh checkout (refusing `.git` paths and `.github/` changes) and pushes or opens the
-  draft PR with the personal access token. The agent's tests run with the runner's privileges, so
+  draft PR with the personal access token. An agent step that fails or times out still has its changes
+  published (a new PR says the run did not finish). The agent's tests run with the runner's privileges, so
   agent-written code can read `OPENAI_API_KEY` and that job's read-only token (never the personal
   access token): the owner-only trigger is the protection, and the OpenAI key needs a spending limit.
 

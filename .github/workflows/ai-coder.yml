@@ -85,8 +85,8 @@ jobs:
       && (github.event.pull_request == null
       || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
-    # The agent loop is capped at 12 model turns and each pytest run at agent_coder.TEST_TIMEOUT;
-    # this bounds the whole job.
+    # Bounds the whole job. The agent step has its own, shorter limit, so that a slow or hung run
+    # still leaves time to export what the agent changed.
     timeout-minutes: 60
     # Read-only: the agent's own token can read the issue and nothing else.
     permissions:
@@ -128,6 +128,8 @@ jobs:
           pip install -r backend/requirements-dev.txt -r .github/scripts/requirements.txt
 
       - name: Run Agent Loop
+        id: agent
+        timeout-minutes: 40
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           # The read-only job token: the personal access token is held only by the steps below.
@@ -142,6 +144,8 @@ jobs:
 
       - name: Export Agent Changes
         id: export
+        # Also after the agent step failed or timed out: its edits are worth keeping.
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
@@ -157,7 +161,7 @@ jobs:
           fi
 
       - name: Upload Agent Patch
-        if: steps.export.outputs.has_patch == 'true'
+        if: ${{ !cancelled() && steps.export.outputs.has_patch == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: agent-patch
@@ -170,7 +174,7 @@ jobs:
     # Only when the agent changed something. This job never runs the agent or its tests, and the
     # only thing it takes from the 'code' job is the patch (untrusted data, checked below).
     needs: [code]
-    if: needs.code.outputs.has_patch == 'true'
+    if: ${{ !cancelled() && needs.code.outputs.has_patch == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -218,6 +222,10 @@ jobs:
           token: ${{ secrets.MY_WORKFLOW_TOKEN }}
           commit-message: "AI Agent: Initial fix for #${{ github.event.issue.number }}"
           title: "AI Draft: ${{ github.event.issue.title }}"
+          body: >-
+            ${{ needs.code.result == 'failure'
+            && format('The agent run did not finish, so this patch may be incomplete: {0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)
+            || format('Draft by the AI agent for #{0}.', github.event.issue.number) }}
           branch: "ai-draft/issue-${{ github.event.issue.number }}"
 
   cleanup:
