@@ -164,6 +164,45 @@ def test_submissions_accepts_a_video_above_the_global_limit(logged_in_client, mo
     assert response.status_code == 201
 
 
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"file": "essay.pdf"},
+        {"file": "no_extension"},
+        {"file": "demo.mp4", "extra": "notes.pdf"},
+    ],
+)
+def test_an_oversized_non_video_submission_stops_at_the_small_cap(logged_in_client, monkeypatch, files):
+    """Only videos may use the large limit: the rest is refused while it is being read."""
+    monkeypatch.setattr(Config, "SUBMISSION_MAX_BYTES", 1024)
+    data = {field: (BytesIO(b"\0" * 4096), name) for field, name in files.items()}
+
+    with patch("application.routes.submission_routes.os.makedirs") as makedirs:
+        response = logged_in_client.post("/api/submissions", data=data)
+
+    assert response.status_code == 413
+    assert response.get_json()["error"] == "File too large"
+    makedirs.assert_not_called()
+
+
+def test_non_video_parts_of_a_submission_share_one_budget(logged_in_client, monkeypatch):
+    monkeypatch.setattr(Config, "SUBMISSION_MAX_BYTES", 1024)
+    data = {name: (BytesIO(b"\0" * 600), f"{name}.txt") for name in ("file", "other")}
+
+    response = logged_in_client.post("/api/submissions", data=data)
+
+    assert response.status_code == 413
+
+
+def test_the_submission_cap_leaves_project_files_alone(logged_in_client, monkeypatch):
+    monkeypatch.setattr(Config, "SUBMISSION_MAX_BYTES", 1024)
+
+    with patch(VIDEO_START, return_value=True):
+        response = logged_in_client.post("/user/project/new", data=_big_video_form({"name": "Big"}))
+
+    assert response.status_code == 200
+
+
 # ---- Behaviour with CSRF protection on (as in production) ---------------------
 
 
@@ -199,6 +238,18 @@ def test_csrf_check_does_not_trip_the_global_limit_on_video_endpoints(csrf_clien
 
         # Rejected for the missing CSRF token (400), not for the body size (413).
         assert response.status_code == 400, url
+
+
+def test_csrf_check_answers_an_oversized_submission_with_413(csrf_client, monkeypatch):
+    """In production the CSRF hook is what parses the form, outside the view."""
+    monkeypatch.setattr(Config, "SUBMISSION_MAX_BYTES", 1024)
+    with csrf_client.session_transaction() as sess:
+        sess["user"] = 1
+
+    response = csrf_client.post("/api/submissions", data={"file": (BytesIO(b"\0" * 4096), "a.pdf")})
+
+    assert response.status_code == 413
+    assert response.get_json() == {"error": "File too large"}
 
 
 def test_anonymous_caller_keeps_the_global_limit_on_the_video_endpoints(csrf_client):

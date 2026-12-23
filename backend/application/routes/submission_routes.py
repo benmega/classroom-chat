@@ -17,6 +17,7 @@ from application.models.submission import Submission
 from application.models.user import User
 from application.utilities.helper_functions import clean_client_request_id
 from application.utilities.stored_files import remove_unless_committed
+from application.utilities.upload_request import file_extension
 from flask import Blueprint, request, session
 from sqlalchemy.exc import IntegrityError
 from werkzeug.utils import secure_filename
@@ -33,12 +34,11 @@ def submit_work():
     if not file or not file.filename:
         return {"error": "No file provided"}, 400
 
-    # Windows drops trailing dots and spaces, so "a.exe " and "a.exe." are "a.exe"
     filename = file.filename.rstrip(". ")
-    if "." not in filename:
+    extension = file_extension(file.filename)
+    if not extension:
         return {"error": "Invalid file type"}, 400
 
-    extension = filename.rsplit(".", 1)[1].lower()
     if extension in Config.SUBMISSION_BLOCKED_EXTENSIONS:
         return {"error": f"File type .{extension} is not allowed for security reasons"}, 400
 

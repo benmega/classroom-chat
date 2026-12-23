@@ -231,7 +231,7 @@ needed, runs `nginx -t` and reloads nginx, so edit the repo file, not the server
   to `127.0.0.1:8000` with 600 s read/send timeouts and a 26 MB request body limit. Flask caps bodies at
   25 MB (`MAX_CONTENT_LENGTH`) except `user.new_project`, `user.edit_project` and
   `submission.submit_work` for a logged-in caller, which allow 2 GB (`LARGE_UPLOAD_ENDPOINTS` in
-  `config.py`). Those three URLs have their own nginx location with the 2 GB limit and
+  `config.py`; a submission that is not a video stops at 20 MB). Those three URLs have their own nginx location with the 2 GB limit and
   `proxy_request_buffering off`, so an anonymous request is refused by Flask without nginx spooling it
   to disk.
 - `/socket.io` proxying with the `Upgrade` headers and a 120 s read timeout
