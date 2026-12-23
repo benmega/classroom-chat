@@ -47,6 +47,17 @@
     opacity: 0.6;
 }
 
+.feed-char-count {
+    align-self: flex-end;
+    padding: 0 0.75rem;
+    font-size: var(--font-xs);
+    color: var(--text-muted);
+}
+
+.feed-char-count.at-limit {
+    color: var(--error-dark);
+}
+
 .feed-input-field {
     width: 100%;
     padding: 1rem;
