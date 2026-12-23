@@ -72,6 +72,7 @@ const AdminDashboard = () => {
         pendingToggle,
         timeframe,
         setTimeframe,
+        isChartStale,
         fetchDashboardData,
         handleToggleMessages,
         handleUpdateMultiplier,
@@ -186,15 +187,16 @@ const AdminDashboard = () => {
         : 0;
 
     const userDistributionData = {
-        labels: ['Active Students', 'Inactive Students', 'Parents', 'Administrators'],
+        labels: ['Active Students', 'Inactive Students', 'Parents', 'Observers', 'Administrators'],
         datasets: [{
             data: [
                 user_distribution.active_students,
                 user_distribution.inactive_students,
                 user_distribution.parents,
+                user_distribution.observers ?? 0,
                 user_distribution.admins
             ],
-            backgroundColor: ['#10B981', '#94A3B8', '#4F52C9', '#0EB2BB'], // success, border-rich, secondary, primary
+            backgroundColor: ['#10B981', '#94A3B8', '#4F52C9', '#F59E0B', '#0EB2BB'], // success, border-rich, secondary, warning, primary
             borderWidth: 0,
         }]
     };
@@ -230,8 +232,8 @@ const AdminDashboard = () => {
                                 <option value="all">All Time</option>
                             </select>
                         </div>
-                        <div className="chart-container chart-container-fixed">
-                            <Line data={chartConfig} options={clickableChartOptions} />
+                        <div className="chart-container chart-container-fixed" aria-busy={isChartStale}>
+                            {!isChartStale && <Line data={chartConfig} options={clickableChartOptions} aria-label="Activity over time" />}
                         </div>
                     </div>
 
@@ -293,6 +295,7 @@ const AdminDashboard = () => {
                     </div>
                     <div className="chart-container chart-container-fixed">
                         <Pie
+                            aria-label="User breakdown by role"
                             data={userDistributionData}
                             options={isPhone ? phonePieOptions : {
                                 responsive: true,

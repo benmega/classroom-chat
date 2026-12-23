@@ -148,7 +148,7 @@ const ProtectedRoute = ({ children, adminOnly = false, parentOnly = false }) => 
     return <Navigate to="/observer/dashboard" replace />;
   }
 
-  if (user?.role === 'observer' && (location.pathname === '/parent/dashboard' || location.pathname.startsWith('/parent/connect'))) {
+  if (user?.role === 'observer' && location.pathname === '/parent/dashboard') {
     return <Navigate to="/observer/dashboard" replace />;
   }
 

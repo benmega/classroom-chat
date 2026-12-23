@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import AdminUserDashboard from './AdminUserDashboard';
 import client from '../../api/client';
 
@@ -27,11 +27,12 @@ vi.mock('../../hooks/useSidebar', () => ({
     })
 }));
 
+const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async (importOriginal) => {
     const actual = await importOriginal();
     return {
         ...actual,
-        useNavigate: () => vi.fn(),
+        useNavigate: () => mockNavigate,
         useParams: () => ({ userId: '1' })
     };
 });
@@ -74,6 +75,55 @@ describe('AdminUserDashboard Component Redesign', () => {
         });
     });
 
+    const useUser = (overrides) => {
+        const base = client.get.getMockImplementation();
+        client.get.mockImplementation((url, ...rest) => {
+            if (url.includes('/api/admin/user/1') && !url.includes('connection_card')) {
+                return Promise.resolve({ data: { user: { ...mockStudent, ...overrides } } });
+            }
+            return base(url, ...rest);
+        });
+    };
+
+    it('goes back to the list tab the user was opened from', async () => {
+        render(
+            <MemoryRouter initialEntries={[{ pathname: '/admin/users/1', state: { usersSearch: '?role=parent' } }]}>
+                <AdminUserDashboard />
+            </MemoryRouter>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Back to users' }));
+
+        expect(mockNavigate).toHaveBeenCalledWith('/admin/users?role=parent');
+    });
+
+    it('goes back to the plain list when opened without one', async () => {
+        render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Back to users' }));
+
+        expect(mockNavigate).toHaveBeenCalledWith('/admin/users');
+    });
+
+    it('shows how long ago an offline user was last active', async () => {
+        useUser({ is_online: false, last_activity_time: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString() });
+        render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
+
+        expect(await screen.findByText('Last active 3d ago')).toBeInTheDocument();
+    });
+
+    it('shows an admin as Administrator rather than Student', async () => {
+        useUser({ role: 'admin' });
+        render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
+
+        await screen.findByRole('button', { name: 'Back to users' });
+        fireEvent.click(screen.getByText('Account & Connections'));
+
+        const role = await screen.findByLabelText('Role');
+        expect(role).toHaveValue('admin');
+        expect(within(role).queryByRole('option', { name: 'Teacher' })).not.toBeInTheDocument();
+    });
+
     it('announces the loading skeletons through a status region while the user loads', () => {
         client.get.mockImplementation(() => new Promise(() => {})); // Never resolves
         render(
@@ -111,6 +161,35 @@ describe('AdminUserDashboard Component Redesign', () => {
     });
 
 
+    it('opens a parent on the Account tab and a student on the Standard tab', async () => {
+        const base = client.get.getMockImplementation();
+        client.get.mockImplementation((url, ...rest) => {
+            if (url.includes('/api/admin/user/1') && !url.includes('connection_card')) {
+                return Promise.resolve({ data: { user: { ...mockStudent, role: 'parent' } } });
+            }
+            return base(url, ...rest);
+        });
+        const { unmount } = render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+
+        await screen.findByText('John D');
+        expect(screen.getByRole('button', { name: 'Account & Connections' })).toHaveClass('active');
+        expect(screen.getByRole('button', { name: 'Standard Operations' })).not.toHaveClass('active');
+        unmount();
+
+        client.get.mockImplementation(base);
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+        await screen.findByText('John D');
+        expect(screen.getByRole('button', { name: 'Standard Operations' })).toHaveClass('active');
+    });
+
     it('handles quick duck preset click', async () => {
         render(
             <BrowserRouter>
@@ -127,6 +206,98 @@ describe('AdminUserDashboard Component Redesign', () => {
 
         const duckInputs = screen.getAllByPlaceholderText(/Amount \(\+\/-\)/i);
         expect(duckInputs[0].value).toBe('1');
+    });
+
+    it('clears the duck amount once the adjustment is accepted', async () => {
+        client.post.mockResolvedValueOnce({ data: { success: true } });
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+
+        const amount = await screen.findByRole('spinbutton', { name: 'Duck adjustment amount' });
+        fireEvent.click(screen.getByText('+1'));
+        expect(amount.value).toBe('1');
+
+        fireEvent.click(screen.getAllByRole('button', { name: /Adjust/ })[0]);
+
+        await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/admin/adjust_ducks', expect.any(FormData)));
+        await waitFor(() => expect(amount.value).toBe(''));
+    });
+
+    it('keeps the duck amount when the adjustment fails', async () => {
+        client.post.mockRejectedValueOnce(new Error('boom'));
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+
+        const amount = await screen.findByRole('spinbutton', { name: 'Duck adjustment amount' });
+        fireEvent.click(screen.getByText('+1'));
+        fireEvent.click(screen.getAllByRole('button', { name: /Adjust/ })[0]);
+
+        await waitFor(() => expect(client.post).toHaveBeenCalled());
+        expect(amount.value).toBe('1');
+    });
+
+    it('keeps unsaved Account-tab edits when an action refetches the user', async () => {
+        client.post.mockResolvedValueOnce({ data: { success: true } });
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+        await screen.findByRole('button', { name: 'Back to users' });
+        fireEvent.click(screen.getByText('Account & Connections'));
+        const nickname = await screen.findByLabelText('Nickname');
+        fireEvent.change(nickname, { target: { value: 'Typed' } });
+        fireEvent.click(screen.getByText('Standard Operations'));
+        fireEvent.click(screen.getByText('+1'));
+        const gets = client.get.mock.calls.length;
+
+        fireEvent.click(screen.getAllByRole('button', { name: /Adjust/ })[0]);
+        await waitFor(() => expect(client.get.mock.calls.length).toBeGreaterThan(gets));
+        await screen.findByRole('button', { name: 'Back to users' });
+
+        fireEvent.click(screen.getByText('Account & Connections'));
+        expect(screen.getByLabelText('Nickname')).toHaveValue('Typed');
+    });
+
+    it('puts the chat toggle back when the save fails', async () => {
+        client.put.mockRejectedValueOnce(new Error('boom'));
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+
+        fireEvent.click(await screen.findByText('Chat Enabled'));
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/user/1', { can_chat: false }));
+        await waitFor(() => expect(screen.getByText('Chat Enabled')).toBeInTheDocument());
+    });
+
+    it('keeps the page up when the refresh after an action fails', async () => {
+        client.post.mockResolvedValueOnce({ data: { success: true } });
+        render(
+            <BrowserRouter>
+                <AdminUserDashboard />
+            </BrowserRouter>
+        );
+        await screen.findByRole('button', { name: 'Back to users' });
+        const loaded = client.get.getMockImplementation();
+        client.get.mockImplementation((url) => (
+            url === '/api/admin/user/1' ? Promise.reject(new Error('offline')) : loaded(url)
+        ));
+        fireEvent.click(screen.getByText('+1'));
+
+        fireEvent.click(screen.getAllByRole('button', { name: /Adjust/ })[0]);
+
+        await waitFor(() => expect(client.get).toHaveBeenCalledWith('/api/admin/user/1'));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Back to users' })).toBeInTheDocument();
     });
 
     it('renders recent 3D activity badge for a 3D student', async () => {

@@ -390,20 +390,20 @@ def test_load_user_and_context_processor(test_app, sample_user):
     # Session with valid user
     with client.session_transaction() as sess:
         sess["user"] = sample_user.id
-    res = client.get("/api/server-info")
-    assert res.status_code in (200, 404, 405)
+    res = client.get("/server/live")
+    assert res.status_code == 200
 
     # Session with invalid user ID
     with client.session_transaction() as sess:
         sess["user"] = 999999
-    res = client.get("/api/server-info")
-    assert res.status_code in (200, 404, 405)
+    res = client.get("/server/live")
+    assert res.status_code == 200
 
     # Session without user
     with client.session_transaction() as sess:
         sess.pop("user", None)
-    res = client.get("/api/server-info")
-    assert res.status_code in (200, 404, 405)
+    res = client.get("/server/live")
+    assert res.status_code == 200
 
 
 def test_error_handlers(test_app):
@@ -446,9 +446,15 @@ def test_ensure_default_configuration(test_app):
         assert Configuration.query.count() == 1
 
 
-def test_seed_global_data_sys_argv_db(test_app):
+def test_seed_global_data_sys_argv_db(test_app, caplog):
     with test_app.app_context(), patch.object(sys, "argv", ["flask", "db", "upgrade"]):
-        seed_global_data()
+        with patch.object(db.session, "add") as add, patch.object(db.session, "commit") as commit:
+            with caplog.at_level("INFO"):
+                seed_global_data()
+
+    add.assert_not_called()
+    commit.assert_not_called()
+    assert "skipping" in caplog.text
 
 
 def test_seed_global_data_keeps_an_edited_template_chapter(test_app):
@@ -475,6 +481,20 @@ def test_seed_global_data_keeps_an_edited_template_chapter(test_app):
         assert ProjectTemplate.query.filter_by(name="Text-Based Adventure").first().chapter == "Computer Science 2"
 
 
+def test_seed_global_data_removes_the_stray_quote_from_the_roblox_description(test_app):
+    with test_app.app_context():
+        seed_global_data()
+        tpl = ProjectTemplate.query.filter_by(name="Group Roblox Game").one()
+        assert "\u201d" not in tpl.description
+
+        tpl.description = "Our first group project '\u201d their very own Roblox game!"
+        db.session.commit()
+        seed_global_data()
+
+        tpl = ProjectTemplate.query.filter_by(name="Group Roblox Game").one()
+        assert tpl.description == "Our first group project: their very own Roblox game!"
+
+
 def test_seed_global_data_repoints_converted_project_images(init_db, sample_user):
     """Rows saved before proj_16-23 became WebP must not keep pointing at the deleted PNGs."""
     old_url = "/images/standard_projects/proj_16.png"
@@ -493,10 +513,20 @@ def test_seed_global_data_repoints_converted_project_images(init_db, sample_user
     assert ProjectTemplate.query.filter_by(name="Game Dev 3").one().image_url == new_url
 
 
-def test_seed_global_data_operational_error(test_app):
+def test_seed_global_data_skips_while_the_schema_is_not_ready(test_app):
     import sqlalchemy
-    with test_app.app_context():
-        with patch.object(db.session, "commit", side_effect=sqlalchemy.exc.OperationalError("db locked", params=None, orig=Exception())):
+    error = sqlalchemy.exc.OperationalError(
+        "INSERT", params=None, orig=Exception("table classrooms has no column named language")
+    )
+    with test_app.app_context(), patch.object(db.session, "commit", side_effect=error):
+        seed_global_data()
+
+
+def test_seed_global_data_reports_a_locked_database(test_app):
+    import sqlalchemy
+    error = sqlalchemy.exc.OperationalError("INSERT", params=None, orig=Exception("database is locked"))
+    with test_app.app_context(), patch.object(db.session, "commit", side_effect=error):
+        with pytest.raises(sqlalchemy.exc.OperationalError):
             seed_global_data()
 
 
@@ -1149,6 +1179,29 @@ def test_the_seed_files_in_the_repository_fit_together():
             assert row["source"] in domains, row["slug"]
 
 
+def test_the_shipped_course_instances_are_skipped_on_a_fresh_database(test_app):
+    """Its classrooms are made by an admin, so a fresh install gets none of them."""
+    instances = _seed_file_rows("course_instances_seed.csv")
+    ids = [row["id"] for row in instances]
+    assert ids and len(set(ids)) == len(ids)
+
+    output = _run_seed(
+        test_app,
+        challenges_csv=None,
+        instances_csv=None,
+        courses_csv=None,
+        achievements_csv=None,
+    )
+
+    assert (
+        f"Successfully inserted 0 new course instances (skipped {len(instances)} orphan rows)"
+        in output
+    )
+    with test_app.app_context():
+        assert CourseInstance.query.count() == 0
+        db.session.rollback()
+
+
 def test_seed_command_csv_exception(test_app):
     runner = test_app.test_cli_runner()
     with patch("os.path.exists", return_value=True), patch("builtins.open", side_effect=IOError("Disk read error")):
@@ -1187,14 +1240,14 @@ def _app_config(**config):
         # production never counts as a reloader parent, whatever FLASK_USE_RELOADER says
         ({"FLASK_ENV": "production", "FLASK_USE_RELOADER": "True"}, {}, ["gunicorn"], True),
         # development: the reloader child runs it, the reloader parent does not
-        ({"WERKZEUG_RUN_MAIN": "true"}, {}, ["main.py"], True),
-        ({}, {}, ["main.py"], False),
+        ({"FLASK_ENV": "development", "WERKZEUG_RUN_MAIN": "true"}, {}, ["main.py"], True),
+        ({"FLASK_ENV": "development"}, {}, ["main.py"], False),
         ({"FLASK_ENV": "development", "FLASK_USE_RELOADER": "1"}, {}, ["main.py"], False),
         # development without the reloader: the one process runs it
-        ({"FLASK_USE_RELOADER": "False"}, {}, ["main.py"], True),
+        ({"FLASK_ENV": "development", "FLASK_USE_RELOADER": "False"}, {}, ["main.py"], True),
         # explicit off switch, for all workers but one
         ({"FLASK_ENV": "production"}, {"SCHEDULER_ENABLED": False}, ["gunicorn"], False),
-        ({"WERKZEUG_RUN_MAIN": "true"}, {"SCHEDULER_ENABLED": False}, ["main.py"], False),
+        ({"FLASK_ENV": "development", "WERKZEUG_RUN_MAIN": "true"}, {"SCHEDULER_ENABLED": False}, ["main.py"], False),
         # tests and 'flask db ...' never start it
         ({"FLASK_ENV": "production"}, {"TESTING": True}, ["pytest"], False),
         ({"FLASK_ENV": "production"}, {}, ["flask", "db", "upgrade"], False),
@@ -1211,14 +1264,16 @@ def test_should_start_scheduler_defaults_to_on_without_config_key():
 
 
 def test_reloader_enabled_follows_main_defaults():
-    with _process_env():
+    with _process_env(FLASK_ENV="development"):
         assert reloader_enabled() is True
     with _process_env(FLASK_ENV="production"):
         assert reloader_enabled() is False
+    with _process_env():
+        assert reloader_enabled() is False  # unset is production
     for value in ("false", "0", "f", "no"):
-        with _process_env(FLASK_USE_RELOADER=value):
+        with _process_env(FLASK_ENV="development", FLASK_USE_RELOADER=value):
             assert reloader_enabled() is False
-    with _process_env(), patch.object(sys, "frozen", True, create=True):
+    with _process_env(FLASK_ENV="development"), patch.object(sys, "frozen", True, create=True):
         assert reloader_enabled() is False
 
 
@@ -1231,11 +1286,11 @@ def test_create_app_starts_scheduler_under_production_defaults():
 
 def test_create_app_leaves_scheduler_to_the_reloader_child():
     with patch.object(scheduler, "start") as start, patch.object(socketio, "init_app"):
-        with _process_env(), patch.object(sys, "argv", ["main.py"]):
+        with _process_env(FLASK_ENV="development"), patch.object(sys, "argv", ["main.py"]):
             create_app(DevelopmentConfig)
         start.assert_not_called()
 
-        with _process_env(WERKZEUG_RUN_MAIN="true"), patch.object(sys, "argv", ["main.py"]):
+        with _process_env(FLASK_ENV="development", WERKZEUG_RUN_MAIN="true"), patch.object(sys, "argv", ["main.py"]):
             create_app(DevelopmentConfig)
         start.assert_called_once()
 
@@ -1427,3 +1482,42 @@ def test_credential_routes_stay_keyed_by_address(rate_limited_app, path, limit):
     assert post_as(1) == 429
     assert post_as(2) == 429
     assert post_as(None) == 429
+
+
+def test_rate_limit_response_is_neutral_and_says_when_to_retry(rate_limited_app):
+    client = rate_limited_app.test_client()
+    for _ in range(10):
+        client.post("/user/login", json={"username": "nobody", "password": "wrong-password"})
+    throttled = client.post("/user/login", json={"username": "nobody", "password": "wrong-password"})
+
+    assert throttled.status_code == 429
+    body = throttled.get_json()
+    assert "messages" not in body["message"]
+    assert isinstance(body["retry_after"], int)
+    assert 1 <= body["retry_after"] <= 60
+    assert throttled.headers["Retry-After"] == str(body["retry_after"])
+
+
+def test_api_errors_are_json_and_other_errors_keep_their_page(rate_limited_app):
+    @rate_limited_app.route("/api/_test_boom")
+    def boom():
+        raise RuntimeError("secret detail")
+
+    @rate_limited_app.route("/_test_page_boom")
+    def page_boom():
+        raise RuntimeError("secret detail")
+
+    client = rate_limited_app.test_client()
+
+    failed = client.get("/api/_test_boom")
+    assert failed.status_code == 500
+    assert failed.get_json() == {"error": "Internal server error"}
+
+    # Only the catch-all page answers an unknown path, and it takes GET alone
+    wrong_method = client.post("/api/_test_nothing_here")
+    assert wrong_method.status_code == 405
+    assert "error" in wrong_method.get_json()
+
+    # Outside /api the exception still propagates (and is a 500 page in production)
+    with pytest.raises(RuntimeError):
+        client.get("/_test_page_boom")

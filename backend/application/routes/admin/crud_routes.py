@@ -1,5 +1,7 @@
+import math
 from datetime import date, datetime, timezone
 
+from application.constants import RESERVED_CLASSROOM_IDS
 from application.decorators.admin_required import admin_only
 from application.extensions import db
 from application.models.banned_words import BannedWords
@@ -171,10 +173,20 @@ def _from_query(column, raw):
 
 
 def _coerce_values(columns, values):
-    """Turn ISO date/time strings from the JSON body into Python objects for temporal columns."""
+    """Turn ISO date/time strings from the JSON body into Python objects for temporal columns.
+
+    Numeric columns only accept finite numbers.
+    """
     coerced = dict(values)
     for key, value in values.items():
         py_type = _py_type(columns[key])
+        if py_type in (int, float) and value is not None:
+            is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+            if not is_number or not math.isfinite(value):
+                raise _ApiError(f"'{key}' must be a finite number")
+            if py_type is int and value != int(value):
+                raise _ApiError(f"'{key}' must be a whole number")
+            continue
         if py_type not in (date, datetime) or value is None:
             continue
         if not isinstance(value, str):
@@ -184,6 +196,13 @@ def _coerce_values(columns, values):
         except ValueError:
             raise _ApiError(f"'{key}' is not a valid ISO date/time: {value!r}") from None
     return coerced
+
+
+def _check_reward(model, values):
+    """A challenge reward is never negative: a claim would take ducks from the student."""
+    value = values.get("value")
+    if model is Challenge and isinstance(value, (int, float)) and value < 0:
+        raise _ApiError("'value' must not be negative")
 
 
 def _int_arg(name, default):
@@ -354,7 +373,11 @@ def create(resource):
     if unknown:
         raise _ApiError(f"Unknown field(s): {', '.join(unknown)}")
 
-    item = model(**_coerce_values(columns, filtered_params))
+    coerced = _coerce_values(columns, filtered_params)
+    _check_reward(model, coerced)
+    item = model(**coerced)
+    if isinstance(item, Classroom) and item.id in RESERVED_CLASSROOM_IDS:
+        raise _ApiError("Reserved classroom id", 400)
     if isinstance(item, BannedWords) and banned_word_exists(item.word):
         raise _ApiError("Word already banned", 409)
     db.session.add(item)
@@ -392,6 +415,7 @@ def update(resource, id):
     previous_role = item.role if isinstance(item, User) else None
     previous_word = item.word if isinstance(item, BannedWords) else None
     coerced = _coerce_values(columns, values)
+    _check_reward(model, coerced)
     if isinstance(item, Challenge) and "slug" in coerced and coerced["slug"] != item.slug:
         new_slug = coerced.pop("slug")
         if not isinstance(new_slug, str) or not new_slug.strip():
@@ -439,6 +463,9 @@ def delete(resource, id):
     item = db.session.get(model, id)
     if not item:
         return jsonify({"error": "Item not found"}), 404
+
+    if isinstance(item, Classroom) and item.id in RESERVED_CLASSROOM_IDS:
+        raise _ApiError("Reserved classroom cannot be deleted", 403)
 
     removed_user = None
     if isinstance(item, User):

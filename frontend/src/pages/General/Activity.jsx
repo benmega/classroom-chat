@@ -94,12 +94,14 @@ const Activity = () => {
     const [hasMore, setHasMore] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const [loadError, setLoadError] = useState(false);
 
     const fetchActivity = useCallback(async (pageToFetch, append) => {
         if (append) {
             setIsLoadingMore(true);
         } else {
             setIsLoading(true);
+            setLoadError(false);
         }
         try {
             const response = await client.get('/api/me/activity', {
@@ -114,6 +116,7 @@ const Activity = () => {
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to load your activity.'));
+            if (!append) setLoadError(true);
         } finally {
             setIsLoading(false);
             setIsLoadingMore(false);
@@ -138,6 +141,17 @@ const Activity = () => {
 
     const pendingItems = items.filter((item) => item.status === 'pending');
     const historyItems = items.filter((item) => item.status !== 'pending');
+
+    if (loadError) {
+        return (
+            <div className="activity-page animate-page-entry">
+                <div className="activity-empty-state">
+                    <p>We couldn't load your activity.</p>
+                    <button type="button" className="activity-load-more-btn" onClick={() => fetchActivity(1, false)}>Try again</button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="activity-page animate-page-entry">

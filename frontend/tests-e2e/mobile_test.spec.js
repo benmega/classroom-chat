@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -36,17 +36,14 @@ test.describe('Mobile UI Audit Navigation', () => {
 
     console.log('Opening hamburger menu on Profile page...');
     const hamburger = page.locator('header button.hamburger-toggle').first();
-    if (await hamburger.isVisible()) {
-      await hamburger.click();
-      await page.waitForTimeout(1000);
-      await page.screenshot({ path: path.join(screenshotsDir, 'mobile_sidebar_open.png') });
-      
-      const closeBtn = page.locator('.mobile-sidebar .sidebar-close, .mobile-overlay').first();
-      await closeBtn.click({ force: true });
-      await page.waitForTimeout(500);
-    } else {
-      console.log('Hamburger menu not found on Profile page!');
-    }
+    await expect(hamburger).toBeVisible();
+    await hamburger.click();
+    await page.waitForTimeout(1000);
+    await page.screenshot({ path: path.join(screenshotsDir, 'mobile_sidebar_open.png') });
+
+    const closeBtn = page.locator('.mobile-sidebar .sidebar-close, .mobile-overlay').first();
+    await closeBtn.click({ force: true });
+    await page.waitForTimeout(500);
 
     console.log('Navigating to Achievements...');
     await page.goto('http://localhost:5173/achievements');
@@ -67,6 +64,8 @@ test.describe('Mobile UI Audit Navigation', () => {
     await page.goto('http://localhost:5173/admin/advanced');
     await page.waitForTimeout(3000);
     await page.screenshot({ path: path.join(screenshotsDir, 'mobile_admin_advanced.png') });
+
+    await expect(page).toHaveURL(/\/admin\/advanced/);
 
     console.log('Mobile UI Audit Navigation complete!');
   });

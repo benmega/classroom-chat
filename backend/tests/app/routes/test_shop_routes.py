@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from application.extensions import db
 from application.models.store_item import StoreItem
@@ -130,7 +132,7 @@ def test_purchase_all_store_items(client, init_db):
         assert getattr(user, attr) is True
 
 
-def test_configure_perk_wallpaper_and_animated_border(client, init_db):
+def test_configure_perk_wallpaper_and_animated_border(client, init_db, app):
     user = User(username="perk_configurator", packets=100.0, is_approved=True)
     user.set_password("pass1234")
     db.session.add(user)
@@ -152,6 +154,19 @@ def test_configure_perk_wallpaper_and_animated_border(client, init_db):
 
     user.has_custom_wallpaper = True
     db.session.commit()
+
+    for bad in ("https://attacker.example/pixel.png", "../secret.jpg", "missing.jpg", 5, None, ""):
+        resp = client.put(
+            "/api/shop/configure", json={"perk_name": "profile_wallpaper", "value": bad}
+        )
+        assert resp.status_code == 400
+    db.session.refresh(user)
+    assert user.profile_wallpaper != "https://attacker.example/pixel.png"
+
+    wallpapers = os.path.join(app.config["UPLOAD_FOLDER"], "profile_wallpapers")
+    os.makedirs(wallpapers, exist_ok=True)
+    with open(os.path.join(wallpapers, "my_bg.jpg"), "wb") as f:
+        f.write(b"x")
 
     resp = client.put(
         "/api/shop/configure", json={"perk_name": "profile_wallpaper", "value": "my_bg.jpg"}
@@ -366,3 +381,86 @@ def test_purchase_left_behind_by_an_old_revoke_does_not_block_the_shop(
     db.session.expire_all()
     assert db.session.get(User, uid).has_auto_claimer is True
     assert db.session.get(User, uid).packets == 90.0
+
+
+def test_renamed_perk_item_still_applies_its_perk(client, init_db):
+    user = _shopper(client, "rename_buyer", 100.0)
+    item = StoreItem.query.filter_by(perk_key="chat_font").one()
+    item.name = "Chat Font"
+    db.session.commit()
+
+    resp = client.post(f"/api/shop/purchase/{item.id}")
+
+    assert resp.status_code == 200
+    db.session.refresh(user)
+    assert user.has_chat_font is True
+
+    resp = client.post(f"/api/shop/purchase/{item.id}")
+    assert resp.status_code == 400
+
+
+def test_item_without_a_perk_key_is_not_sold(client, init_db):
+    user = _shopper(client, "keyless_buyer", 100.0)
+    item = StoreItem(name="Keyless", description="t", base_price=1.0)
+    db.session.add(item)
+    db.session.commit()
+    uid = user.id
+
+    resp = client.post(f"/api/shop/purchase/{item.id}")
+
+    assert resp.status_code == 400
+    assert UserItemPurchase.query.filter_by(user_id=uid).count() == 0
+    db.session.expire_all()
+    assert db.session.get(User, uid).packets == 100.0
+
+
+def test_seed_keys_a_renamed_item_without_duplicating_it(init_db):
+    from application import seed_global_data
+
+    item = StoreItem.query.filter_by(perk_key="auto_bitshift").one()
+    item.name = "Auto Bit Shift"
+    db.session.commit()
+
+    seed_global_data()
+
+    assert StoreItem.query.filter_by(perk_key="auto_bitshift").count() == 1
+    assert StoreItem.query.filter_by(name="Auto Bitshift").count() == 0
+
+
+def test_seed_gives_a_perk_key_to_an_item_without_one(init_db):
+    from application import seed_global_data
+
+    item = StoreItem.query.filter_by(name="Auto Bitshift").one()
+    item.perk_key = None
+    db.session.commit()
+
+    seed_global_data()
+
+    assert db.session.get(StoreItem, item.id).perk_key == "auto_bitshift"
+
+
+@pytest.mark.parametrize("body", [[1], "text", 5, None])
+def test_configure_perk_rejects_a_body_that_is_not_an_object(client, init_db, body):
+    user = User(username="odd_body", packets=1.0, is_approved=True)
+    user.set_password("pass1234")
+    db.session.add(user)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    assert client.put("/api/shop/configure", json=body).status_code == 400
+
+
+@pytest.mark.parametrize("value", [5, ["#fff"], {"a": 1}, "#zzzzzz", "#12", "#12345678", "#fffffff"])
+@pytest.mark.parametrize("perk", ["chat_font_color", "animated_border_color"])
+def test_configure_perk_colour_must_be_a_hex_string(client, init_db, perk, value):
+    user = User(username="colour_checker", packets=1.0, is_approved=True, has_chat_font=True, has_animated_border=True)
+    user.set_password("pass1234")
+    db.session.add(user)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    resp = client.put("/api/shop/configure", json={"perk_name": perk, "value": value})
+
+    assert resp.status_code == 400

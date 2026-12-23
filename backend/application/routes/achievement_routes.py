@@ -288,6 +288,45 @@ def _certificate_abs_path(cert):
     return os.path.abspath(os.path.join(_certificate_dir(), name))
 
 
+def ensure_certificate_file(cert, course_ref=None):
+    """Generate ``cert``'s PDF from the course template when the row has no file.
+
+    Stores the file name on the row; the caller commits. Returns the absolute
+    path, or None when the row is not approved and has no file.
+    """
+    full_path = _certificate_abs_path(cert)
+    if full_path and os.path.exists(full_path):
+        return full_path
+    if cert.status != "approved" or not cert.user or not cert.achievement:
+        return full_path
+
+    from application.utilities.cert_generator import generate_certificate
+
+    cert_dir = _certificate_dir()
+    os.makedirs(cert_dir, exist_ok=True)
+    filename = secure_filename(f"{cert.user.username}_{cert.achievement.slug}.pdf")
+    full_path = os.path.abspath(os.path.join(cert_dir, filename))
+    generate_certificate(
+        course_ref or cert.achievement.slug,
+        full_path,
+        cert.user.nickname or cert.user.username,
+    )
+    cert.file_path = filename
+    return full_path
+
+
+def _approved_certificate_path(cert):
+    """``cert``'s PDF path; an approved row without a file gets one generated."""
+    try:
+        path = ensure_certificate_file(cert)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Could not generate certificate %s", cert.id)
+        return None
+    return path
+
+
 def _certificate_download_name(cert, with_id=False):
     """Safe ``<student>_<achievement>.pdf`` name; ``with_id`` keeps zip entries unique."""
     user = cert.user
@@ -571,12 +610,10 @@ def submit_certificate():
     else:
         from application.utilities.cert_generator import generate_certificate
 
-        # Use Alice_CS1.pdf as our template
-        template_path = os.path.join(current_app.config["BASE_DIR"], "mockups", "Certificate_Samples", "CodeCombat", "Alice_CS1.pdf")
         student_name = current_user.nickname or current_user.username
 
         try:
-            generate_certificate(template_path, filepath, student_name)
+            generate_certificate(course_slug, filepath, student_name)
         except Exception as e:
             return jsonify({"success": False, "error": f"Failed to generate certificate: {e}"}), 500
 
@@ -620,7 +657,7 @@ def view_certificate(cert_id):
     # Intentionally public: certificates are shareable achievements, and this
     # tradeoff is disclosed and accepted during onboarding.
     cert = db.get_or_404(UserCertificate, cert_id)
-    full_path = _certificate_abs_path(cert)
+    full_path = _approved_certificate_path(cert)
 
     if not full_path or not os.path.exists(full_path):
         flash("Certificate file not found on the server.", "error")
@@ -707,6 +744,9 @@ def mark_reviewed(cert_id):
 def reject_certificate(cert_id):
     cert = db.get_or_404(UserCertificate, cert_id)
     data = request.get_json(silent=True) or {}
+    if cert.status == "approved":
+        # Its achievement and reward are already out and are never taken back
+        return jsonify({"status": "error", "message": "Certificate is already approved."}), 400
     cert.status = "rejected"
     cert.review_note = data.get("review_note")
     cert.reviewed_at = utcnow_naive()
@@ -723,7 +763,7 @@ def reject_certificate(cert_id):
 def download_certificate(cert_id):
     # Intentionally public — see view_certificate.
     cert = db.get_or_404(UserCertificate, cert_id)
-    full_path = _certificate_abs_path(cert)
+    full_path = _approved_certificate_path(cert)
 
     if not full_path or not os.path.exists(full_path):
         flash("Certificate file not found on the server.", "error")

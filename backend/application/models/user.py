@@ -2,7 +2,7 @@ import math
 import re
 from datetime import timedelta
 
-from sqlalchemy import case, event, func, or_, update
+from sqlalchemy import case, event, exists, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.hybrid import hybrid_property
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -28,6 +28,10 @@ PRONOUN_FORMS = {
     "they/them": ("they", "them", "their"),
 }
 DEFAULT_PRONOUNS = "they/them"
+RESERVED_SLUGS = frozenset({"edit", "settings"})
+
+# The progress domains the list views and the profile report levels for
+PROGRESS_DOMAINS = ("codecombat.com", "www.ozaria.com", "3d-modeling")
 
 
 def default_nickname(context):
@@ -201,13 +205,28 @@ class User(db.Model):
         from .submission import Submission
         from .user_certificate import UserCertificate
 
-        if ChallengeLog.query.filter_by(user_id=self.id).first():
-            return True
-        if Submission.query.filter_by(user_id=self.id).first():
-            return True
-        if UserCertificate.query.filter_by(user_id=self.id).first():
-            return True
-        return bool(CourseInstanceRequest.query.filter_by(student_id=self.id).first())
+        # One round trip: EXISTS per table, short-circuited by the database
+        return bool(
+            db.session.query(
+                or_(
+                    exists().where(ChallengeLog.user_id == self.id),
+                    exists().where(Submission.user_id == self.id),
+                    exists().where(UserCertificate.user_id == self.id),
+                    exists().where(CourseInstanceRequest.student_id == self.id),
+                )
+            ).scalar()
+        )
+
+    @property
+    def achievement_count(self):
+        """The number of achievements earned, counted without loading the rows."""
+        from .achievements import UserAchievement
+
+        return (
+            db.session.query(func.count(UserAchievement.id))
+            .filter(UserAchievement.user_id == self.id)
+            .scalar()
+        )
 
     def to_dict_auth(self):
         """Ultra-lightweight dictionary for frequent auth status checks."""
@@ -244,7 +263,7 @@ class User(db.Model):
             "current_activity": self.current_activity,
             "last_activity_time": to_utc_iso(self.last_activity_time),
             "has_activity": self.has_activity,
-            "achievement_count": len(self.achievements),
+            "achievement_count": self.achievement_count,
             "can_chat": self.can_chat if self.can_chat is not None else True,
         }
 
@@ -255,31 +274,44 @@ class User(db.Model):
         Pass the result to to_dict_summary as `precomputed_progress`: one grouped
         query for the whole batch instead of several COUNT queries per user.
         """
+        from .challenge import Challenge
         from .challenge_log import ChallengeLog
 
         id_to_username = {u.id: u._username for u in users}
         if not id_to_username:
             return {}
 
-        counts = (
+        # The same rule as get_progress: distinct existing challenges, so a level logged
+        # under two course instances counts once and a log whose challenge is gone not at
+        # all; a log counts for its challenge's domain, and a legacy log whose course_id
+        # names a progress domain counts for that one too.
+        rows = (
             db.session.query(
-                ChallengeLog.user_id, ChallengeLog.domain, func.count(ChallengeLog.id)
+                ChallengeLog.user_id,
+                Challenge.id,
+                Challenge.domain,
+                ChallengeLog.course_id,
             )
+            .join(Challenge, Challenge.slug == ChallengeLog.challenge_slug)
             .filter(ChallengeLog.user_id.in_(list(id_to_username)))
-            .group_by(ChallengeLog.user_id, ChallengeLog.domain)
+            .distinct()
             .all()
         )
-        return {
-            (id_to_username[user_id], domain): count
-            for user_id, domain, count in counts
-        }
+        levels = {}
+        for user_id, challenge_id, domain, course_id in rows:
+            keys = {domain}
+            if course_id in PROGRESS_DOMAINS:
+                keys.add(course_id)
+            for key in keys:
+                levels.setdefault((id_to_username[user_id], key), set()).add(challenge_id)
+        return {pair: len(ids) for pair, ids in levels.items()}
 
     @staticmethod
     def _challenge_totals():
         """Number of challenges in each progress domain (one grouped query)."""
         from .challenge import Challenge
 
-        domains = ("codecombat.com", "www.ozaria.com", "3d-modeling")
+        domains = PROGRESS_DOMAINS
         rows = (
             db.session.query(Challenge.domain, func.count(Challenge.id))
             .filter(Challenge.domain.in_(domains))
@@ -442,14 +474,22 @@ class User(db.Model):
 
     def generate_slug(self):
         """Generate a unique kebab-case slug from the user's nickname."""
-        source = self.nickname if self.nickname else self._username
-        base_slug = re.sub(r"[_\s]+", "-", source.lower())
-        base_slug = re.sub(r"[^a-z0-9-]", "", base_slug)
-        base_slug = re.sub(r"-+", "-", base_slug).strip("-")
+
+        def kebab(text):
+            text = re.sub(r"[_\s]+", "-", text.lower())
+            text = re.sub(r"[^a-z0-9-]", "", text)
+            return re.sub(r"-+", "-", text).strip("-")
+
+        # A nickname with no Latin letters or digits leaves nothing: use the username,
+        # then a fixed word, rather than store an empty slug
+        base_slug = kebab(self.nickname or "") or kebab(self._username or "") or "user"
 
         slug = base_slug
         counter = 1
-        while User.query.filter_by(slug=slug).first() is not None:
+        # The user's own current slug is not a collision (no id yet on a new user)
+        taken = User.query.filter(User.id != self.id) if self.id else User.query
+        # /profile/edit and /profile/settings are redirects, so those slugs can never be shown.
+        while slug in RESERVED_SLUGS or taken.filter_by(slug=slug).first() is not None:
             slug = f"{base_slug}-{counter}"
             counter += 1
 
@@ -512,25 +552,34 @@ class User(db.Model):
                 raise
 
     def get_progress(self, domain):
-        """Calculate progress based on challenges completed for a specific domain."""
+        """Distinct challenges completed in `domain` (or in the course named `domain`)."""
+        from .challenge import Challenge
         from .challenge_log import ChallengeLog
 
-        total_challenges = ChallengeLog.query.filter(
-            (ChallengeLog.user_id == self.id) &
-            ((ChallengeLog.domain == domain) | (ChallengeLog.course_id == domain))
-        ).count()
-        return total_challenges  # Modify if you want percentages based on predefined thresholds.
+        return (
+            db.session.query(func.count(func.distinct(Challenge.id)))
+            .select_from(ChallengeLog)
+            .join(Challenge, Challenge.slug == ChallengeLog.challenge_slug)
+            .filter(
+                ChallengeLog.user_id == self.id,
+                (Challenge.domain == domain) | (ChallengeLog.course_id == domain),
+            )
+            .scalar()
+        )
 
     def get_progress_percent(self, domain):
-        """Calculate CodeCombat progress as a percentage of completed challenges (rounded for readability)."""
+        """Share of the challenges in `domain` the user has completed, 0 to 100."""
         from .challenge import Challenge
-
-        total_challenges = Challenge.query.filter_by(domain=domain).count()
         from .challenge_log import ChallengeLog
 
-        completed_challenges = ChallengeLog.query.filter_by(
-            user_id=self.id, domain=domain
-        ).count()
+        total_challenges = Challenge.query.filter_by(domain=domain).count()
+        completed_challenges = (
+            db.session.query(func.count(func.distinct(Challenge.id)))
+            .select_from(ChallengeLog)
+            .join(Challenge, Challenge.slug == ChallengeLog.challenge_slug)
+            .filter(Challenge.domain == domain, ChallengeLog.user_id == self.id)
+            .scalar()
+        )
 
         progress = (
             (completed_challenges / total_challenges) * 100
@@ -741,6 +790,7 @@ class User(db.Model):
     def add_packets(self, amount, min_balance=None, reason=None):
         """Credit (or debit) packets in one SQL UPDATE (``packets = packets + amount``).
 
+        Balances are rounded to ``DUCK_DECIMALS`` places, as in ``add_ducks``.
         Returns False when ``min_balance`` is set and the change would leave
         packets below it (nothing is written).  Like ``add_ducks`` this avoids
         read-modify-write on the loaded instance, so concurrent purchases and
@@ -754,7 +804,7 @@ class User(db.Model):
         from .packet_transaction import PacketTransaction
 
         if self.id is None or self not in db.session:
-            new_balance = (self.packets or 0.0) + amount
+            new_balance = round((self.packets or 0.0) + amount, DUCK_DECIMALS)
             if min_balance is not None and new_balance < min_balance:
                 return False
             self.packets = new_balance
@@ -764,7 +814,7 @@ class User(db.Model):
                 )
             return True
 
-        new_balance = func.coalesce(User.packets, 0.0) + amount
+        new_balance = func.round(func.coalesce(User.packets, 0.0) + amount, DUCK_DECIMALS)
         update_stmt = update(User).where(User.id == self.id)
         if min_balance is not None:
             update_stmt = update_stmt.where(new_balance >= min_balance)

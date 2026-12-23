@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useId } from 'react';
 import { Save, Trash2, Upload, Link as LinkIcon, Video, Code, Camera, Image as ImageIcon, ExternalLink, Play, ArrowRight, ArrowLeft, AlertCircle, Box, FileCode, FolderUp, Images, Files, HelpCircle } from 'lucide-react';
 import AccessDenied from '../Error/AccessDenied';
 import NotFound from '../Error/NotFound';
@@ -7,6 +7,7 @@ import './ManageProject.css';
 import SmartImage from '../../components/common/SmartImage';
 import ScreenRecorder from '../../components/common/ScreenRecorder';
 import Skeleton from '../../components/common/Skeleton';
+import EmptyState from '../../components/common/EmptyState';
 import ModelViewer from '../../components/common/ModelViewer';
 import ProjectFileList from './ProjectFileList';
 import { formatStaticUrl } from '../../utils/formatters';
@@ -18,12 +19,27 @@ import { useProjectManagement } from '../../hooks/useProjectManagement';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
 
-const InfoTooltip = ({ text }) => (
-    <span className="info-tooltip-wrapper" aria-label={text}>
-        <HelpCircle size={15} className="info-tooltip-icon" aria-hidden="true" />
-        <span className="info-tooltip-bubble" role="tooltip">{text}</span>
-    </span>
-);
+const InfoTooltip = ({ text }) => {
+    const [open, setOpen] = useState(false);
+    const bubbleId = useId();
+    return (
+        <span className={`info-tooltip-wrapper${open ? ' is-open' : ''}`}>
+            <button
+                type="button"
+                className="info-tooltip-trigger"
+                aria-label="More info"
+                aria-expanded={open}
+                aria-describedby={bubbleId}
+                onClick={() => setOpen((value) => !value)}
+                onBlur={() => setOpen(false)}
+                onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}
+            >
+                <HelpCircle size={15} className="info-tooltip-icon" aria-hidden="true" />
+            </button>
+            <span id={bubbleId} className="info-tooltip-bubble" role="tooltip">{text}</span>
+        </span>
+    );
+};
 
 const countOf = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
@@ -50,6 +66,7 @@ const ManageProject = () => {
         clearProjectVideo,
         isCustomImage,
         error,
+        retryLoad,
         projectType,
         existingFiles,
         pendingFiles,
@@ -57,6 +74,7 @@ const ManageProject = () => {
         fileCounts,
         pendingModelPreviewUrl,
         uploadProgress,
+        videoStatus,
         handleInputChange,
         handleFileChange,
         handleRecordedVideo,
@@ -66,8 +84,8 @@ const ManageProject = () => {
         setCoverFromModelSnapshot,
         handleSubmit,
         handleDelete,
-        adjustTextareaHeight,
-        navigate
+        handleCancel,
+        adjustTextareaHeight
     } = useProjectManagement();
 
     const isPhone = useMediaQuery('(max-width: 800px)');
@@ -155,6 +173,15 @@ const ManageProject = () => {
 
     if (error === 'forbidden') return <AccessDenied />;
     if (error === 'not_found') return <NotFound message="The project you are looking for does not exist or you do not have permission to view it." />;
+
+    if (error === 'load_failed') return (
+        <EmptyState
+            icon={AlertCircle}
+            title="Failed to load project"
+            titleAs="h1"
+            action={<button type="button" className="btn-primary" onClick={retryLoad}>Try again</button>}
+        />
+    );
 
     const feedback = getFeedbackStyle(projectData.status);
     const is3d = projectType === '3d';
@@ -361,6 +388,9 @@ const ManageProject = () => {
                                                 )}
                                             </div>
                                         )}
+                                        {!projectVideo && videoStatus === 'failed' && (
+                                            <p className="media-hint" role="alert">Video upload failed. Upload it again.</p>
+                                        )}
                                         {projectData.video_url && projectVideo && (
                                             <p className="media-hint video-replace-hint">Uploaded video will replace the video URL when saved.</p>
                                         )}
@@ -391,7 +421,7 @@ const ManageProject = () => {
                                     <div className="media-input-card">
                                         <div className="media-card-header">
                                             <h4><FileCode size={16} /> Source Files</h4>
-                                            <InfoTooltip text="Add your code files, or a whole project folder to keep its folders. Hidden folders, node_modules, venv and __pycache__ are left out." />
+                                            <InfoTooltip text="Add your code files, or a whole project folder to keep its folders. Hidden files and folders, node_modules, venv and __pycache__ are left out." />
                                         </div>
                                         <div className="upload-actions-row">
                                             <label className="file-upload-btn secondary-upload">
@@ -526,7 +556,7 @@ const ManageProject = () => {
 
                 <div className="floating-action-bar">
                     <div className="footer-left">
-                        <button type="button" onClick={() => navigate('/profile')} className="btn-cancel">
+                        <button type="button" onClick={handleCancel} className="btn-cancel">
                             Cancel
                         </button>
                         {projectId && (

@@ -85,7 +85,7 @@ def test_seeding_twice_changes_nothing(init_db):
     stats = seed_quizzes()
 
     assert stats["quizzes_inserted"] == stats["questions_inserted"] == 0
-    assert (stats["quizzes_updated"], stats["questions_updated"]) == (3, 90)
+    assert (stats["quizzes_updated"], stats["questions_updated"]) == (0, 0)
     assert stats["questions_deleted"] == 0
     assert Quiz.query.count() == 3
     assert QuizQuestion.query.count() == 90
@@ -119,7 +119,7 @@ def test_seeding_keeps_the_admin_settings_and_syncs_the_content(init_db, tmp_pat
         "quizzes_inserted": 0,
         "quizzes_updated": 1,
         "questions_inserted": 1,
-        "questions_updated": 2,
+        "questions_updated": 1,
         "questions_deleted": 0,
     }
     db.session.expire_all()
@@ -159,7 +159,7 @@ def test_seeding_deletes_questions_no_longer_in_the_file(init_db, tmp_path):
 
     stats = seed_quizzes(tmp_path)
 
-    assert (stats["questions_inserted"], stats["questions_updated"], stats["questions_deleted"]) == (1, 1, 2)
+    assert (stats["questions_inserted"], stats["questions_updated"], stats["questions_deleted"]) == (1, 0, 2)
     assert [q.number for q in Quiz.query.one().questions] == [2, 4]
     assert QuizQuestion.query.count() == 2
 
@@ -284,7 +284,7 @@ def test_the_seed_command_loads_the_tests_and_reports_them(test_app):
             assert Quiz.query.count() == 3
 
             again = test_app.test_cli_runner().invoke(seed_command)
-            assert "Student tests: quizzes +0/~3, questions +0/~90." in again.output
+            assert "Student tests: quizzes +0/~0, questions +0/~0." in again.output
             assert Quiz.query.count() == 3
         finally:
             db.session.rollback()
@@ -311,7 +311,7 @@ def test_the_seed_command_reports_deleted_questions_and_a_bad_file(test_app, tmp
                 test_app.test_cli_runner().invoke(seed_command)
                 _write(tmp_path, questions=[_question(1)])
                 result = test_app.test_cli_runner().invoke(seed_command)
-                assert "Student tests: quizzes +0/~1, questions +0/~1/-1." in result.output
+                assert "Student tests: quizzes +0/~0, questions +0/~0/-1." in result.output
 
                 _write(tmp_path, questions=[_question(1, answer="Z")])
                 result = test_app.test_cli_runner().invoke(seed_command)

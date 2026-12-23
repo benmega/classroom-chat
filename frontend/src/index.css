@@ -128,10 +128,11 @@ button:focus-visible,
   transform: translateY(0);
 }
 
-/* <main> takes focus from the skip link and after a route change (tabIndex -1). It is a landmark, not a control,
-   so no ring is painted around the whole page; the transparent outline still shows in forced-colors mode. */
+/* <main> scrolls, so it is a tab stop (tabIndex 0; -1 on the chat page, which does not scroll it) and takes focus
+   from the skip link and after a route change. The ring is inset so the scroll container does not clip it. */
 main:focus-visible {
-  outline: 2px solid transparent;
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
 }
 
 .container {

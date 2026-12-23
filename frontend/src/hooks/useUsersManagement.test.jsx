@@ -5,6 +5,7 @@ import { useUsersManagement, buildUsersCacheKey } from './useUsersManagement';
 import { server } from '../test/mocks/server';
 import { http, HttpResponse } from 'msw';
 import toast from 'react-hot-toast';
+import client from '../api/client';
 
 const RealFormData = window.FormData;
 
@@ -21,9 +22,22 @@ vi.mock('../utils/confirm', () => ({
     showConfirm: vi.fn()
 }));
 
+// A real form, so the hook reads the same FormData it gets from a browser submit.
+const makeForm = (fields) => {
+  const form = document.createElement('form');
+  Object.entries(fields).forEach(([name, value]) => {
+    const input = document.createElement('input');
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  });
+  return { preventDefault: vi.fn(), target: form };
+};
+
 describe('useUsersManagement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.FormData = RealFormData;
     adminCache.clear();
     showConfirm.mockResolvedValue(true);
 
@@ -89,29 +103,68 @@ describe('useUsersManagement', () => {
     expect(result.current.totalUsers).toBe(1);
   });
 
-  it('handles user creation', async () => {
+  it('returns to page 1 when the role changes', async () => {
+    const pages = [];
+    server.use(
+      http.get('*/api/admin/users', ({ request }) => {
+        const url = new URL(request.url);
+        pages.push(`${url.searchParams.get('role') || 'all'}:${url.searchParams.get('page')}`);
+        return HttpResponse.json({ users: [], total: 120, pages: 3, current_page: 1 });
+      })
+    );
+    const { result, rerender } = renderHook(({ role }) => useUsersManagement(role), { initialProps: { role: '' } });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.setPage(3));
+    await waitFor(() => expect(pages).toContain('all:3'));
+
+    rerender({ role: 'parent' });
+
+    await waitFor(() => expect(pages).toContain('parent:1'));
+    expect(pages).not.toContain('parent:3');
+    expect(result.current.page).toBe(1);
+  });
+
+  it('falls back to the last page when the list shrank below the page shown', async () => {
+    server.use(
+      http.get('*/api/admin/users', () => HttpResponse.json({ users: [], total: 2, pages: 1, current_page: 1 }))
+    );
     const { result } = renderHook(() => useUsersManagement());
-    
-    const fakeEvent = {
-      preventDefault: vi.fn(),
-      target: {
-        elements: { username: { value: 'newuser' }, password: { value: 'pass' } }
-      }
-    };
-    
-    // Polyfill FormData for the test
-    window.FormData = class {
-      constructor() { this.data = new Map(); }
-      append(k, v) { this.data.set(k, v); }
-      get(k) { return this.data.get(k) || (fakeEvent.target.elements[k] ? fakeEvent.target.elements[k].value : null); }
-      set(k, v) { this.data.set(k, v); }
-    };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => result.current.setPage(3));
+
+    await waitFor(() => expect(result.current.page).toBe(1));
+  });
+
+  it('reports whether a child link change went through', async () => {
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let done;
+    await act(async () => { done = await result.current.handleToggleChildLink(1, 2, true); });
+    expect(done).toBe(true);
+
+    server.use(http.post('*/api/admin/parents/:id/:action/:childId', () => new HttpResponse(null, { status: 500 })));
+    await act(async () => { done = await result.current.handleToggleChildLink(1, 2, true); });
+    expect(done).toBe(false);
+  });
+
+  it('handles user creation', async () => {
+    const postSpy = vi.spyOn(client, 'post');
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => { result.current.setActiveModal('create'); });
 
     await act(async () => {
-      await result.current.handleCreateUser(fakeEvent);
+      await result.current.handleCreateUser(makeForm({ username: ' NewUser ', password: 'pass', role: 'parent' }));
     });
-    
-    
+
+    const [, body] = postSpy.mock.calls.find(([target]) => target === '/api/admin/create_user');
+    expect(body.get('username')).toBe('NewUser');
+    expect(body.get('password')).toBe('pass');
+    expect(body.get('role')).toBe('parent');
+    expect(result.current.formErrors).toEqual({});
+    expect(result.current.activeModal).toBeNull();
   });
 
   it('validates user creation fields', async () => {
@@ -134,17 +187,48 @@ describe('useUsersManagement', () => {
     expect(result.current.formErrors.username).toBe('Username is required');
   });
 
-  it('handles adjust ducks', async () => {
+  it('starts each modal without the error of the one before', async () => {
     const { result } = renderHook(() => useUsersManagement());
-    
-    const fakeEvent = { preventDefault: vi.fn(), target: {} };
-    window.FormData = class { get() { return '10'; } };
+    window.FormData = class { get() { return ''; } };
+
+    act(() => { result.current.setActiveModal('adjust'); });
+    await act(async () => {
+      await result.current.handleAdjustDucks({ preventDefault: vi.fn(), target: {} });
+    });
+    expect(result.current.formErrors.amount).toBe('Adjustment amount is required');
+
+    act(() => { result.current.setActiveModal(null); });
+    act(() => { result.current.setActiveModal('adjust_packets'); });
+
+    expect(result.current.formErrors).toEqual({});
+  });
+
+  it('reports a failed load until a later one succeeds', async () => {
+    server.use(http.get('*/api/admin/users', () => new HttpResponse(null, { status: 500 })));
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+    expect(result.current.isLoading).toBe(false);
+
+    server.use(http.get('*/api/admin/users', () => HttpResponse.json({ users: [], total: 0, pages: 1 })));
+    await act(async () => { await result.current.fetchUsers(1); });
+
+    expect(result.current.loadFailed).toBe(false);
+  });
+
+  it('handles adjust ducks', async () => {
+    const postSpy = vi.spyOn(client, 'post');
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => { result.current.setActiveModal('ducks'); });
 
     await act(async () => {
-      await result.current.handleAdjustDucks(fakeEvent);
+      await result.current.handleAdjustDucks(makeForm({ username: 'testuser', amount: '10' }));
     });
-    
-    
+
+    const [, body] = postSpy.mock.calls.find(([target]) => target === '/api/admin/adjust_ducks');
+    expect(body.get('username')).toBe('testuser');
+    expect(body.get('amount')).toBe('10');
+    expect(result.current.activeModal).toBeNull();
   });
 
   it('validates adjust ducks amount', async () => {
@@ -161,16 +245,19 @@ describe('useUsersManagement', () => {
   });
 
   it('handles adjust packets', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-    
-    const fakeEvent = { preventDefault: vi.fn(), target: {} };
-    window.FormData = class { get() { return '10'; } };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => { result.current.setActiveModal('packets'); });
 
     await act(async () => {
-      await result.current.handleAdjustPackets(fakeEvent);
+      await result.current.handleAdjustPackets(makeForm({ username: 'testuser', amount: '3' }));
     });
-    
-    
+
+    const [, body] = postSpy.mock.calls.find(([target]) => target === '/api/admin/adjust_packets');
+    expect(body.get('username')).toBe('testuser');
+    expect(body.get('amount')).toBe('3');
+    expect(result.current.activeModal).toBeNull();
   });
 
   it('validates reset password - passwords do not match', async () => {
@@ -193,38 +280,37 @@ describe('useUsersManagement', () => {
   });
 
   it('handles reset password success - passwords match', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-
-    const makeFormData = (entries) => ({
-      [Symbol.iterator]: function* () { for (const e of entries) yield e; }
-    });
-    const fakeFormData = makeFormData([
-      ['username', 'testuser'],
-      ['new_password', 'secret123'],
-      ['confirm_password', 'secret123'],
-    ]);
-    window.FormData = vi.fn(function () { return fakeFormData; });
-
-    const fakeEvent = { preventDefault: vi.fn(), target: {} };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => { result.current.setActiveModal('reset'); });
 
     await act(async () => {
-      await result.current.handleResetPassword(fakeEvent);
+      await result.current.handleResetPassword(makeForm({
+        username: 'testuser',
+        new_password: 'secret123',
+        confirm_password: 'secret123',
+      }));
     });
 
-    
+    expect(postSpy).toHaveBeenCalledWith('/api/admin/reset_password', { username: 'testuser', new_password: 'secret123' });
+    expect(result.current.formErrors).toEqual({});
+    expect(result.current.activeModal).toBeNull();
   });
 
-
   it('handles remove user', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-    
-    window.FormData = class { append() {} };
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    const getSpy = vi.spyOn(client, 'get');
 
     await act(async () => {
       await result.current.handleRemoveUser('testuser');
     });
-    
-    
+
+    const [, body] = postSpy.mock.calls.find(([target]) => target === '/api/admin/remove_user');
+    expect(body.get('username')).toBe('testuser');
+    await waitFor(() => expect(getSpy).toHaveBeenCalledWith(expect.stringContaining('/api/admin/users')));
   });
 
   it('fetches parent children', async () => {
@@ -238,14 +324,36 @@ describe('useUsersManagement', () => {
     expect(result.current.parentChildren[0].username).toBe('child');
   });
 
+  it('loads every student when Manage Children opens, whatever role the page lists', async () => {
+    const urls = [];
+    server.use(
+      http.get('*/api/admin/users', ({ request }) => {
+        urls.push(request.url);
+        const students = new URL(request.url).searchParams.get('role') === 'student';
+        return HttpResponse.json({ users: students ? [{ id: 7, username: 'kid', role: 'student' }] : [], total: 0, pages: 1, current_page: 1 });
+      })
+    );
+    const { result } = renderHook(() => useUsersManagement('parent'));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.students).toEqual([]);
+
+    act(() => result.current.setActiveModal('manage_children'));
+
+    await waitFor(() => expect(result.current.students).toHaveLength(1));
+    expect(urls.some((u) => u.includes('role=student') && u.includes('per_page=1000'))).toBe(true);
+  });
+
   it('toggles child link', async () => {
+    const postSpy = vi.spyOn(client, 'post');
     const { result } = renderHook(() => useUsersManagement());
-    
+
     await act(async () => {
       await result.current.handleToggleChildLink(1, 2, false);
     });
-    
-    
+
+    expect(postSpy).toHaveBeenCalledWith('/api/admin/parents/1/link/2');
+    expect(result.current.parentChildren).toEqual([{ id: 2, username: 'child' }]);
+    expect(result.current.formLoading).toBe(false);
   });
 
   it('fetches connection card', async () => {
@@ -341,8 +449,37 @@ describe('useUsersManagement', () => {
     expect(result.current.users).toEqual([{ id: 1, username: 'testuser' }]);
   });
 
+  it('stores the first page it loads, so the next visit paints from the cache', async () => {
+    const { result } = renderHook(() => useUsersManagement());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const cached = adminCache.get(buildUsersCacheKey('', 1, '', [], [], '', 'asc'));
+    expect(cached.users).toEqual([{ id: 1, username: 'testuser' }]);
+
+    const again = renderHook(() => useUsersManagement());
+    expect(again.result.current.isLoading).toBe(false);
+    expect(again.result.current.users).toEqual([{ id: 1, username: 'testuser' }]);
+  });
+
+  it('shows no children of the previous parent while the next parent loads', async () => {
+    server.use(
+      http.get('*/api/admin/parents/:id/children', ({ params }) => HttpResponse.json({
+        success: true,
+        children: params.id === '1' ? [{ id: 7, username: 'kid' }] : [],
+      }))
+    );
+    const { result } = renderHook(() => useUsersManagement());
+    await act(async () => { await result.current.fetchParentChildren(1); });
+    expect(result.current.parentChildren).toHaveLength(1);
+
+    let pending;
+    act(() => { pending = result.current.fetchParentChildren(2); });
+    expect(result.current.parentChildren).toEqual([]);
+    await act(async () => { await pending; });
+  });
+
   it('invalidates admin_users cache on mutations', async () => {
-    const key = buildUsersCacheKey('', 1, '', [], [], '', 'asc');
+    const key = buildUsersCacheKey('', 2, 'x', [], [], '', 'asc');
     adminCache.set(key, { users: [{ id: 1, username: 'u1' }], total: 1 });
     const { result } = renderHook(() => useUsersManagement());
 
@@ -644,6 +781,33 @@ describe('useUsersManagement', () => {
       await quiet();
 
       expect(pageParams(urls)).toEqual(['1', '2', '3', '2']);
+    });
+
+    it('steps back to the last page when removing its only row empties it', async () => {
+      const urls = [];
+      let total = 101;
+      server.use(
+        http.get('*/api/admin/users', ({ request }) => {
+          const url = new URL(request.url);
+          urls.push(url);
+          const page = Number(url.searchParams.get('page'));
+          const pages = Math.ceil(total / 50);
+          return HttpResponse.json({ users: page > pages ? [] : [{ id: page, username: `page${page}` }], total, pages });
+        }),
+        http.post('*/api/admin/remove_user', () => {
+          total = 100;
+          return HttpResponse.json({ success: true, message: 'User removed' });
+        })
+      );
+      const { result } = await renderLoaded();
+      act(() => result.current.setPage(3));
+      await waitFor(() => expect(result.current.users[0].username).toBe('page3'));
+
+      await act(async () => { await result.current.handleRemoveUser('page3'); });
+
+      await waitFor(() => expect(result.current.page).toBe(2));
+      await waitFor(() => expect(result.current.users[0].username).toBe('page2'));
+      expect(result.current.totalPages).toBe(2);
     });
 
     it('keeps the role in every page request', async () => {

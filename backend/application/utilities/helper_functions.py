@@ -74,9 +74,17 @@ def get_s3_client():
     import os
 
     import boto3
+    from botocore.config import Config as BotoConfig
 
     try:
-        kwargs = {"region_name": os.environ.get("AWS_REGION", Config.AWS_REGION)}
+        # Fail fast when S3 is unreachable instead of holding the request for botocore's
+        # default minute-long connect timeout and its retries
+        kwargs = {
+            "config": BotoConfig(
+                connect_timeout=5, read_timeout=60, retries={"max_attempts": 2, "mode": "standard"}
+            ),
+            "region_name": os.environ.get("AWS_REGION", Config.AWS_REGION),
+        }
         if os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get(
             "AWS_SECRET_ACCESS_KEY"
         ):

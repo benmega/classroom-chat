@@ -206,7 +206,7 @@ def test_add_and_edit_challenge_keep_fractional_values(client, sample_admin):
     assert db.session.get(Challenge, challenge_id).value == 1
 
 
-@pytest.mark.parametrize("value", ["lots", "nan", "inf", [1], {"a": 1}])
+@pytest.mark.parametrize("value", ["lots", "nan", "inf", -1, "-0.5", [1], {"a": 1}])
 def test_add_and_edit_challenge_reject_a_value_that_is_not_a_number(
     client, sample_admin, value
 ):

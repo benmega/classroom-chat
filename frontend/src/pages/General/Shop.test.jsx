@@ -230,6 +230,61 @@ describe('Shop', () => {
     });
   });
 
+  it('saves the border colour when a slider is changed by keyboard or left', async () => {
+    renderWithProviders(<Shop />);
+    const red = await screen.findByRole('slider', { name: 'Red channel' });
+    const saved = [];
+    server.use(http.put('*/api/shop/configure', async ({ request }) => {
+      saved.push(await request.json());
+      return HttpResponse.json({ success: true });
+    }));
+
+    fireEvent.change(red, { target: { value: '10' } });
+    fireEvent.keyUp(red, { key: 'Tab' });
+    expect(saved).toHaveLength(0);
+    fireEvent.keyUp(red, { key: 'ArrowRight' });
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatchObject({ perk_name: 'animated_border_color' });
+
+    fireEvent.blur(red);
+    await waitFor(() => expect(saved).toHaveLength(2));
+  });
+
+  it('opens an item description from a focusable button, not only on hover', async () => {
+    renderWithProviders(<Shop />);
+    const info = await screen.findByRole('button', { name: 'Chat Font Color' });
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.keyDown(info, { key: 'Enter' });
+    expect(info).toHaveAttribute('aria-expanded', 'true');
+    expect(info.closest('.shop-item-card').querySelector('.shop-item-info')).toHaveTextContent('desc');
+    fireEvent.click(info);
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows a retry, not a blank page, when the items cannot be loaded', async () => {
+    let fail = true;
+    server.use(http.get('*/api/shop/items', () => (
+      fail ? HttpResponse.json({ error: 'down' }, { status: 500 })
+        : HttpResponse.json([{ id: 1, name: 'Profile Theme', description: 'desc', base_price: 10, is_purchased: false }])
+    )));
+    renderWithProviders(<Shop />);
+
+    expect(await screen.findByText('Could not load the shop')).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith('Failed to load shop items');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Theme')).toBeInTheDocument();
+  });
+
+  it('says so when the shop has no items', async () => {
+    server.use(http.get('*/api/shop/items', () => HttpResponse.json([])));
+    renderWithProviders(<Shop />);
+
+    expect(await screen.findByText('No items')).toBeInTheDocument();
+  });
+
   it('names the red, green and blue border colour controls', async () => {
     renderWithProviders(<Shop />);
     await waitFor(() => {
@@ -307,8 +362,8 @@ describe('Shop', () => {
       expect(await previewAvatar('https://cdn.example.com/me.png')).toBe('https://cdn.example.com/me.png');
     });
 
-    it('falls back to a generated avatar when the user has no picture URL', async () => {
-      expect(await previewAvatar(undefined)).toContain('ui-avatars.com/api/?name=testuser');
+    it('falls back to the bundled default avatar when the user has no picture URL', async () => {
+      expect(await previewAvatar(undefined)).toBe('/static/images/Default_pfp.jpg');
     });
   });
 

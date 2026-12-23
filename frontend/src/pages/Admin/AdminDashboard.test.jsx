@@ -31,15 +31,16 @@ vi.mock('react-router-dom', async () => {
 });
 
 vi.mock('react-chartjs-2', () => ({
-  Line: ({ options }) => (
+  Line: ({ options, 'aria-label': ariaLabel }) => (
     <button 
       data-testid="line-chart" 
+      aria-label={ariaLabel}
       onClick={(e) => options.onClick(e, [{ datasetIndex: 1, index: 1 }])} 
       onMouseOver={(e) => options.onHover({ native: { target: e.target } }, [{ datasetIndex: 0, index: 1 }])}
       onFocus={(e) => options.onHover({ native: { target: e.target } }, [{ datasetIndex: 0, index: 1 }])}
     />
   ),
-  Pie: ({ data }) => <canvas data-testid="pie-chart" data-values={data.datasets[0].data.join(',')} />,
+  Pie: ({ data, 'aria-label': ariaLabel }) => <canvas data-testid="pie-chart" aria-label={ariaLabel} data-values={data.datasets[0].data.join(',')} />,
 }));
 
 vi.mock('../../hooks/useAdminDashboard');
@@ -51,7 +52,7 @@ vi.mock('../../hooks/useSidebar', () => ({
 global.URL.createObjectURL = vi.fn(() => 'blob:url');
 
 const mockDashboardData = {
-  user_distribution: { active_students: 2, inactive_students: 3, parents: 1, admins: 1 },
+  user_distribution: { active_students: 2, inactive_students: 3, parents: 1, observers: 1, admins: 1 },
   top_earners: [
     { id: 1, username: 'alice', nickname: 'Alice', duck_balance: 50 },
     { id: 3, username: 'charlie', nickname: null, duck_balance: 20 },
@@ -168,8 +169,10 @@ describe('AdminDashboard', () => {
     expect(() => renderComponent()).not.toThrow();
 
     expect(screen.getByText('0% of users are currently online')).toBeInTheDocument();
-    expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '0,0,0,0');
+    expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '0,0,0,0,0');
     expect(screen.getByTestId('line-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('line-chart')).toHaveAccessibleName('Activity over time');
+    expect(screen.getByTestId('pie-chart')).toHaveAccessibleName('User breakdown by role');
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 
@@ -180,7 +183,7 @@ describe('AdminDashboard', () => {
 
   it('charts the user breakdown the server computed', () => {
     renderComponent();
-    expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '2,3,1,1');
+    expect(screen.getByTestId('pie-chart')).toHaveAttribute('data-values', '2,3,1,1,1');
   });
 
   it('derives the online share from the active and total user counts', () => {
@@ -432,6 +435,13 @@ describe('AdminDashboard', () => {
 
     fireEvent.change(select, { target: { value: 'all' } });
     expect(defaultHookReturn.setTimeframe).toHaveBeenCalledWith('all');
+  });
+
+  it('hides the chart of the previous timeframe while the new one loads', () => {
+    useAdminDashboard.mockReturnValue({ ...defaultHookReturn, isChartStale: true });
+    renderComponent();
+
+    expect(screen.queryByTestId('line-chart')).not.toBeInTheDocument();
   });
 
   it('names the chart timeframe select', () => {

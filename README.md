@@ -41,7 +41,7 @@ cd ..
 powershell scripts/install-hooks.ps1      # once per clone: the pre-push lint hook
 ```
 
-The manual scripts in `backend/tools`, `backend/reports` and `scripts/` need `pip install -r requirements-tools.txt` and `playwright install chromium`. With `FLASK_ENV=production` the backend refuses to start without a real `SECRET_KEY` and `ADMIN_PASSWORD`; every variable is explained in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example).
+The manual scripts in `backend/tools`, `backend/reports` and `scripts/` need `pip install -r requirements-tools.txt` and `playwright install chromium`. An unset `FLASK_ENV` counts as production, so local runs need `FLASK_ENV=development` (the `.env` template sets it). In production the backend refuses to start without a real `SECRET_KEY` and `ADMIN_PASSWORD`; every variable is explained in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example).
 
 ## Run
 
@@ -62,7 +62,7 @@ python scripts/seed_e2e_users.py     # admin ben, student blossomstudent01, pare
 FLASK_APP=main.py flask seed         # PowerShell: $env:FLASK_APP = "main.py"; flask seed
 ```
 
-`flask seed` loads the courses, achievements, challenges and course instances from `backend/instance/migration/*.csv` (CodeCombat and Ozaria levels are only recognised once they are in the database), plus the standard project templates, the 3D track and the shipped student tests. In development, `http://localhost:8000/dev-login?role=admin` (or `student`, `parent`) logs in as one of the seeded accounts without a password; it answers only to localhost and is not registered when `FLASK_ENV=production`.
+`flask seed` loads the courses, achievements, challenges and course instances from `backend/instance/migration/*.csv` (CodeCombat and Ozaria levels are only recognised once they are in the database), plus the standard project templates, the 3D track and the shipped student tests. In development, `http://localhost:8000/dev-login?role=admin` (or `student`, `parent`) logs in as one of the seeded accounts without a password; it answers only to localhost and is registered only when `FLASK_ENV` is `development`.
 
 ## Tests
 

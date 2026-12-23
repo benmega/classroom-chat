@@ -84,19 +84,19 @@ aborts when it is missing. `backend/.env.example` is the template for developmen
 
 | Variable | Used by | Notes |
 | :--- | :--- | :--- |
-| `FLASK_ENV` | `config.py`, `__init__.py`, routes | `production` on EC2; anything else enables dev-only behaviour (`/dev-login`, `create_all`) |
+| `FLASK_ENV` | `config.py`, `__init__.py`, routes | `production` on EC2; only an explicit `development` or `testing` enables dev-only behaviour (`/dev-login`, `create_all`), unset or anything else is production |
 | `SECRET_KEY` | `config.py` | Required in production; obvious placeholders are rejected |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `config.py` | `ADMIN_PASSWORD` required in production; placeholders rejected |
 | `DATABASE_URL` | `config.py` (production) | Default is `backend/instance/prod_users.db`; `deploy.yml` writes the same path |
 | `DEV_DATABASE_URI` | `config.py` (development) | Optional dev override |
-| `WEBHOOK_SECRET` | `routes/api_webhooks.py` | Webhook calls are rejected while unset |
+| `WEBHOOK_SECRET` | `routes/api_webhooks.py` | Webhook calls are rejected (and logged) while unset; a production boot without it logs a warning |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | `services/comment_generator.py` | Admin "Generate comment" button; answers 503 while the key is unset. Model defaults to `gpt-4o-mini` |
 | `WEBHOOK_URL` | `infrastructure/lambda_transcriber/lambda_function.py` | Lambda environment, not the Flask app |
 | `CORS_ORIGINS` | `config.py` (production) | Comma-separated. Not written by `deploy.yml`, so the code default applies. Localhost origins are defaults outside production only |
 | `FRONTEND_URL` | `config.py`, `utilities/spa.py` | Public address of the React app, for links in emails and API responses. Default `https://blossom.benmega.com` in production, `http://localhost:5173` elsewhere; trailing slash ignored. Not written by `deploy.yml` |
 | `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `COGNITO_CLIENT_SECRET`, `COGNITO_DOMAIN`, `COGNITO_REDIRECT_URI`, `COGNITO_REGION` | `config.py` | Parent sign-in; written by `deploy.yml`. Region defaults to `us-east-1` |
 | `SOCKETIO_ASYNC_MODE` | `main.py`, `config.py` | Default `gevent`. `main.py` loads `.env` before deciding whether to monkey-patch, so both read the same value |
-| `PORT`, `FLASK_DEBUG`, `FLASK_USE_RELOADER` | `main.py` (`python main.py` only) | Defaults 8000 / on / on |
+| `HOST`, `PORT`, `FLASK_DEBUG`, `FLASK_USE_RELOADER` | `main.py` (`python main.py` only) | Defaults 127.0.0.1 / 8000 / on / on |
 | `RATELIMIT_STORAGE_URI` | `config.py` | Default `memory://` (per process; see [Single-process assumptions](#single-process-assumptions)) |
 | `SCHEDULER_ENABLED` | `config.py`, `__init__.py` | Default on. `0`/`false`/`no` keeps this process from starting the session cleanup scheduler |
 | `SESSION_STALE_TIMEOUT_MINUTES` | `config.py`, `tasks.py` | Default 10. Minutes without a heartbeat before an open session is closed; a user with an open Socket.IO connection counts as active |
@@ -140,23 +140,24 @@ nano backend/.env
 #    schema from an empty database.
 ```
 
-Also install the gunicorn unit from `infrastructure/ec2/gunicorn-benmega.service` (section 4); no
-deploy step installs it.
+The gunicorn unit (section 4) is installed by every deploy; enable it once with
+`sudo systemctl enable gunicorn-benmega`.
 
 ---
 
 ## 4. Systemd: Gunicorn Service
 
-Unit: `/etc/systemd/system/gunicorn-benmega.service`. A copy, taken from the live host, is in
-`infrastructure/ec2/gunicorn-benmega.service`; edit the live unit and the copy together.
+Unit: `/etc/systemd/system/gunicorn-benmega.service`. Its source is
+[`infrastructure/ec2/gunicorn-benmega.service`](../infrastructure/ec2/gunicorn-benmega.service): every
+deploy copies it there and runs `systemctl daemon-reload` before the restart, so edit the repo file,
+not the host copy.
 
 - `User=ubuntu`, `WorkingDirectory=/home/ubuntu/classroom-chat/backend` (so gunicorn finds `main.py`
   and `application/`), `Restart=always`.
 - `ExecStart`: the root `venv`'s gunicorn with
-  `-k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 -b 0.0.0.0:8000 main:app --timeout 300`.
+  `-k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 -b 127.0.0.1:8000 main:app --timeout 300`.
   The gevent-websocket worker class is required for Socket.IO.
-- It binds `0.0.0.0:8000` although nginx only needs `127.0.0.1:8000`, so port 8000 must stay closed in
-  the instance's security group.
+- It binds `127.0.0.1:8000`: only nginx on the same host reaches gunicorn.
 
 ### Single-process assumptions
 
@@ -169,7 +170,7 @@ wrong answers:
 | Rate limiter | `limiter` in `extensions.py`; storage `RATELIMIT_STORAGE_URI`, default `memory://` | Each worker counts separately, so every limit is multiplied by the worker count. Sharing counters needs a shared store such as Redis, which is not installed or provisioned. |
 | Socket.IO presence and rooms | `_active_sessions` in `socket_events.py`; `socketio.init_app` has no `message_queue` | Presence, "first connection" detection and broadcasts only see clients on the same worker. |
 | Session cleanup scheduler | APScheduler job `session_cleanup` (`tasks.py`), started by `create_app` | Every process that runs `create_app` starts its own scheduler. The cleanup spares only users whose socket is open in its own process (`connected_user_ids()`), so elsewhere it treats them as disconnected. |
-| Heartbeat CloudWatch metric | `heartbeat` in `routes/session_routes.py` | Published synchronously on each heartbeat of a user with an open session, by whichever worker serves it, through a CloudWatch client each process creates on its first heartbeat; any throttling added later would also be per process. |
+| Heartbeat CloudWatch metric | `heartbeat` in `routes/session_routes.py` | Published synchronously by a heartbeat of a user with an open session, at most once per `CLOUDWATCH_PUBLISH_INTERVAL_SECONDS` (default 60) per process, through a CloudWatch client each process creates on its first publish. The instance id and region come from IMDSv2, else `EC2_INSTANCE_ID` and `AWS_REGION_FALLBACK`. |
 
 Rate limits are keyed by user id for logged-in requests and by client address otherwise; login, signup
 and the Cognito register, login and forgot-password routes are always keyed by address.
@@ -220,15 +221,19 @@ stop the service and delete both extra files first (`deploy.sh`'s rollback does 
 nginx only proxies the API: TLS termination for `api-blossom.benmega.com`, then gunicorn. The config is
 [`infrastructure/nginx/api-blossom.benmega.com.conf`](../infrastructure/nginx/api-blossom.benmega.com.conf).
 Every deploy copies it to `/etc/nginx/sites-available/benmega`, links it into `sites-enabled` if
-needed and reloads nginx, so edit the repo file, not the server copy. It covers:
+needed, runs `nginx -t` and reloads nginx, so edit the repo file, not the server copy. A config that fails
+`nginx -t` is replaced by the previous file and the deploy rolls back. It covers:
 
 - HTTP to HTTPS redirect and TLS (Let's Encrypt certificate)
 - Security headers (HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`)
 - CORS preflight: `OPTIONS` to the API routes is answered by nginx, ahead of Flask
 - Proxying of the API prefixes (`api`, `user`, `message`, `challenge`, `duck_trade`, `notes`, `server`)
-  to `127.0.0.1:8000` with 600 s read/send timeouts and a 2 GB request body limit. Flask caps bodies at
+  to `127.0.0.1:8000` with 600 s read/send timeouts and a 26 MB request body limit. Flask caps bodies at
   25 MB (`MAX_CONTENT_LENGTH`) except `user.new_project`, `user.edit_project` and
-  `submission.submit_work`, which allow 2 GB (`LARGE_UPLOAD_ENDPOINTS` in `config.py`).
+  `submission.submit_work` for a logged-in caller, which allow 2 GB (`LARGE_UPLOAD_ENDPOINTS` in
+  `config.py`). Those three URLs have their own nginx location with the 2 GB limit and
+  `proxy_request_buffering off`, so an anonymous request is refused by Flask without nginx spooling it
+  to disk.
 - `/socket.io` proxying with the `Upgrade` headers and a 120 s read timeout
 
 `/dev-login` is deliberately not proxied; it is disabled in production. A new top-level URL prefix in
@@ -267,7 +272,8 @@ sudo systemctl reload nginx
   `.python-version`.
 - `pip-audit.yml`: `pip-audit` on `backend/requirements.txt` when a requirements file changes, weekly
   and on demand; fails on any known vulnerability. No deploy waits for it.
-- `.github/dependabot.yml`: weekly update PRs for `backend/` (pip), `frontend/` (npm) and the workflows,
+- `.github/dependabot.yml`: weekly update PRs for `backend/`, `.github/scripts/` and the transcriber Lambda (pip), the Lambda
+  image (docker), `frontend/` (npm) and the workflows,
   minor and patch updates grouped per ecosystem.
 - `ai-coder.yml`: runs when the repository owner puts the `ai-plan` (plan, then code) or `ai-draft` (code
   directly) label on an issue or PR; do not add those labels casually. The `analyze` and `code` jobs
@@ -315,10 +321,11 @@ one. Raw `sqlite3` scripts and one-off migration runners are not used; do not br
 
 ### Production upgrade sequence
 
-`deploy.sh` is the only upgrade path for production; `deploy.yml` runs it on every push to `deploy`.
+`deploy.sh` is the only upgrade path for production; `deploy.yml` runs it on every push to `deploy`,
+after moving the code to `origin/deploy` itself so that the script that runs is the one just pushed.
 The database section runs from `backend/` with `FLASK_ENV=production` and `SCHEDULER_ENABLED=0`, in
-this order. `set -e` aborts the deploy when a step fails, so the service is never restarted on a schema
-that does not match the code.
+this order. A failing step ends the block and rolls the deploy back, so the service is never restarted
+on a schema that does not match the code.
 
 1. Backup: online SQLite backup of `prod_users.db` (plain copy as fallback) to
    `backend/instance/backups/pre_deploy_<timestamp>.db`. The online backup includes what is still in
@@ -329,7 +336,8 @@ that does not match the code.
    the schema from the models and the database is stamped to `head`. Otherwise Alembic owns the schema
    and `create_all` is not called.
 4. Dangling-stamp purge: if `flask db current` fails because `alembic_version` names a revision that no
-   longer exists, `flask db stamp base --purge` clears the stamp.
+   longer exists, `flask db stamp base --purge` clears the stamp. Any other failure of that command
+   ends the block and rolls the deploy back.
 5. `flask db upgrade`, then `flask db check`, which exits non-zero when Alembic still finds a
    difference between the models and the migrated database. That triggers the rollback before the
    service restarts, so a model change without its migration never reaches the running service.
@@ -346,11 +354,11 @@ that does not match the code.
      are kept; see [student_tests.md](student_tests.md#9-seed-data).
 7. Admin role: `sqlite3 ... UPDATE users SET role='admin' WHERE LOWER(username)='ben'`.
 
-Then the service restarts and the health check runs (up to 20 attempts, 3 s apart; the last response,
-which names the failing check, is printed before a rollback). If `flask db check` or the health check
-fails, the code is reset to the previous commit, the service is stopped, the database's `-wal` and
-`-shm` files are deleted, the step 1 backup is copied over `prod_users.db` and the service restarts. A
-failed `flask db upgrade` only aborts the deploy.
+Then the unit is installed, the service restarts and the health check runs (up to 20 attempts, 3 s
+apart; the last response, which names the failing check, is printed before a rollback). If any step
+above or the health check fails, the rollback stops the service, resets the code to the previous
+commit, deletes the database's `-wal` and `-shm` files, copies the step 1 backup over `prod_users.db`,
+reinstalls the previous requirements and unit, and restarts the service.
 
 The reserved `global` and `archive` classrooms are not a deploy step: `seed_global_data()` in
 `application/__init__.py` creates them (with the default store items and project templates) whenever
@@ -406,3 +414,28 @@ flask db upgrade
 
 `flask seed` reports rows the database rejected when its schema is older than the models; apply the
 steps above and seed again.
+
+---
+
+## 9. AWS Stacks and Lambdas
+
+Region `ap-southeast-1`. The AWS CLI needs credentials with rights over each resource below.
+
+- SES sender: `infrastructure/ses.yml` (IAM user and access key; the domain is verified in SES beforehand).
+  `sam deploy --template-file infrastructure/ses.yml --config-file infrastructure/samconfig.toml`. The stack outputs
+  become the `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` GitHub secrets.
+- Cognito: `infrastructure/cognito.yml` (parent sign-in). Deploy with
+  `aws cloudformation deploy --template-file infrastructure/cognito.yml --stack-name <name> --parameter-overrides DomainPrefix=<unique> CallbackUrl=<url>`.
+  The outputs give `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` and `COGNITO_DOMAIN`. The client secret is not an output:
+  `aws cognito-idp describe-user-pool-client --user-pool-id <pool> --client-id <client> --query UserPoolClient.ClientSecret --output text`
+  gives the `COGNITO_CLIENT_SECRET` secret.
+- Transcriber: `infrastructure/lambda_transcriber` is a container image. Build it, push it to an ECR repository,
+  then `aws lambda update-function-code --function-name <name> --image-uri <image>`. The function is triggered by an
+  S3 upload event, reads `project_id` from the object metadata and needs the `WEBHOOK_URL` and `WEBHOOK_SECRET`
+  environment values (the secret matches the app's `WEBHOOK_SECRET`).
+- Mail forwarder: `infrastructure/ses_forwarder/lambda_function.py`. The SES receipt rule is not in `ses.yml`:
+  create a rule in the receipt rule set (`inbound-benmega`, rule `forward`) for the addresses to forward, with one
+  action, store in an S3 bucket that expires objects after one day. The bucket's object-created event triggers the
+  function. Deploy a change by zipping the file and running
+  `aws lambda update-function-code --function-name ses_forwarder --zip-file fileb://function.zip`. While SES is in
+  sandbox, the destination address must be verified.

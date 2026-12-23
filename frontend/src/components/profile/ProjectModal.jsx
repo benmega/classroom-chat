@@ -65,6 +65,16 @@ const snippetLanguage = (sources) => {
     return best;
 };
 
+// Uploads are stored on S3; a pasted link counts when it names a video file.
+const isVideoFile = (url) => {
+    try {
+        const { hostname, pathname } = new URL(url);
+        return hostname.endsWith('.amazonaws.com') || /\.(mp4|m4v|webm|ogv|ogg|mov)$/i.test(pathname);
+    } catch {
+        return false;
+    }
+};
+
 const VideoPlayer = ({ project }) => {
     const embedUrl = getYoutubeEmbedUrl(project.video_url);
     if (embedUrl) {
@@ -76,6 +86,16 @@ const VideoPlayer = ({ project }) => {
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
             ></iframe>
+        );
+    }
+    // Only a video file can play in <video>; any other page (Drive, Loom, a Vimeo channel) opens as a link.
+    if (!isVideoFile(project.video_url)) {
+        const href = safeUrl(project.video_url);
+        if (!href) return null;
+        return (
+            <a href={href} className="video-link" target="_blank" rel="noreferrer">
+                <ExternalLink size={18} /> Open video
+            </a>
         );
     }
     return (

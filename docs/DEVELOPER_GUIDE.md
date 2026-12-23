@@ -28,7 +28,7 @@ The tracked `pre-push` hook runs Ruff (`backend/`), mypy and ESLint (`frontend/`
 - Rate limiting is off in `TestingConfig`. CSRF is `flask-wtf` with a double-submit cookie, `csrf_token_v2`.
 - Chat messages go only through the Socket.IO `send_message` event. Put validation in `handle_send_message` (`application/socket_events.py`), not in an HTTP route.
 - Flask does not serve the UI in development. `application/utilities/spa.py` (`serve_spa_index`) renders `frontend/dist/index.html` when a build exists there; otherwise it returns a JSON 404 pointing at the Vite server on port 5173. The deployed SPA is built and hosted by `deploy-frontend.yml`; `deploy.sh` does not build it. `backend/application/templates/dev_login.html` is the only Jinja template.
-- `/dev-login` (also `/api/dev-login`) is never registered when `FLASK_ENV=production` and answers only to localhost.
+- `/dev-login` (also `/api/dev-login`) is registered only when `FLASK_ENV` is `development` or `testing` (unset counts as production) and answers only to localhost.
 - Images: `frontend/public/static/images` is the SPA's copy of the default avatar and placeholder, `frontend/static/images` the backend's. Keep both small.
 - Admin has two surfaces: the hand-built pages in `src/pages/Admin/` and a `react-admin` panel (`src/admin/AdminPanel.jsx`, at `/admin/advanced-crud`) backed by `routes/admin/crud_routes.py`. Grow the `routes/admin/` split for new admin features rather than one large file.
 - Easter eggs are deliberate (for example the duck quack sound in `useLayout.js`). Read [../PERSONALITY_GUIDE.md](../PERSONALITY_GUIDE.md) before removing one.
@@ -43,7 +43,7 @@ The tracked `pre-push` hook runs Ruff (`backend/`), mypy and ESLint (`frontend/`
 
 ## Troubleshooting
 
-- Port 8000 is the backend default (`PORT` overrides it); the Vite dev server is on 5173 and proxies the API and Socket.IO to the backend (`VITE_DEV_API`).
+- The backend listens on 127.0.0.1:8000 (`HOST` and `PORT` override them; `HOST=0.0.0.0` opens the dev API, which runs with CSRF off, to the LAN); the Vite dev server is on 5173 and proxies the API and Socket.IO to the backend (`VITE_DEV_API`).
 - Browser CORS errors in development: the dev config allows only `localhost` and `127.0.0.1` on ports 5173-5175, 4173 and 8000 (`DEFAULT_DEV_CORS_ORIGINS` in `config.py`). `npm run dev -- --host` exposes the server to the LAN, but a page opened from a LAN address is not an allowed origin.
-- Development falls back to insecure defaults for `SECRET_KEY` and `ADMIN_PASSWORD`; production refuses to start without real values. `deploy.yml` writes the server's `backend/.env` (with `FLASK_ENV=production`) from GitHub Secrets. A `.env` copied from `backend/.env.example` for a server needs `FLASK_ENV=production`. Parent sign-in needs the `COGNITO_*` variables; the rest of the app does not.
+- An unset `FLASK_ENV` is production. Development falls back to insecure defaults for `SECRET_KEY` and `ADMIN_PASSWORD`; production refuses to start without real values. `deploy.yml` writes the server's `backend/.env` (with `FLASK_ENV=production`) from GitHub Secrets. A `.env` copied from `backend/.env.example` for a server needs `FLASK_ENV=production`. Parent sign-in needs the `COGNITO_*` variables; the rest of the app does not.
 - Windows: `.\run_dev.ps1` opens both servers in separate windows, activating `backend/.venv` or `backend/venv` if present, and starts Vite with `--host`.

@@ -24,8 +24,10 @@ _warned_requirements: set = set()
 def _parse_requirement(achievement):
     """Return the achievement's requirement as an int, or None if it is unusable.
 
-    A missing or mis-typed requirement must never unlock the achievement for
-    everyone, so callers treat None as "never". Certificates legitimately have
+    A missing, mis-typed or non-positive requirement (0 or less is met by every user)
+    must never unlock the achievement for everyone, so callers treat None as "never".
+    The add and edit routes refuse such values; this covers rows written any other
+    way, such as the generic admin CRUD. Certificates legitimately have
     no numeric requirement (the approved certificate is the condition), so a
     blank one means 1.
     """
@@ -33,19 +35,22 @@ def _parse_requirement(achievement):
     if achievement.type == "certificate" and (raw is None or not str(raw).strip()):
         return 1
     try:
-        return int(raw)
+        requirement = int(raw)
+        if requirement >= 1:
+            return requirement
     except (ValueError, TypeError):
-        key = (achievement.slug, raw)
-        if key not in _warned_requirements:
-            _warned_requirements.add(key)
-            logger.warning(
-                "Achievement %r (type=%r) has an invalid requirement_value %r; "
-                "it will not unlock until it is fixed",
-                achievement.slug,
-                achievement.type,
-                raw,
-            )
-        return None
+        pass
+    key = (achievement.slug, raw)
+    if key not in _warned_requirements:
+        _warned_requirements.add(key)
+        logger.warning(
+            "Achievement %r (type=%r) has an invalid requirement_value %r; "
+            "it will not unlock until it is fixed",
+            achievement.slug,
+            achievement.type,
+            raw,
+        )
+    return None
 
 
 def _chat_count(user):
@@ -96,17 +101,45 @@ def _stat(stats, key, compute):
     return stats[key] if key in stats else compute()
 
 
+def _approved_certificate_ids(user):
+    return {
+        row.achievement_id
+        for row in db.session.query(UserCertificate.achievement_id).filter_by(
+            user_id=user.id, status="approved"
+        )
+    }
+
+
+def _progress(user, source, stats):
+    """Challenges the user completed in ``source``, counted once per source."""
+    if not source:
+        return 0
+    counts = stats.setdefault("progress_by_source", {})
+    if source not in counts:
+        counts[source] = user.get_progress(source)
+    return counts[source]
+
+
+def _approved_certificates(user, stats):
+    if "approved_certificate_ids" not in stats:
+        stats["approved_certificate_ids"] = _approved_certificate_ids(user)
+    return stats["approved_certificate_ids"]
+
+
 def _current_value(user, achievement, stats=None):
-    """Return the user's current value for this achievement's type."""
+    """Return the user's current value for this achievement's type.
+
+    The progress counts per source and the approved certificates are read once
+    and kept in ``stats``, so a catalogue of many achievements costs one query
+    for each rather than one per achievement.
+    """
     if stats is None:
         stats = {}
 
     value_getters = {
         "ducks": lambda: user.earned_ducks,
         "project": lambda: len(user.projects),
-        "progress": lambda: (
-            user.get_progress(achievement.source) if achievement.source else 0
-        ),
+        "progress": lambda: _progress(user, achievement.source, stats),
         # Count all messages sent by the user
         "chat": lambda: _stat(stats, "chat_count", lambda: _chat_count(user)),
         # Count how many consecutive weeks with challenges
@@ -126,9 +159,7 @@ def _current_value(user, achievement, stats=None):
         # Certificate submitted and reviewed
         "certificate": lambda: (
             1
-            if UserCertificate.query.filter_by(
-                user_id=user.id, achievement_id=achievement.id, status="approved"
-            ).first()
+            if achievement.id in _approved_certificates(user, stats)
             else 0
         ),
     }
@@ -228,6 +259,21 @@ def evaluate_user(user, force=False):
         "Could not record achievements for user %s: concurrent evaluation", user.id
     )
     return []
+
+
+def evaluate_user_safely(user, force=False):
+    """``evaluate_user`` for callers whose own work is already committed.
+
+    A failure (a locked database, say) is logged and answered with no awards, so
+    it cannot turn a saved action into an error response; a later evaluation
+    awards what was missed.
+    """
+    try:
+        return evaluate_user(user, force=force)
+    except Exception:
+        db.session.rollback()
+        logger.exception("Achievement evaluation failed for user %s", user.id)
+        return []
 
 
 def _award_new_achievements(user, all_achievements, stats):

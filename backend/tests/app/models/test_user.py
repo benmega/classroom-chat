@@ -59,6 +59,28 @@ def test_user_to_dict_auth(add_sample_user, init_db):
     assert data["username"] == "testuser_auth"
 
 
+def test_user_to_dict_auth_counts_achievements_and_activity_in_two_queries(count_queries):
+    from tests.factories import UserAchievementFactory
+
+    user = UserFactory()
+    assert user.to_dict_auth()["has_activity"] is False
+    for _ in range(3):
+        UserAchievementFactory(user_id=user.id)
+    db.session.commit()
+    db.session.expire_all()
+    user = db.session.get(User, user.id)
+
+    with count_queries() as statements:
+        data = user.to_dict_auth()
+    assert data["achievement_count"] == 3
+    assert data["has_activity"] is False
+    assert len(statements) == 2
+
+    db.session.add(ChallengeLog(user_id=user.id, domain="codecombat.com", challenge_slug="auth-1"))
+    db.session.commit()
+    assert user.to_dict_auth()["has_activity"] is True
+
+
 def test_user_to_dict_summary_precomputed(add_sample_user, init_db):
     user = add_sample_user("testuser_summ", "pwd")
     precomputed = {
@@ -601,6 +623,7 @@ def _make_user(index):
     user = UserFactory(_username=f"batch{index}", nickname=f"Batch {index}")
     db.session.add(Project(name=f"Proj {index}", user_id=user.id))
     if index % 2 == 0:
+        ChallengeFactory(slug=f"slug-{index}", domain="codecombat.com")
         db.session.add(
             ChallengeLog(
                 user_id=user.id,
@@ -636,8 +659,83 @@ def test_progress_percent_follows_challenge_changes(add_sample_user, init_db):
     assert user.to_dict_summary(progress)["cc_percent"] == 25
 
 
+def test_progress_counts_each_existing_level_once(add_sample_user, init_db):
+    """Two course instances, orphan logs: headline, percent and batch agree."""
+    user = add_sample_user("testuser_dupe", "pwd")
+    for i in range(10):
+        ChallengeFactory(slug=f"dupe-{i}", domain="codecombat.com")
+    db.session.flush()
+    for i in range(10):
+        for instance in ("A", "B"):
+            db.session.add(
+                ChallengeLog(
+                    user_id=user.id,
+                    domain="codecombat.com",
+                    challenge_slug=f"dupe-{i}",
+                    course_instance=instance,
+                )
+            )
+    for i in range(2):
+        db.session.add(
+            ChallengeLog(
+                user_id=user.id, domain="codecombat.com", challenge_slug=f"gone-{i}"
+            )
+        )
+    db.session.commit()
+
+    assert user.get_progress("codecombat.com") == 10
+    assert user.get_progress_percent("codecombat.com") == 100
+    assert User.build_progress_map([user])[("testuser_dupe", "codecombat.com")] == 10
+    data = user.get_course_progress_data()
+    assert data["codecombat"]["levels_completed"] == 10
+    assert data["codecombat"]["percent"] == 100
+    breakdown = data["codecombat"]["breakdown"]
+    assert sum(c["levels_completed"] for c in breakdown) == 10
+
+
+def test_add_packets_rounds_fractional_grants(add_sample_user, init_db):
+    user = add_sample_user("testuser_pk", "pwd")
+    for _ in range(10):
+        assert user.add_packets(0.1)
+    db.session.commit()
+    assert user.packets == 1.0
+    assert user.add_packets(-1.0, min_balance=0)
+
+    fresh = User(_username="unsaved_pk", password_hash="x")
+    for _ in range(10):
+        fresh.add_packets(0.1)
+    assert fresh.packets == 1.0
+
+
+def test_build_progress_map_counts_legacy_course_id_logs_like_get_progress(init_db):
+    user = _make_user(1)
+    ChallengeFactory(slug="legacy-1", domain="legacy.example")
+    db.session.flush()
+    db.session.add(
+        ChallengeLog(
+            user_id=user.id, domain="legacy.example", course_id="codecombat.com", challenge_slug="legacy-1"
+        )
+    )
+    db.session.commit()
+
+    progress = User.build_progress_map([user])
+    assert progress[("batch1", "codecombat.com")] == user.get_progress("codecombat.com") == 1
+    assert user.to_dict_summary(progress)["cc_levels"] == user.get_progress("codecombat.com")
+
+
+def test_slug_falls_back_when_the_nickname_has_no_latin_characters(init_db):
+    first = UserFactory(_username="slugfallback", nickname="\u3053\u3093 \u306b\u3061")
+    second = UserFactory(_username="slugfallbacktwo", nickname="\u3053\u3093 \u306b\u3061")
+    assert first.slug == "slugfallback"
+    assert second.slug == "slugfallbacktwo"
+    first.nickname = "\U0001F600 \U0001F600"
+    first.username = "!!!"
+    assert first.generate_slug() == "user"
+
+
 def test_build_progress_map(init_db):
     a, b, c = (_make_user(i) for i in range(3))
+    ChallengeFactory(slug="oz-1", domain="www.ozaria.com")
     db.session.add(
         ChallengeLog(user_id=a.id, domain="www.ozaria.com", challenge_slug="oz-1")
     )
@@ -1036,3 +1134,15 @@ def test_touch_can_leave_the_commit_to_the_caller(sample_user):
     with patch.object(db.session, "commit") as commit:
         SessionLog.touch(sample_user.id, now=old + timedelta(minutes=1), commit=False)
         commit.assert_not_called()
+
+
+def test_save_new_user_skips_reserved_profile_slugs(init_db):
+    first = User(username="reservedone", nickname="Settings")
+    first.set_password("pwd")
+    save_new_user(first)
+    second = User(username="reservedtwo", nickname="Edit")
+    second.set_password("pwd")
+    save_new_user(second)
+
+    assert first.slug == "settings-1"
+    assert second.slug == "edit-1"

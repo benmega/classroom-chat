@@ -128,6 +128,63 @@ describe('AdminClassDashboard', () => {
         expect(screen.getByText('@student1')).toBeInTheDocument();
     });
 
+    describe('secondary loads', () => {
+        const classroom = { id: 'cls123', name: 'Python Level 1', language: 'Python', students: [], course_assignments: [] };
+
+        it('links each tab to its panel', async () => {
+            mockClassroomApi(classroom);
+            renderWithRouter(<AdminClassDashboard />);
+            await screen.findByText('Python Level 1');
+
+            for (const [name, id] of [['Stream', 'pane-stream'], ['Classwork', 'pane-classwork'], ['People', 'pane-people']]) {
+                const tab = screen.getByRole('tab', { name });
+                fireEvent.click(tab);
+                expect(tab).toHaveAttribute('aria-controls', id);
+                expect(screen.getByRole('tabpanel')).toHaveAttribute('id', id);
+                expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tab.id);
+            }
+        });
+
+        it('asks only for students and follows every page of them', async () => {
+            client.get.mockImplementation((url) => {
+                if (url.includes('/join-code')) return Promise.resolve({ data: {} });
+                if (url.includes('/api/admin/classrooms/')) return Promise.resolve({ data: { classroom } });
+                if (url.includes('/api/admin/users')) {
+                    const page = Number(new URL(url, 'http://x').searchParams.get('page'));
+                    return Promise.resolve({ data: { users: [{ id: page, username: `s${page}`, role: 'student' }], pages: 2 } });
+                }
+                return Promise.resolve({ data: {} });
+            });
+            renderWithRouter(<AdminClassDashboard />);
+            await screen.findByText('Python Level 1');
+
+            await waitFor(() => {
+                const userCalls = client.get.mock.calls.map(([url]) => url).filter(url => url.includes('/api/admin/users'));
+                expect(userCalls).toHaveLength(2);
+                expect(userCalls[0]).toContain('role=student');
+                expect(userCalls[1]).toContain('page=2');
+            });
+        });
+
+        it('says so when the student, course or join code loads fail', async () => {
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+            client.get.mockImplementation((url) => {
+                if (url.includes('/join-code')) return Promise.reject(new Error('down'));
+                if (url.includes('/api/admin/classrooms/')) return Promise.resolve({ data: { classroom } });
+                return Promise.reject(new Error('down'));
+            });
+            renderWithRouter(<AdminClassDashboard />);
+            await screen.findByText('Python Level 1');
+
+            await waitFor(() => {
+                expect(toast.error).toHaveBeenCalledWith('Failed to load the student list.');
+                expect(toast.error).toHaveBeenCalledWith('Failed to load the course list.');
+                expect(toast.error).toHaveBeenCalledWith('Failed to load the join code.');
+            });
+            consoleError.mockRestore();
+        });
+    });
+
     it('enrolls a new student', async () => {
         mockClassroomApi(
             {
@@ -204,13 +261,58 @@ describe('AdminClassDashboard', () => {
         });
     });
 
-    it.skip('updates classroom settings', async () => {
+    it('shows the default capitalised language as on and removes it on toggle', async () => {
+        mockClassroomApi({
+            id: 'cls123',
+            name: 'Python Level 1',
+            language: 'Python,java',
+            url: 'http://example.com',
+            course_id: '',
+            students: [],
+            course_assignments: []
+        });
+        client.put.mockResolvedValueOnce({ data: { success: true } });
+
+        renderWithRouter(<AdminClassDashboard />);
+        fireEvent.click(await screen.findByRole('tab', { name: 'Classwork' }));
+
+        const python = await screen.findByTitle('Toggle Python');
+        expect(python).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(python);
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/classrooms/cls123', {
+            name: 'Python Level 1',
+            language: 'java'
+        }));
+    });
+
+    it('adds a language without duplicating the capitalised default', async () => {
+        mockClassroomApi({
+            id: 'cls123',
+            name: 'Python Level 1',
+            language: 'Python',
+            url: 'http://example.com',
+            course_id: '',
+            students: [],
+            course_assignments: []
+        });
+        client.put.mockResolvedValueOnce({ data: { success: true } });
+
+        renderWithRouter(<AdminClassDashboard />);
+        fireEvent.click(await screen.findByRole('tab', { name: 'Classwork' }));
+        fireEvent.click(await screen.findByTitle('Toggle JavaScript'));
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/classrooms/cls123', {
+            name: 'Python Level 1',
+            language: 'python,javascript'
+        }));
+    });
+
+    it('saves the classroom name without leading or trailing spaces', async () => {
         mockClassroomApi({
             id: 'cls123',
             name: 'Python Level 1',
             language: 'python',
-            url: 'http://example.com',
-            course_id: '',
             students: [],
             course_assignments: []
         });
@@ -221,16 +323,11 @@ describe('AdminClassDashboard', () => {
             expect(screen.getByText('Python Level 1')).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Edit classroom name' }));
+        fireEvent.change(screen.getByLabelText('Classroom name'), { target: { value: '  New Name  ' } });
 
-        const nameInput = screen.getByDisplayValue('Python Level 1');
-        fireEvent.change(nameInput, { target: { value: 'New Name' } });
-
-        client.put.mockResolvedValueOnce({
-            data: { success: true, message: 'Updated' }
-        });
-
-        fireEvent.click(screen.getByRole('button', { name: /Save Settings/i }));
+        client.put.mockResolvedValueOnce({ data: { success: true, message: 'Updated' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save classroom name' }));
 
         await waitFor(() => {
             expect(client.put).toHaveBeenCalledWith('/api/admin/classrooms/cls123', expect.objectContaining({
@@ -238,13 +335,13 @@ describe('AdminClassDashboard', () => {
                 language: 'python'
             }));
         });
-        
     });
 
-    it.skip('deletes the classroom when confirmed', async () => {
+    it('does not save a name that only differs by surrounding spaces', async () => {
         mockClassroomApi({
             id: 'cls123',
             name: 'Python Level 1',
+            language: 'python',
             students: [],
             course_assignments: []
         });
@@ -255,52 +352,11 @@ describe('AdminClassDashboard', () => {
             expect(screen.getByText('Python Level 1')).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Edit classroom name' }));
+        fireEvent.change(screen.getByLabelText('Classroom name'), { target: { value: ' Python Level 1 ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save classroom name' }));
 
-        const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => true);
-
-        client.delete.mockResolvedValueOnce({
-            data: { success: true, message: 'Deleted' }
-        });
-
-        fireEvent.click(screen.getByRole('button', { name: /Delete Classroom/i }));
-
-        expect(confirmSpy).toHaveBeenCalled();
-        await waitFor(() => {
-            expect(client.delete).toHaveBeenCalledWith('/api/admin/classrooms/cls123');
-        });
-        
-        expect(mockNavigate).toHaveBeenCalledWith('/admin/classes');
-
-        confirmSpy.mockRestore();
-    });
-
-    it.skip('cancels classroom deletion when confirmation is rejected', async () => {
-        mockClassroomApi({
-            id: 'cls123',
-            name: 'Python Level 1',
-            students: [],
-            course_assignments: []
-        });
-
-        renderWithRouter(<AdminClassDashboard />);
-
-        await waitFor(() => {
-            expect(screen.getByText('Python Level 1')).toBeInTheDocument();
-        });
-
-        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
-
-        const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => false);
-
-        fireEvent.click(screen.getByRole('button', { name: /Delete Classroom/i }));
-
-        expect(confirmSpy).toHaveBeenCalled();
-        expect(client.delete).not.toHaveBeenCalled();
-        
-        expect(mockNavigate).not.toHaveBeenCalled();
-
-        confirmSpy.mockRestore();
+        expect(client.put).not.toHaveBeenCalled();
     });
 
     it('renders connected courses in the classwork tab', async () => {
@@ -517,6 +573,33 @@ describe('AdminClassDashboard', () => {
             expect(client.post).toHaveBeenCalledWith('/api/admin/classrooms/cls123/join-code/regenerate');
             expect(screen.getAllByText('NEW456').length).toBeGreaterThan(0);
         });
+    });
+
+    it('keeps the page and the open modal on screen while a reload is in flight', async () => {
+        let loads = 0;
+        client.get.mockImplementation((url) => {
+            if (url.includes('/join-code')) {
+                return Promise.resolve({ data: { success: true, join_code: 'OLD123' } });
+            }
+            if (url.includes('/api/admin/classrooms/')) {
+                loads += 1;
+                if (loads > 1) return new Promise(() => {});
+                return Promise.resolve({ data: { classroom: { id: 'cls123', name: 'Python Level 1', students: [], course_assignments: [] } } });
+            }
+            return Promise.resolve({ data: { users: [] } });
+        });
+        client.post.mockResolvedValue({ data: { success: true, join_code: 'NEW456' } });
+        showConfirm.mockResolvedValue(true);
+
+        renderWithRouter(<AdminClassDashboard />);
+        await screen.findByText('Python Level 1');
+        fireEvent.click(screen.getByRole('tab', { name: 'People' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Enroll Student' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate Join Code' }));
+
+        await waitFor(() => expect(loads).toBe(2));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Regenerate Join Code' })).toBeInTheDocument();
     });
 
     it('shows the invite link the API returns in the invite modal', async () => {

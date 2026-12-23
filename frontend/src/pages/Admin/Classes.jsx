@@ -117,6 +117,7 @@ const Classes = () => {
     const cachedClassrooms = adminCache.get('admin_classes');
     const [classrooms, setClassrooms] = useState(() => cachedClassrooms ? applySavedOrder(cachedClassrooms) : []);
     const [isLoading, setIsLoading] = useState(() => !cachedClassrooms);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [newId, setNewId] = useState('');
@@ -131,13 +132,17 @@ const Classes = () => {
     const dragItem = useRef(null);
     const dragOverItem = useRef(null);
     const isDraggingRef = useRef(false);
+    const droppedRef = useRef(false);
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [dragOverIndex, setDragOverIndex] = useState(null);
 
 
+    // dragend also fires for a cancelled drag, so only a drop onto a card reorders
     const handleSort = useCallback(() => {
         const from = dragItem.current;
         const to = dragOverItem.current;
+        const wasDropped = droppedRef.current;
+        droppedRef.current = false;
         dragItem.current = null;
         dragOverItem.current = null;
         setDraggedIndex(null);
@@ -146,7 +151,7 @@ const Classes = () => {
             isDraggingRef.current = false;
         }, 50);
 
-        if (from === null || to === null || from === to) {
+        if (!wasDropped || from === null || to === null || from === to) {
             return;
         }
 
@@ -187,9 +192,11 @@ const Classes = () => {
             const fetched = response.data.data?.classrooms || response.data.classrooms || [];
             adminCache.set('admin_classes', fetched);
             setClassrooms(applySavedOrder(fetched));
+            setLoadFailed(false);
         } catch (error) {
             console.error('Error fetching classrooms:', error);
             toast.error('Failed to load classrooms list.');
+            setLoadFailed(true);
         } finally {
             setIsLoading(false);
         }
@@ -285,6 +292,8 @@ const Classes = () => {
                 {classrooms.length > 0 ? (
                     <div className="classes-grid" aria-label="Classroom Directory Grid">
                         {classrooms.map((c, index) => (
+                            // The title link is the keyboard path; the card click is for the mouse
+                            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                             <div
                                 data-testid="class-card"
                                 className={`class-card ${draggedIndex === index ? 'is-dragging' : ''} ${dragOverIndex === index ? 'drag-over' : ''}`}
@@ -292,6 +301,7 @@ const Classes = () => {
                                 draggable
                                 onDragStart={(e) => {
                                     isDraggingRef.current = true;
+                                    droppedRef.current = false;
                                     dragItem.current = index;
                                     setDraggedIndex(index);
                                     if (e.dataTransfer) {
@@ -309,19 +319,14 @@ const Classes = () => {
                                         e.dataTransfer.dropEffect = 'move';
                                     }
                                 }}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    droppedRef.current = true;
+                                }}
                                 onDragEnd={handleSort}
                                 onClick={() => {
                                     if (isDraggingRef.current) return;
                                     navigate(`/admin/classes/${c.id}`);
-                                }}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                        if (e.target === e.currentTarget) {
-                                            navigate(`/admin/classes/${c.id}`);
-                                        }
-                                    }
                                 }}
                             >
                                 <div data-testid="class-card" className="class-card-header">
@@ -376,6 +381,11 @@ const Classes = () => {
                                 </div>
                             </div>
                         ))}
+                    </div>
+                ) : loadFailed ? (
+                    <div className="empty-state" role="alert" style={{ padding: '2rem', textAlign: 'center', background: 'white', borderRadius: '12px', border: '1px solid var(--border-subtle, #e2e8f0)' }}>
+                        <p style={{ margin: '0 0 1rem' }}>Failed to load classrooms.</p>
+                        <button type="button" className="secondary-btn" onClick={fetchClassrooms}>Retry</button>
                     </div>
                 ) : (
                     <div className="empty-state" style={{ padding: '2rem', textAlign: 'center', background: 'white', borderRadius: '12px', border: '1px solid var(--border-subtle, #e2e8f0)' }}>

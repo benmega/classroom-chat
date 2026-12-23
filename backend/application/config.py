@@ -38,6 +38,16 @@ BOOKMARKLET_ORIGINS = [
 ]
 
 
+def flask_env():
+    """The environment named by FLASK_ENV: "development", "testing" or "production".
+
+    Fails closed: only an explicit "development" or "testing" selects those, so an
+    unset or misspelt FLASK_ENV is production, never the dev-login and debug setup.
+    """
+    value = os.getenv("FLASK_ENV", "").strip().lower()
+    return value if value in ("development", "testing") else "production"
+
+
 def split_csv(value):
     """Split a comma-separated string, trimming whitespace and dropping empty entries."""
     return [item.strip() for item in value.split(",") if item.strip()]
@@ -93,10 +103,13 @@ class Config:
     SECRET_KEY = os.getenv("SECRET_KEY")
     if not SECRET_KEY:
         # Generate a random one for dev if not provided, but don't allow this in production
-        if os.getenv("FLASK_ENV") == "production":
-            raise RuntimeError("SECRET_KEY must be set in production environment!")
+        if flask_env() == "production":
+            raise RuntimeError(
+                "SECRET_KEY must be set in production environment! "
+                "(FLASK_ENV=development selects the local development setup.)"
+            )
         SECRET_KEY = "dev-secret-key-change-me"
-    elif os.getenv("FLASK_ENV") == "production":
+    elif flask_env() == "production":
         reject_placeholder_secret("SECRET_KEY", SECRET_KEY)
 
     UPLOAD_FOLDER = os.path.join(BASE_DIR, "userData")
@@ -112,8 +125,20 @@ class Config:
     }
     ALLOWED_EXTENSIONS: ClassVar[set[str]] = {"png", "jpg", "jpeg", "gif", "webp"}
     ALLOWED_VIDEO_EXTENSIONS: ClassVar[set[str]] = {"mp4", "mov", "avi", "wmv", "mkv", "webm"}
+    # What each video extension is stored and served as; the client's own Content-Type is ignored
+    VIDEO_CONTENT_TYPES: ClassVar[dict[str, str]] = {
+        "mp4": "video/mp4",
+        "mov": "video/quicktime",
+        "avi": "video/x-msvideo",
+        "wmv": "video/x-ms-wmv",
+        "mkv": "video/x-matroska",
+        "webm": "video/webm",
+    }
     SUBMISSION_BLOCKED_EXTENSIONS: ClassVar[set[str]] = {
-        "exe", "bat", "cmd", "sh", "msi", "vbs", "ps1"
+        "exe", "bat", "cmd", "com", "scr", "pif", "msi", "msp", "dll", "cpl",
+        "hta", "lnk", "url", "inf", "reg", "jar", "sh",
+        "js", "jse", "vbs", "vbe", "wsf", "wsh", "wsc",
+        "ps1", "psm1", "ps1xml", "msc", "scf", "gadget", "appx", "msix",
     }
     SUBMISSION_MAX_BYTES = 20 * 1024 * 1024  # 20MB for ordinary files
     SUBMISSION_VIDEO_MAX_BYTES = 2 * 1024 * 1024 * 1024  # 2GB for video submissions
@@ -156,13 +181,13 @@ class Config:
     ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
     if not ADMIN_PASSWORD:
-        if os.getenv("FLASK_ENV") == "production":
+        if flask_env() == "production":
             raise RuntimeError("ADMIN_PASSWORD must be set in production environment!")
         ADMIN_PASSWORD = "admin-dev-password"  # Slightly better than 1234
-    elif os.getenv("FLASK_ENV") == "production":
+    elif flask_env() == "production":
         reject_placeholder_secret("ADMIN_PASSWORD", ADMIN_PASSWORD)
     # Read per request by routes/api_webhooks.py; only checked here when it is set.
-    if os.getenv("FLASK_ENV") == "production" and os.getenv("WEBHOOK_SECRET"):
+    if flask_env() == "production" and os.getenv("WEBHOOK_SECRET"):
         reject_placeholder_secret("WEBHOOK_SECRET", os.getenv("WEBHOOK_SECRET"))
 
     # Cognito OAuth configuration
@@ -203,6 +228,15 @@ class Config:
         "no",
     )
     SESSION_STALE_TIMEOUT_MINUTES = int(os.getenv("SESSION_STALE_TIMEOUT_MINUTES", 10))
+
+    # CloudWatch activity metric (routes/session_routes.py). The instance id and
+    # region are what the app reports when the instance metadata service does not
+    # answer; at most one metric datapoint is published per process per interval.
+    EC2_INSTANCE_ID = os.getenv("EC2_INSTANCE_ID", "i-03afac811de461a56")
+    AWS_REGION_FALLBACK = os.getenv("AWS_REGION_FALLBACK", "ap-southeast-1")
+    CLOUDWATCH_PUBLISH_INTERVAL_SECONDS = int(
+        os.getenv("CLOUDWATCH_PUBLISH_INTERVAL_SECONDS", 60)
+    )
 
     # Admins sign in with a password and a code from an authenticator app
     # (services/two_factor.py). Off only under test, where most tests sign in by

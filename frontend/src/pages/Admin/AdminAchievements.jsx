@@ -8,10 +8,21 @@ import './AdminAchievements.css';
 import '../../assets/css/sprite.css';
 import { hasBadgeSprite } from './badgeSprite';
 import Loading from '../../components/common/Loading';
+import { showConfirm } from '../../utils/confirm';
 
 // Mirrors SLUG_RE in backend/application/routes/achievement_routes.py (the slug names the badge file).
 // The hyphen is escaped so the pattern also compiles under the browser's unicode-sets (v) flag.
 const SLUG_PATTERN = '[a-z0-9\\-]+';
+
+const BLANK_FORM = {
+    name: '',
+    slug: '',
+    description: '',
+    type: 'ducks',
+    reward: 1,
+    requirement_value: '',
+    source: ''
+};
 
 const AdminAchievements = () => {
     const [viewMode, setViewMode] = useState('list'); // 'list' or 'form'
@@ -20,15 +31,11 @@ const AdminAchievements = () => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingAchievement, setEditingAchievement] = useState(null);
     
-    const [formData, setFormData] = useState({
-        name: '',
-        slug: '',
-        description: '',
-        type: 'ducks',
-        reward: 1,
-        requirement_value: '',
-        source: ''
-    });
+    const [loadFailed, setLoadFailed] = useState(false);
+
+    const [formData, setFormData] = useState(BLANK_FORM);
+    // What the form held when it opened, to tell whether Back to List would drop edits
+    const [openedForm, setOpenedForm] = useState(BLANK_FORM);
 
     const [badgeFile, setBadgeFile] = useState(null);
     const [badgePreview, setBadgePreview] = useState(null);
@@ -41,12 +48,14 @@ const AdminAchievements = () => {
 
     const fetchAchievements = async () => {
         setIsLoading(true);
+        setLoadFailed(false);
         try {
             const res = await client.get('/api/achievements/all');
             if (res.data?.status === 'success') {
                 setAchievements(res.data.data.achievements || []);
             }
         } catch (error) {
+            setLoadFailed(true);
             console.error('Failed to load achievements:', error);
             toast.error('Failed to load achievements.');
         } finally {
@@ -56,9 +65,8 @@ const AdminAchievements = () => {
 
     const handleAddClick = () => {
         setEditingAchievement(null);
-        setFormData({
-            name: '', slug: '', description: '', type: 'ducks', reward: 1, requirement_value: '', source: ''
-        });
+        setFormData(BLANK_FORM);
+        setOpenedForm(BLANK_FORM);
         setBadgeFile(null);
         setBadgePreview(null);
         setViewMode('form');
@@ -66,7 +74,7 @@ const AdminAchievements = () => {
 
     const handleEditClick = (achievement) => {
         setEditingAchievement(achievement);
-        setFormData({
+        const next = {
             name: achievement.name || '',
             slug: achievement.slug || '',
             description: achievement.description || '',
@@ -74,7 +82,9 @@ const AdminAchievements = () => {
             reward: achievement.reward || 1,
             requirement_value: achievement.requirement_value || '',
             source: achievement.source || ''
-        });
+        };
+        setFormData(next);
+        setOpenedForm(next);
         setBadgeFile(null);
         setBadgePreview(null);
         setViewMode('form');
@@ -143,6 +153,12 @@ const AdminAchievements = () => {
         }
     };
 
+    const handleBack = async () => {
+        const dirty = badgeFile || Object.keys(formData).some(key => formData[key] !== openedForm[key]);
+        if (dirty && !await showConfirm('Discard your changes?', { title: 'Unsaved changes', destructive: true })) return;
+        setViewMode('list');
+    };
+
     // An unchanged slug from before slugs were restricted must stay editable.
     const slugPattern = editingAchievement && formData.slug === editingAchievement.slug ? undefined : SLUG_PATTERN;
 
@@ -197,7 +213,12 @@ const AdminAchievements = () => {
                             })}
                             {achievements.length === 0 && (
                                 <div className="empty-state text-muted" style={{ width: '100%', textAlign: 'center', padding: '20px' }}>
-                                    No achievements found.
+                                    {loadFailed ? (
+                                        <>
+                                            Failed to load achievements.{' '}
+                                            <button type="button" className="secondary-btn" onClick={fetchAchievements}>Retry</button>
+                                        </>
+                                    ) : 'No achievements found.'}
                                 </div>
                             )}
                         </div>
@@ -211,7 +232,7 @@ const AdminAchievements = () => {
         <div className="admin-achievements-page">
             <div className="d-flex justify-between align-center mb-1-5rem">
                 <h2 style={{ margin: 0 }}>{editingAchievement ? "Edit Achievement" : "Create Achievement"}</h2>
-                <button className="secondary-btn" onClick={() => setViewMode('list')}>
+                <button className="secondary-btn" onClick={handleBack}>
                     <ArrowLeft size={18} /> Back to List
                 </button>
             </div>
@@ -368,7 +389,7 @@ const AdminAchievements = () => {
                     </div>
                     <div className="pro-tip">
                         <Info size={16} />
-                        <p>Slugs cannot be changed after creation without database intervention. Choose wisely!</p>
+                        <p>Renaming a slug moves its badge file.</p>
                     </div>
                 </aside>
             </div>

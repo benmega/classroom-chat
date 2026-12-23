@@ -33,10 +33,12 @@ def submit_work():
     if not file or not file.filename:
         return {"error": "No file provided"}, 400
 
-    if "." not in file.filename:
+    # Windows drops trailing dots and spaces, so "a.exe " and "a.exe." are "a.exe"
+    filename = file.filename.rstrip(". ")
+    if "." not in filename:
         return {"error": "Invalid file type"}, 400
 
-    extension = file.filename.rsplit(".", 1)[1].lower()
+    extension = filename.rsplit(".", 1)[1].lower()
     if extension in Config.SUBMISSION_BLOCKED_EXTENSIONS:
         return {"error": f"File type .{extension} is not allowed for security reasons"}, 400
 
@@ -54,6 +56,8 @@ def submit_work():
     user = db.session.get(User, session.get("user"))
     if not user:
         return {"error": "User not found"}, 401
+    if user.role in ("parent", "observer"):
+        return {"error": "Only students can submit work"}, 403
 
     # A resend of an upload that already went through (a double click, a retry
     # after a lost response) gets the first submission back: no second file
@@ -76,9 +80,10 @@ def submit_work():
             time.sleep(0)
     stored_path = f"submissions/{stored_filename}"
 
-    classroom_id = user.classrooms[0].id if user.classrooms else None
+    # Only a student in exactly one class has an unambiguous classroom
+    classroom_id = user.classrooms[0].id if len(user.classrooms) == 1 else None
 
-    original_filename = secure_filename(file.filename)[:255]
+    original_filename = secure_filename(filename)[:255]
     note = request.form.get("note", "")[:500]
 
     submission = Submission(

@@ -33,25 +33,77 @@ def extract_revisions(filepath):
     return revision, down_revision
 
 
+def _string_arg(call):
+    """The first positional argument of a call when it is a string literal, else None."""
+    if call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
+        return call.args[0].value
+    return None
+
+
+def _column_name(call):
+    """The column named by batch_op.add_column(sa.Column("name", ...)) or drop_column("name")."""
+    if call.func.attr == "drop_column":
+        return _string_arg(call)
+    if call.args and isinstance(call.args[0], ast.Call):
+        return _string_arg(call.args[0])
+    return None
+
+
 def extract_operations(filepath):
+    """(table, "add" | "drop", column) for each batch_op add_column / drop_column call.
+
+    Parsed with ast from upgrade(), so single and double quotes, line breaks and the name
+    given to the batch context manager make no difference. Guarded operations are skipped.
+    """
     ops = set()
     with open(filepath, "r", encoding="utf-8") as f:
-        lines = f.readlines()
+        source = f.read()
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return ops
 
-    current_table = None
-    for line in lines:
-        if "with op.batch_alter_table(" in line:
-            parts = line.split("'")
-            if len(parts) >= 3:
-                current_table = parts[1]
-        elif "batch_op." in line and current_table:
-            stripped = line.strip()
-            if stripped.startswith(("batch_op.add_column(", "batch_op.drop_column(")):
-                parts = stripped.split("'")
-                if len(parts) >= 3:
-                    col = parts[1]
-                    op_type = "add" if "add_column" in stripped else "drop"
-                    ops.add((current_table, op_type, col))
+    # Only upgrade() counts: downgrade() undoes a revision's own changes, so reading both
+    # would report every add in one revision and its undo in another as a duplicate.
+    upgrades = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "upgrade"]
+    # An operation under an "if" is guarded (the migrations check for the column first), so
+    # repeating it is harmless; only unguarded operations can fail when they run twice.
+    guarded = {
+        id(inner)
+        for fn in upgrades
+        for branch in ast.walk(fn)
+        if isinstance(branch, ast.If)
+        for inner in ast.walk(branch)
+    }
+    for node in (n for fn in upgrades for n in ast.walk(fn)):
+        if not isinstance(node, (ast.With, ast.AsyncWith)):
+            continue
+        for item in node.items:
+            expr = item.context_expr
+            if not (
+                isinstance(expr, ast.Call)
+                and isinstance(expr.func, ast.Attribute)
+                and expr.func.attr == "batch_alter_table"
+                and isinstance(item.optional_vars, ast.Name)
+            ):
+                continue
+            table = _string_arg(expr)
+            if table is None:
+                continue
+            batch_name = item.optional_vars.id
+            for call in (n for stmt in node.body for n in ast.walk(stmt)):
+                if not (
+                    isinstance(call, ast.Call)
+                    and id(call) not in guarded
+                    and isinstance(call.func, ast.Attribute)
+                    and isinstance(call.func.value, ast.Name)
+                    and call.func.value.id == batch_name
+                    and call.func.attr in ("add_column", "drop_column")
+                ):
+                    continue
+                column = _column_name(call)
+                if column is not None:
+                    ops.add((table, call.func.attr.split("_")[0], column))
     return ops
 
 

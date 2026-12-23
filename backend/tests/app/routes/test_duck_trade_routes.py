@@ -6,6 +6,13 @@ AJAX = {"X-Requested-With": "XMLHttpRequest"}
 PLACES = [0] * 8
 
 
+def _places(count):
+    """The 0/1 bit and byte places the Bit Shift page sends for ``count`` ducks."""
+    bits = [(count % 128 >> i) & 1 for i in range(7)] + [0]
+    bytes_ = [(count // 128 >> i) & 1 for i in range(5)] + [0, 0, 0]
+    return {"bit_ducks": bits, "byte_ducks": bytes_}
+
+
 def _login(client, user):
     with client.session_transaction() as sess:
         sess["user"] = user.id
@@ -48,7 +55,7 @@ def test_submit_trade_does_not_need_ajax_header(client, sample_user_with_ducks, 
 
         response = client.post(
             "/duck_trade/submit_trade",
-            json={"digital_ducks": 1, "bit_ducks": PLACES, "byte_ducks": PLACES},
+            json={"digital_ducks": 1, **_places(1)},
         )
 
         assert response.status_code == 200
@@ -187,7 +194,7 @@ def test_submit_trade_for_the_whole_balance_is_accepted(client, sample_user_with
 
     response = client.post(
         "/duck_trade/submit_trade",
-        json={"digital_ducks": balance, "bit_ducks": PLACES, "byte_ducks": PLACES},
+        json={"digital_ducks": balance, **_places(int(balance))},
         headers=AJAX,
     )
 
@@ -203,7 +210,7 @@ def test_submit_trade_does_not_touch_the_balance_until_approval(client, sample_u
 
     client.post(
         "/duck_trade/submit_trade",
-        json={"digital_ducks": 5, "bit_ducks": PLACES, "byte_ducks": PLACES},
+        json={"digital_ducks": 5, **_places(5)},
         headers=AJAX,
     )
 
@@ -343,7 +350,7 @@ def test_submit_trade_exception_handling(
 
         response = client.post(
             "/duck_trade/submit_trade",
-            json={"digital_ducks": 2, "bit_ducks": PLACES, "byte_ducks": PLACES},
+            json={"digital_ducks": 2, **_places(2)},
             headers=AJAX,
         )
         assert response.status_code == 500
@@ -403,4 +410,50 @@ def test_submit_trade_triggers_achievement(client, sample_user_with_ducks, test_
 
         # Check DB
         ua = UserAchievement.query.filter_by(user_id=sample_user_with_ducks.id, achievement_id=ach.id).first()
-        assert ua is not None
+        assert ua is not None
+
+
+@pytest.mark.parametrize(
+    ("count", "bits", "bytes_"),
+    [
+        (1, [1000, 0, 0, 0, 0, 0, 0, 0], PLACES),
+        (3, [1, 0, 0, 0, 0, 0, 0, 0], PLACES),
+        (1, [0, 1, 0, 0, 0, 0, 0, 0], PLACES),
+        (1, [1, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]),
+        (2, [2, 0, 0, 0, 0, 0, 0, 0], PLACES),
+        (1, PLACES, PLACES),
+    ],
+    ids=["huge-count", "short", "too-many", "stray-byte", "two-in-a-place", "empty"],
+)
+def test_submit_trade_rejects_places_that_do_not_match_the_count(
+    client, sample_user_with_ducks, count, bits, bytes_
+):
+    _login(client, sample_user_with_ducks)
+
+    response = client.post(
+        "/duck_trade/submit_trade",
+        json={"digital_ducks": count, "bit_ducks": bits, "byte_ducks": bytes_},
+        headers=AJAX,
+    )
+
+    assert response.status_code == 400
+    assert response.get_json() == {
+        "status": "error",
+        "message": "Bits and bytes do not add up to the ducks traded.",
+    }
+    assert DuckTradeLog.query.count() == 0
+
+
+def test_submit_trade_accepts_places_that_use_the_byte_row(client, sample_user_with_ducks):
+    sample_user_with_ducks.duck_balance = 300
+    db.session.commit()
+    _login(client, sample_user_with_ducks)
+
+    response = client.post(
+        "/duck_trade/submit_trade",
+        json={"digital_ducks": 130, **_places(130)},
+        headers=AJAX,
+    )
+
+    assert response.status_code == 200
+    assert DuckTradeLog.query.one().byte_ducks == [1, 0, 0, 0, 0, 0, 0, 0]

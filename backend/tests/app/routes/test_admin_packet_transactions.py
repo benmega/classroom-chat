@@ -192,7 +192,7 @@ def test_project_review_logs_award_change_and_retraction(client, sample_admin, s
 
     client.post(url, json={"action": "approve", "packet_reward": 0.5})
     client.post(url, json={"action": "approve", "packet_reward": 0.75})
-    client.post(url, json={"action": "reject"})
+    client.post(url, json={"action": "reject", "teacher_comment": "Try again"})
 
     with test_app.app_context():
         rows = PacketTransaction.query.order_by(PacketTransaction.id).all()

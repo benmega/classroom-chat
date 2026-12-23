@@ -36,7 +36,7 @@ from application.utilities.project_files import (
     store_project_files,
     uploads_from,
 )
-from application.utilities.stored_files import stored_file_path
+from application.utilities.stored_files import remove_unless_committed, stored_file_path
 from flask import (
     Blueprint,
     abort,
@@ -52,7 +52,9 @@ from flask import (
 )
 from flask_limiter.util import get_remote_address
 from flask_wtf import FlaskForm
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
+from werkzeug.datastructures import MultiDict
 from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField, SubmitField
 from wtforms.validators import DataRequired
@@ -130,6 +132,8 @@ def login():
             return "Invalid username or password.", 200
 
     if request.is_json or request.accept_mimetypes.accept_json:
+        if request.method == "POST":
+            return {"error": "Username and password are required."}, 400
         return {"error": "Method not allowed for JSON. Use POST to login."}, 405
     return "Login Page", 200
 
@@ -259,8 +263,13 @@ def logout():
 @api_response
 def signup():
     data = request.get_json()
-    username = data.get("username", "").strip().lower()
-    password = data.get("password", "")
+    if not isinstance(data, dict):
+        data = {}
+    username = data.get("username")
+    password = data.get("password")
+    if not isinstance(username, str) or not isinstance(password, str):
+        return "Username and password are required.", 400
+    username = username.strip().lower()
 
     if not username or not password:
         return "Username and password are required.", 400
@@ -354,27 +363,28 @@ def view_user_profile(slug):
 def edit_profile():
     user_id = session.get("user")
     user_obj = db.session.get(User, user_id)
+    if not user_obj:
+        session.clear()  # the account behind this session is gone
+        return "Not authenticated.", 401
 
     if request.method == "POST":
         new_picture = None
+        data = request.get_json(silent=True) if request.is_json else request.form
+        if not isinstance(data, (dict, MultiDict)):
+            return "Invalid request body.", 400
+        skills = _submitted_skills(data)
+        if skills is _INVALID_SKILLS:
+            return "Skills must be a list of names.", 400
         try:
             old_picture = user_obj.profile_picture
-            data = request.get_json() if request.is_json else request.form
-            # 1. Update Basic Info (Password, IP, Online Status)
+            # 1. Update Basic Info (Password, IP)
             if not update_basic_user_info(user_obj, data):
                 return "Passwords do not match.", 400
 
             # 2. Update Skills (Clear and Re-add) - only when skills were sent
-            if "skills" in data or "skills[]" in data:
+            if skills is not None:
                 clear_user_skills(user_obj)
-                add_user_skills(
-                    user_obj,
-                    (
-                        data.getlist("skills[]")
-                        if hasattr(data, "getlist")
-                        else data.get("skills") or []
-                    ),
-                )
+                add_user_skills(user_obj, skills)
 
             # 3. Handle Profile Picture (if uploaded via this form, currently only form-data)
             if not request.is_json:
@@ -453,6 +463,20 @@ def _read_template_id(data):
     return template_id, None
 
 
+_PROJECT_SAVE_FAILED_MESSAGE = "Could not save the project right now. Please try again."
+
+
+def _commit_project():
+    """Commit a project save; False (rolled back, logged) when the database refuses it."""
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()  # the files written for the save go with it
+        current_app.logger.exception("Could not commit a project save")
+        return False
+    return True
+
+
 @user.route("/project/new", methods=["GET", "POST"])
 @require_login
 @api_response
@@ -464,13 +488,11 @@ def new_project():
         if getattr(user_obj, "role", "") in ("parent", "observer"):
             return "Observers cannot create projects.", 403
         data = request.form  # Using form because of file uploads
-        name = data.get("name")
+        # Defense: Strip any local file paths if somehow provided
+        name = (data.get("name") or "").split("\\")[-1].split("/")[-1].strip()
 
         if not name:
             return "Project name is required.", 400
-
-        # Defense: Strip any local file paths if somehow provided
-        name = name.split("\\")[-1].split("/")[-1]
 
         target_user_id = user_id
         if getattr(user_obj, "role", "") == "admin":
@@ -536,13 +558,14 @@ def new_project():
                 except ImageUploadError as e:
                     db.session.rollback()  # the new project is not kept, nor the files stored for it
                     return e.message, e.status
+                remove_unless_committed(db.session, f"projects/{filename}")
                 new_proj.image_url = f"/user/project_images/{filename}"
 
-        db.session.commit()
+        if not _commit_project():
+            return _PROJECT_SAVE_FAILED_MESSAGE, 500
 
-        from application.services.achievement_engine import evaluate_user
-        evaluate_user(target_user)
-
+        # The project is saved: the video goes first, and a failed evaluation
+        # must not make the student resubmit.
         video_started = False
         if "project_video" in request.files:
             video_file = request.files["project_video"]
@@ -550,6 +573,9 @@ def new_project():
                 video_started = start_video_upload_thread(
                     video_file, user_obj, name, project_id=new_proj.id
                 )
+
+        from application.services.achievement_engine import evaluate_user_safely
+        evaluate_user_safely(target_user)
 
         return {
             "message": "Project created successfully!",
@@ -592,9 +618,11 @@ def edit_project(project_id):
 
         if action == "delete":
             image_url = project.image_url
+            video_url = project.video_url
             db.session.delete(project)
             db.session.commit()
             _delete_project_image_if_unreferenced(image_url)
+            _delete_project_video_if_unreferenced(video_url)
             return {"message": "Project deleted successfully."}
 
         if action == "upload_video":
@@ -621,7 +649,10 @@ def edit_project(project_id):
 
         # Default action is save
         # Strip local paths if somehow accidentally passed
-        project.name = data.get("name", "").split("\\")[-1].split("/")[-1]
+        name = (data.get("name") or "").split("\\")[-1].split("/")[-1].strip()
+        if not name:
+            return "Project name is required.", 400
+        project.name = name
         project.description = data.get("description")
         project.link = data.get("link")
         project.github_link = data.get("github_link")
@@ -643,6 +674,18 @@ def edit_project(project_id):
                 target_user = db.session.get(User, new_student_id)
                 if not target_user:
                     return "Invalid student selection.", 400
+                awarded = project.packets_awarded or 0.0
+                previous_owner = project.user
+                if awarded > 0 and previous_owner and previous_owner.id != target_user.id:
+                    # The award moves with the project: later rejects and re-approvals
+                    # then adjust the account that holds it
+                    previous_owner.add_packets(
+                        -min(awarded, previous_owner.packets or 0.0),
+                        reason=f"Project reassigned: {project.name}",
+                    )
+                    target_user.add_packets(
+                        awarded, reason=f"Project reassigned: {project.name}"
+                    )
                 project.user_id = target_user.id
         else:
             # Student is updating project
@@ -665,10 +708,12 @@ def edit_project(project_id):
                 except ImageUploadError as e:
                     db.session.rollback()  # none of the other edits is kept, nor the files stored for them
                     return e.message, e.status
+                remove_unless_committed(db.session, f"projects/{filename}")
                 replaced_image_url = project.image_url
                 project.image_url = f"/user/project_images/{filename}"
 
-        db.session.commit()
+        if not _commit_project():
+            return _PROJECT_SAVE_FAILED_MESSAGE, 500
         _delete_project_image_if_unreferenced(replaced_image_url)
 
         video_started = False
@@ -899,24 +944,35 @@ def project_file(file_id, filename):
     return response
 
 
+SEARCH_MIN_CHARS = 2
+
+
+def _like_escape(text):
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @user.route("/api/users/search", methods=["GET"])
 @require_login
+@limiter.limit("60 per minute")
 @api_response
 def search_users():
     query = request.args.get("q", "").strip()
-    if not query:
+    if len(query) < SEARCH_MIN_CHARS:
         return {"users": []}
 
-    # Search by username or nickname (case-insensitive)
-    users = (
-        User.query.filter(
-            db.or_(
-                User._username.ilike(f"%{query}%"), User.nickname.ilike(f"%{query}%")
-            )
+    pattern = f"%{_like_escape(query)}%"
+    filters = [
+        db.or_(
+            User._username.ilike(pattern, escape="\\"),
+            User.nickname.ilike(pattern, escape="\\"),
         )
-        .limit(10)
-        .all()
-    )
+    ]
+    # Parents and observers are named after their email address, so only
+    # the teacher may look them up.
+    caller = db.session.get(User, session.get("user"))
+    if not caller or caller.role != "admin":
+        filters += [User.role == "student", User.is_approved.is_(True)]
+    users = User.query.filter(*filters).limit(10).all()
 
     return {
         "users": [
@@ -937,14 +993,10 @@ def search_users():
 
 
 def update_basic_user_info(user_obj, data):
-    """Updates basic user settings (IP, Online Status, Password, Bio)."""
-    ip_address = request.headers.get("X-Forwarded-For", request.remote_addr)
-    user_obj.ip_address = ip_address if ip_address else user_obj.ip_address
-    if "is_online" in data:
-        user_obj.is_online = (
-            data.get("is_online") == "true" or data.get("is_online") is True
-        )
-
+    """Updates basic user settings (IP, Password, Bio, Nickname)."""
+    # remote_addr is the proxy-corrected address; X-Forwarded-For is whatever the client sent
+    if request.remote_addr:
+        user_obj.ip_address = request.remote_addr[:45]
     # Update bio if provided
     if "bio" in data:
         user_obj.bio = data.get("bio")
@@ -964,6 +1016,29 @@ def update_basic_user_info(user_obj, data):
             return False  # Or raise an exception
         user_obj.set_password(password)
     return True
+
+
+_INVALID_SKILLS = object()
+
+
+def _submitted_skills(data):
+    """The skill names a profile edit sent under ``skills`` or ``skills[]``.
+
+    None when neither key is present (skills are left alone), ``_INVALID_SKILLS``
+    when the value is not a list of strings.
+    """
+    if hasattr(data, "getlist"):
+        if "skills" not in data and "skills[]" not in data:
+            return None
+        return [*data.getlist("skills[]"), *data.getlist("skills")]
+    if "skills" not in data and "skills[]" not in data:
+        return None
+    skills = data["skills"] if "skills" in data else data["skills[]"]
+    if skills is None:
+        return []
+    if not isinstance(skills, list) or not all(isinstance(name, str) for name in skills):
+        return _INVALID_SKILLS
+    return skills
 
 
 def clear_user_skills(user_obj):
@@ -1070,6 +1145,37 @@ def _delete_project_image_if_unreferenced(image_url):
         current_app.logger.exception(f"Could not clean up project image {filename}")
 
 
+def _uploaded_video_key(video_url):
+    """The S3 key behind a project video URL in the upload bucket, else None (YouTube, other hosts)."""
+    bucket = current_app.config["S3_UPLOAD_BUCKET"]
+    match = re.fullmatch(
+        rf"https://{re.escape(bucket)}\.s3\.[\w-]+\.amazonaws\.com/(projects/.+)", video_url or ""
+    )
+    return match.group(1) if match else None
+
+
+def _delete_project_video_if_unreferenced(video_url):
+    """
+    Removes a project's uploaded video from S3 once no project points at it.
+
+    Call it after the project row was deleted and committed. A failure is logged and
+    never blocks the caller.
+    """
+    key = _uploaded_video_key(video_url)
+    if not key:
+        return
+    try:
+        if db.session.query(Project.id).filter(Project.video_url == video_url).first():
+            return
+        s3_client = get_s3_client()
+        if not s3_client:
+            current_app.logger.error(f"Could not delete project video {key}: no S3 client")
+            return
+        s3_client.delete_object(Bucket=current_app.config["S3_UPLOAD_BUCKET"], Key=key)
+    except Exception:
+        current_app.logger.exception(f"Could not clean up project video {key}")
+
+
 _STREAM_CHUNK_BYTES = 64 * 1024
 
 
@@ -1093,7 +1199,19 @@ class _YieldingFileReader:
         return self._file.close()
 
 
-def _do_s3_upload(app, file_or_path, filename, content_type, username, project_name, project_id):
+def _set_video_status(project_id, status):
+    """Record the state of a project's background video upload (None clears it)."""
+    try:
+        project = db.session.get(Project, project_id)
+        if project:
+            project.video_status = status
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(f"Could not record video status for project {project_id}")
+
+
+def _do_s3_upload(app, file_or_path, filename, content_type, project_name, project_id):
     """
     Performs the S3 upload in a background thread.
 
@@ -1105,12 +1223,14 @@ def _do_s3_upload(app, file_or_path, filename, content_type, username, project_n
     try:
         with app.app_context():
             ext = filename.rsplit(".", 1)[1].lower()
-            project_slug = secure_filename(project_name).replace("_", "-").lower()
-            s3_filename = f"{username}-{project_slug}.{ext}"
+            project_slug = secure_filename(project_name).replace("_", "-").lower() or "video"
+            # The project id keeps projects that share a name (or an uploader) apart
+            s3_filename = f"projects/{project_id}/{project_slug}.{ext}"
 
             s3_client = get_s3_client()
             if not s3_client:
                 app.logger.error("S3 client not initialized. Check AWS credentials.")
+                _set_video_status(project_id, "failed")
                 return
 
             try:
@@ -1154,16 +1274,22 @@ def _do_s3_upload(app, file_or_path, filename, content_type, username, project_n
                 project = db.session.get(Project, project_id)
                 if project:
                     project.video_url = video_url
+                    project.video_status = None
                     db.session.commit()
                     app.logger.info(
                         f"Background S3 upload complete for project {project_id}: {video_url}"
                     )
+                else:
+                    # The project was deleted while the upload ran: nothing will point at it
+                    s3_client.delete_object(Bucket=bucket, Key=s3_filename)
 
             except Exception as e:
                 # NOTE: If S3 uploads or the transcriber Lambda fail, ensure AWS credentials
                 # and S3 bucket permissions are correctly configured. The Lambda trigger might
                 # need to be manually re-enabled if it was detached.
                 app.logger.exception(f"Background S3 Upload Error for project {project_id}: {e}")
+                db.session.rollback()
+                _set_video_status(project_id, "failed")
     finally:
         if isinstance(file_or_path, str):
             with contextlib.suppress(OSError):
@@ -1194,28 +1320,38 @@ def start_video_upload_thread(file, user_obj, project_name, project_id):
     # Stream to a temporary file on disk while the request (and its file object) is still open,
     # yielding between chunks so a large upload never starves the gevent worker or spikes RAM.
     file.seek(0)
-    with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp_file:
-        tmp_path = tmp_file.name
-        while True:
-            try:
-                chunk = file.read(_STREAM_CHUNK_BYTES)
-            except TypeError:
-                chunk = file.read()
-                if chunk:
-                    tmp_file.write(chunk)
-                break
-            if not chunk:
-                break
-            tmp_file.write(chunk)
-            time.sleep(0)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp_file:
+            tmp_path = tmp_file.name
+            while True:
+                try:
+                    chunk = file.read(_STREAM_CHUNK_BYTES)
+                except TypeError:
+                    chunk = file.read()
+                    if chunk:
+                        tmp_file.write(chunk)
+                    break
+                if not chunk:
+                    break
+                tmp_file.write(chunk)
+                time.sleep(0)
+    except BaseException:
+        # No upload thread will own the partial file, so it is removed here
+        if tmp_path:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_path)
+        raise
 
-    content_type = getattr(file, "content_type", None) or "video/mp4"
+    content_type = Config.VIDEO_CONTENT_TYPES[ext]
+
+    _set_video_status(project_id, "processing")
 
     app = current_app._get_current_object()  # unwrap LocalProxy for the thread
 
     t = threading.Thread(
         target=_do_s3_upload,
-        args=(app, tmp_path, file.filename, content_type, user_obj.username, project_name, project_id),
+        args=(app, tmp_path, file.filename, content_type, project_name, project_id),
         daemon=True,
     )
     t.start()

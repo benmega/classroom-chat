@@ -75,8 +75,10 @@ function makeField(col, resourceName) {
     const t = col.type; // e.g. "VARCHAR", "INTEGER", "BOOLEAN", "DATETIME", "TEXT"
 
     if (/^BOOL/i.test(t))                       return <BooleanField key={col.name} source={col.name} />;
-    if (/^(INT|BIGINT|SMALLINT|FLOAT|NUMERIC)/i.test(t)) return <NumberField  key={col.name} source={col.name} />;
-    if (/^(DATE|DATETIME|TIMESTAMP)/i.test(t))  return <DateField   key={col.name} source={col.name} showTime />;
+    if (/^(INT|BIGINT|SMALLINT|FLOAT|DOUBLE|NUMERIC)/i.test(t)) return <NumberField  key={col.name} source={col.name} />;
+    // DATETIME starts with DATE, so a date-only column is whatever the time-carrying types are not
+    if (/^(DATETIME|TIMESTAMP)/i.test(t))       return <DateField   key={col.name} source={col.name} showTime />;
+    if (/^DATE/i.test(t))                       return <DateField   key={col.name} source={col.name} />;
     if (/^JSON/i.test(t)) {
         return (
             <FunctionField
@@ -105,19 +107,29 @@ class RawJsonText {
         this.text = text;
     }
 }
+/** Valid JSON that was typed: the text is kept so the input is not reformatted (and the caret moved) while typing. */
+class TypedJson {
+    constructor(text, value) {
+        this.text = text;
+        this.value = value;
+    }
+}
 const formatJson = value => {
     if (value == null) return '';
-    return value instanceof RawJsonText ? value.text : JSON.stringify(value, null, 2);
+    return value instanceof RawJsonText || value instanceof TypedJson ? value.text : JSON.stringify(value, null, 2);
 };
 const parseJson = text => {
     if (text == null || text === '') return null;
     try {
-        return JSON.parse(text);
+        return new TypedJson(text, JSON.parse(text));
     } catch {
         return new RawJsonText(text);
     }
 };
 const validateJson = value => (value instanceof RawJsonText ? 'Invalid JSON' : undefined);
+/** Saves the parsed value of every typed JSON field. */
+const unwrapJson = data =>
+    Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value instanceof TypedJson ? value.value : value]));
 
 /**
  * Given a column descriptor, return the correct react-admin *input* component
@@ -156,7 +168,7 @@ function makeInput(col, resourceName, isCreate = false) {
     }
 
     if (/^BOOL/i.test(t))                        return <BooleanInput key={col.name} source={col.name} />;
-    if (/^(INT|BIGINT|SMALLINT|FLOAT|NUMERIC)/i.test(t)) return <NumberInput  key={col.name} source={col.name} />;
+    if (/^(INT|BIGINT|SMALLINT|FLOAT|DOUBLE|NUMERIC)/i.test(t)) return <NumberInput  key={col.name} source={col.name} />;
     // DATETIME starts with DATE, so the time-carrying types must be tested first
     if (/^(DATETIME|TIMESTAMP)/i.test(t))        return <DateTimeInput key={col.name} source={col.name} disabled={isDisabled} />;
     if (/^DATE/i.test(t))                        return <DateInput   key={col.name} source={col.name} disabled={isDisabled} />;
@@ -237,7 +249,7 @@ function DynamicEdit({ resourceName }) {
     if (error || !fields) return <SchemaState error={error} resourceName={resourceName} />;
 
     return (
-        <Edit>
+        <Edit transform={unwrapJson}>
             <SimpleForm>
                 {fields.map(col => makeInput(col, resourceName))}
             </SimpleForm>
@@ -250,7 +262,7 @@ function DynamicCreate({ resourceName }) {
     if (error || !fields) return <SchemaState error={error} resourceName={resourceName} />;
 
     return (
-        <Create>
+        <Create transform={unwrapJson}>
             <SimpleForm>
                 {fields
                     .filter(col => !col.primary_key || ["Course", "CourseInstance"].includes(resourceName))

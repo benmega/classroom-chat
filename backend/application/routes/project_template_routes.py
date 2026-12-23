@@ -8,10 +8,13 @@ from application.models.project import (
     read_project_type,
 )
 from application.models.project_template import ProjectTemplate
-from application.routes.user_routes import handle_project_image_upload
+from application.routes.user_routes import (
+    _delete_project_image_if_unreferenced,
+    handle_project_image_upload,
+)
 from application.utilities.helper_functions import allowed_file
 from application.utilities.image_upload import ImageUploadError
-from flask import Blueprint, request, url_for
+from flask import Blueprint, current_app, request, url_for
 
 project_templates_bp = Blueprint("project_templates", __name__)
 
@@ -127,9 +130,12 @@ def update_template(template_id):
         template.video_url = data.get("video_url")
     if "code_snippet" in data:
         template.code_snippet = data.get("code_snippet")
+    replaced_urls = []
     if "image_url" in data:
+        replaced_urls.append(template.image_url)
         template.image_url = data.get("image_url")
     if "icon_url" in data:
+        replaced_urls.append(template.icon_url)
         template.icon_url = data.get("icon_url")
     if "difficulty" in data:
         template.difficulty = data.get("difficulty")
@@ -142,6 +148,8 @@ def update_template(template_id):
     template.project_type = project_type
 
     db.session.commit()
+    for url in replaced_urls:
+        _delete_project_image_if_unreferenced(url)
 
     return {
         "message": f"Project template '{template.name}' updated successfully.",
@@ -191,5 +199,6 @@ def upload_template_image():
         }
     except ImageUploadError as e:
         return {"error": e.message}, e.status
-    except Exception as e:
-        return {"error": f"Error saving image: {e!s}"}, 500
+    except Exception:
+        current_app.logger.exception("Template image upload failed")
+        return {"error": "Could not save the image."}, 500

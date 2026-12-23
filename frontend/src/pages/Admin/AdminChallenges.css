@@ -130,6 +130,12 @@
 }
 
 .challenge-list-title {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
     font-size: 1rem;
     font-weight: 600;
     color: var(--text-primary);
@@ -153,6 +159,12 @@
     white-space: nowrap;
 }
 
+.course-details-title {
+    margin: 0 0 1rem;
+    font-size: 1.25rem;
+}
+
+.challenge-list-move-btn,
 .challenge-list-remove-btn {
     background: transparent;
     border: none;
@@ -164,6 +176,16 @@
     align-items: center;
     justify-content: center;
     transition: all 0.2s;
+}
+
+.challenge-list-move-btn:hover:not(:disabled) {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.challenge-list-move-btn:disabled {
+    opacity: 0.3;
+    cursor: default;
 }
 
 .challenge-list-remove-btn:hover {
@@ -262,11 +284,11 @@
         -webkit-box-orient: vertical;
     }
 
-    /* Title and slug on one side, the delete target spanning both lines; HTML5 drag is dead on touch */
+    /* Title and slug on one side, up and down buttons beside them, the delete target spanning both lines; HTML5 drag is dead on touch */
     .challenge-list-item {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 44px;
-        grid-template-areas: "main x" "meta x";
+        grid-template-columns: minmax(0, 1fr) 44px 44px;
+        grid-template-areas: "main up x" "meta down x";
         gap: 0.25rem 0.5rem;
         padding: 0.25rem 0.25rem 0.5rem 0.75rem;
     }
@@ -288,6 +310,19 @@
     .challenge-list-meta {
         grid-area: meta;
         font-size: var(--font-xs);
+    }
+
+    .challenge-list-up-btn {
+        grid-area: up;
+    }
+
+    .challenge-list-down-btn {
+        grid-area: down;
+    }
+
+    .challenge-list-move-btn {
+        width: 44px;
+        height: 44px;
     }
 
     .challenge-list-remove-btn {

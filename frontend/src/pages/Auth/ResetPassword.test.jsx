@@ -33,14 +33,25 @@ describe('ResetPassword', () => {
         expect(screen.getByText('Enter the code sent to test@example.com')).toBeInTheDocument();
     });
 
-    it('renders without email in title if missing', () => {
+    it('takes the email from router state', () => {
+        render(
+            <MemoryRouter initialEntries={[{ pathname: '/reset-password', state: { email: 'test@example.com' } }]}>
+                <ResetPassword />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByText('Enter the code sent to test@example.com')).toBeInTheDocument();
+        expect(screen.queryByRole('textbox', { name: 'Email address' })).not.toBeInTheDocument();
+    });
+
+    it('asks for the email when none was passed', () => {
         render(
             <MemoryRouter initialEntries={['/reset-password']}>
                 <ResetPassword />
             </MemoryRouter>
         );
 
-        expect(screen.getByText('Enter your verification code')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Email address' })).toBeInTheDocument();
     });
 
     it('toggles password visibility', () => {
@@ -65,17 +76,31 @@ describe('ResetPassword', () => {
         expect(confirmInput).toHaveAttribute('type', 'text');
     });
 
-    it('shows error toast if email is missing when submitting', async () => {
+    it('submits the typed email when none was passed', async () => {
+        server.use(
+            http.post('*/api/auth/cognito/confirm-forgot-password', async ({ request }) => {
+                const body = await request.json();
+                expect(body.email).toBe('typed@example.com');
+                return HttpResponse.json({ success: true });
+            })
+        );
+
         render(
             <MemoryRouter initialEntries={['/reset-password']}>
-                <ResetPassword />
+                <Routes>
+                    <Route path="/reset-password" element={<ResetPassword />} />
+                    <Route path="/login" element={<LoginPage />} />
+                </Routes>
             </MemoryRouter>
         );
 
-        const form = screen.getByPlaceholderText(/verification code/i).closest("form");
-        fireEvent.submit(form);
+        fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), { target: { value: 'typed@example.com' } });
+        fireEvent.change(screen.getByPlaceholderText(/verification code/i), { target: { value: '123456' } });
+        fireEvent.change(screen.getByPlaceholderText(/^new password/i), { target: { value: 'password123' } });
+        fireEvent.change(screen.getByPlaceholderText(/confirm new password/i), { target: { value: 'password123' } });
+        fireEvent.submit(screen.getByPlaceholderText(/verification code/i).closest('form'));
 
-        expect(toast.error).toHaveBeenCalledWith('Email is missing. Please restart the password reset process.');
+        expect(await screen.findByTestId('login-page')).toBeInTheDocument();
     });
 
     it('shows error toast if passwords do not match', async () => {

@@ -89,6 +89,17 @@ def test_get_s3_client_region_defaults_to_config(monkeypatch):
     assert mock_client.call_args.kwargs["region_name"] == "us-east-1"
 
 
+def test_get_s3_client_sets_timeouts_and_a_retry_cap():
+    from unittest.mock import patch
+
+    with patch("boto3.client") as mock_client:
+        get_s3_client()
+    config = mock_client.call_args.kwargs["config"]
+    assert config.connect_timeout == 5
+    assert config.read_timeout == 60
+    assert config.retries["max_attempts"] == 2
+
+
 def test_utcnow_naive_is_naive_utc():
     before = datetime.now(timezone.utc).replace(tzinfo=None)
     now = utcnow_naive()

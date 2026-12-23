@@ -14,6 +14,7 @@ import {
     getAncestors, getDescendants, getPrerequisiteTitles,
     getDomainConfig, getTrackDomain, findLevelForProject, getCertificateState
 } from '../../constants/courseProgress';
+import Loading from '../../components/common/Loading';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import { formatStaticUrl } from '../../utils/formatters';
 
@@ -57,7 +58,11 @@ const CourseProgressTree = () => {
 
     const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
     const [hoveredNodeId, setHoveredNodeId] = useState(null);
-    const [isFetching, setIsFetching] = useState(false);
+    // True from the first render when the profile has to be fetched, so the page never shows an empty tree first
+    const [isFetching, setIsFetching] = useState(() => (
+        !!slug && (!(location.state?.course_progress || location.state?.target?.course_progress)
+            || !location.state?.target || !Array.isArray(location.state.target.certificates))
+    ));
     const [fetchedUser, setFetchedUser] = useState(null);
     const [fetchedProgressData, setFetchedProgressData] = useState(null);
     const [localPendingRequest] = useState(null);
@@ -68,6 +73,7 @@ const CourseProgressTree = () => {
     const [panY, setPanY] = useState(0);
     const PAN_STEP = 120; // pixels to pan per button press
     const [chapterProjects, setChapterProjects] = useState({});
+    const [projectsFailed, setProjectsFailed] = useState(false);
     // The chapter page's "Submit certificate" comes back here with the claim popover open.
     const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(() => !!location.state?.openSubmit);
     // One-shot: drop the flag from history so a refresh or Back does not reopen the popover.
@@ -82,7 +88,7 @@ const CourseProgressTree = () => {
 
     // If no data was passed via navigation state, fetch from API using the slug
     useEffect(() => {
-        if ((!stateProgressData || !location.state?.target) && slug) {
+        if ((!stateProgressData || !location.state?.target || !Array.isArray(location.state.target.certificates)) && slug) {
             setIsFetching(true);
             client.get(`/user/profile/${slug}`)
                 .then(res => {
@@ -119,10 +125,18 @@ const CourseProgressTree = () => {
 
                 setChapterProjects(projectsMap);
             })
-            .catch(err => console.error("Failed to fetch project templates", err));
+            .catch(err => {
+                console.error("Failed to fetch project templates", err);
+                setProjectsFailed(true);
+            });
     }, []);
 
-    const userObj = location.state?.target || fetchedUser;
+    const stateTarget = location.state?.target;
+    // Report cards carry progress but not certificates; those come from the profile fetch.
+    const userObj = stateTarget && !Array.isArray(stateTarget.certificates) && Array.isArray(fetchedUser?.certificates)
+        ? { ...stateTarget, certificates: fetchedUser.certificates, achievements: fetchedUser.achievements }
+        : (stateTarget || fetchedUser);
+    const certificatesLoaded = Array.isArray(userObj?.certificates);
     const activeTrack = userObj?.active_track || 'cs';
     // The "Claim Ducks" button is left visible for all tracks (including 3D) so students can
     // submit certificates in case they move tracks or complete extra quests.
@@ -131,52 +145,56 @@ const CourseProgressTree = () => {
 
     const progressData = stateProgressData || fetchedProgressData;
 
-    const ccBreakdown = progressData?.codecombat?.breakdown || [];
-    const ozBreakdown = progressData?.ozaria?.breakdown || [];
-    const tdBreakdown = progressData?.['3d-modeling']?.breakdown || [];
+    // Memoized: the layout effect below depends on it, and a fresh array each render would re-run it forever.
+    const processedNodes = useMemo(() => {
+        const ccBreakdown = progressData?.codecombat?.breakdown || [];
+        const ozBreakdown = progressData?.ozaria?.breakdown || [];
+        const tdBreakdown = progressData?.['3d-modeling']?.breakdown || [];
 
-    const processedNodes = ALIGNED_NODES.map(node => {
-        let breakdownList = ccBreakdown;
-        if (node.domain === 'ozaria') breakdownList = ozBreakdown;
-        if (node.domain === '3d-modeling') breakdownList = tdBreakdown;
+        const nodes = ALIGNED_NODES.map(node => {
+            let breakdownList = ccBreakdown;
+            if (node.domain === 'ozaria') breakdownList = ozBreakdown;
+            if (node.domain === '3d-modeling') breakdownList = tdBreakdown;
         
-        const matchingCourse = breakdownList.find(c => matchCourse(c.course_name, node.aliases));
-        return {
-            ...node,
-            levels_completed: matchingCourse ? matchingCourse.levels_completed : 0,
-            levels_total: matchingCourse ? matchingCourse.levels_total : null,
-            levels: matchingCourse ? matchingCourse.levels : [],
-            has_started: matchingCourse && matchingCourse.levels_completed > 0,
-            last_completed_at: matchingCourse ? matchingCourse.last_completed_at || null : null,
-        };
-    });
-
-    let extraRow = 17;
-    const findUnmappedAndAppend = (breakdownList, domain, trackId) => {
-        breakdownList.forEach(c => {
-            const isMapped = ALIGNED_NODES.some(node => node.domain === domain && matchCourse(c.course_name, node.aliases));
-            if (!isMapped && c.levels_completed > 0) {
-                processedNodes.push({
-                    id: `extra-${c.course_id}`,
-                    title: c.course_name,
-                    domain: domain,
-                    track: trackId,
-                    row: extraRow++,
-                    levels_completed: c.levels_completed,
-                    levels_total: c.levels_total,
-                    levels: c.levels || [],
-                    has_started: true,
-                    last_completed_at: c.last_completed_at || null,
-                    is_extra: true
-                });
-            }
+            const matchingCourse = breakdownList.find(c => matchCourse(c.course_name, node.aliases));
+            return {
+                ...node,
+                levels_completed: matchingCourse ? matchingCourse.levels_completed : 0,
+                levels_total: matchingCourse ? matchingCourse.levels_total : null,
+                levels: matchingCourse ? matchingCourse.levels : [],
+                has_started: matchingCourse && matchingCourse.levels_completed > 0,
+                last_completed_at: matchingCourse ? matchingCourse.last_completed_at || null : null,
+            };
         });
-    };
-    findUnmappedAndAppend(ccBreakdown, 'codecombat', 'cs');
-    findUnmappedAndAppend(ozBreakdown, 'ozaria', 'ozaria');
-    findUnmappedAndAppend(tdBreakdown, '3d-modeling', '3d');
 
-    processedNodes.sort((a, b) => a.row - b.row);
+        let extraRow = 17;
+        const findUnmappedAndAppend = (breakdownList, domain, trackId) => {
+            breakdownList.forEach(c => {
+                const isMapped = ALIGNED_NODES.some(node => node.domain === domain && matchCourse(c.course_name, node.aliases));
+                if (!isMapped && c.levels_completed > 0) {
+                    nodes.push({
+                        id: `extra-${c.course_id}`,
+                        title: c.course_name,
+                        domain: domain,
+                        track: trackId,
+                        row: extraRow++,
+                        levels_completed: c.levels_completed,
+                        levels_total: c.levels_total,
+                        levels: c.levels || [],
+                        has_started: true,
+                        last_completed_at: c.last_completed_at || null,
+                        is_extra: true
+                    });
+                }
+            });
+        };
+        findUnmappedAndAppend(ccBreakdown, 'codecombat', 'cs');
+        findUnmappedAndAppend(ozBreakdown, 'ozaria', 'ozaria');
+        findUnmappedAndAppend(tdBreakdown, '3d-modeling', '3d');
+
+        nodes.sort((a, b) => a.row - b.row);
+        return nodes;
+    }, [progressData]);
 
     useLayoutEffect(() => {
         const handleResize = () => setIsDesktop(window.innerWidth >= 1024);
@@ -222,7 +240,7 @@ const CourseProgressTree = () => {
     useLayoutEffect(() => {
         const updateLines = () => {
             if (!containerRef.current || !isDesktop) {
-                setLines([]);
+                setLines(prev => (prev.length ? [] : prev));
                 return;
             }
 
@@ -250,12 +268,15 @@ const CourseProgressTree = () => {
                 }
             });
 
-            setLines(newLines);
+            setLines(prev => (JSON.stringify(prev) === JSON.stringify(newLines) ? prev : newLines));
         };
 
-        setTimeout(updateLines, 50);
+        const timer = setTimeout(updateLines, 50);
         window.addEventListener('resize', updateLines);
-        return () => window.removeEventListener('resize', updateLines);
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener('resize', updateLines);
+        };
     }, [processedNodes, isDesktop]);
 
     const hasScrolledRef = useRef(false);
@@ -340,7 +361,11 @@ const CourseProgressTree = () => {
         }
     }, [location.state, processedNodes]);
 
-    if (!progressData && !isFetching) {
+    if (!progressData && isFetching) {
+        return <Loading variant="fullpage" label="Loading progress…" />;
+    }
+
+    if (!progressData) {
         return (
             <div className="report-card-page animate-page-entry p-2rem text-center">
                 <div className="report-error glass-panel">
@@ -483,12 +508,13 @@ const CourseProgressTree = () => {
                         : (chapterProjects[node.id] || []);
                     const showComingSoon = is3D && !node.is_extra && !node.levels_total && nodeProjects.length === 0;
                     const ProjectIcon = is3D ? Box : Code;
-                    const certState = getCertificateState(node.certSlug, userObj);
+                    const certState = certificatesLoaded ? getCertificateState(node.certSlug, userObj) : null;
 
                     return (
                         <div role="button" tabIndex={0}
                             key={node.id}
                             ref={el => nodeRefs.current[node.id] = el}
+                            aria-describedby={!node.has_started && prereqs ? `node-prereq-${node.id}` : undefined}
                             data-testid="skill-node-cell" className={`skill-node-cell ${node.has_started ? 'active' : 'locked'} ${node.is_extra ? 'extra-node' : ''} ${isRecommended ? 'recommended' : ''} ${isDimmed ? 'dimmed' : ''} ${isComplete ? 'completed' : ''}`}
                             style={{
                                 gridColumn: trackInfo?.col || 1,
@@ -496,7 +522,7 @@ const CourseProgressTree = () => {
                             }}
                             onMouseEnter={() => setHoveredNodeId(node.id)}
                             onMouseLeave={() => setHoveredNodeId(null)}
-                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
+                            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }}
                             onClick={() => navigate(`${location.pathname}/breakdown`, {
                                 state: {
                                     selectedNode: node,
@@ -554,7 +580,7 @@ const CourseProgressTree = () => {
                                             </div>
                                         </div>
                                     )}
-                                    {showComingSoon && <p className="node-coming-soon">Projects coming soon</p>}
+                                    {showComingSoon && <p className="node-coming-soon">{projectsFailed ? 'Could not load projects' : 'Projects coming soon'}</p>}
                                 </div>
                             </div>
                             </div>
@@ -587,7 +613,7 @@ const CourseProgressTree = () => {
                             )}
 
                             {!node.has_started && prereqs && (
-                                <div className="node-tooltip">
+                                <div className="node-tooltip" id={`node-prereq-${node.id}`}>
                                     Required: {prereqs}
                                 </div>
                             )}

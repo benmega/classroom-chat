@@ -20,7 +20,19 @@ def test_join_classroom_parent_forbidden(client, app):
     res = client.post("/api/classroom/join", json={"code": "AB3C9"})
     assert res.status_code == 403
     data = res.get_json()
-    assert "Parents cannot join classrooms" in data.get("error", "")
+    assert "cannot join classrooms" in data.get("error", "")
+
+
+def test_join_classroom_observer_forbidden(client, app):
+    with app.app_context():
+        observer = UserFactory(role="observer")
+        o_id = observer.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = o_id
+
+    res = client.post("/api/classroom/join", json={"code": "AB3C9"})
+    assert res.status_code == 403
 
 
 def test_join_classroom_missing_code(client, app):
@@ -148,3 +160,20 @@ def test_my_classrooms_endpoint(client, app):
     rooms = data["data"]["classrooms"]
     assert len(rooms) == 1
     assert rooms[0]["name"] == "Math Class"
+
+
+def test_join_classroom_overlong_code_is_not_logged(client, app):
+    from application.models.classroom_join_attempt import ClassroomJoinAttempt
+
+    with app.app_context():
+        student = UserFactory(role="student")
+        s_id = student.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = s_id
+
+    res = client.post("/api/classroom/join", json={"code": "A" * 5000})
+
+    assert res.status_code == 404
+    with app.app_context():
+        assert ClassroomJoinAttempt.query.count() == 0

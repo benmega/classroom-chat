@@ -299,8 +299,7 @@
         padding: 1rem;
     }
 
-    .admin-achievements-page .achievement-preview-panel,
-    .admin-achievements-page .hint {
+    .admin-achievements-page .achievement-preview-panel {
         display: none;
     }
 

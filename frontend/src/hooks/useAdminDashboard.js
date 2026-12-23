@@ -8,6 +8,10 @@ export const useAdminDashboard = () => {
     const [timeframe, setTimeframe] = useState(7);
     const cacheKey = `admin_dashboard_${timeframe}`;
     const [dashboardData, setDashboardData] = useState(() => adminCache.get(cacheKey) || null);
+    // The timeframe the shown data is for: it lags timeframe until the new range has loaded
+    const [dataTimeframe, setDataTimeframe] = useState(timeframe);
+    // The last timeframe that actually loaded (null until one has)
+    const loadedTimeframeRef = useRef(null);
     const [isLoading, setIsLoading] = useState(() => !adminCache.get(cacheKey));
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [activeModal, setActiveModal] = useState(null);
@@ -29,6 +33,8 @@ export const useAdminDashboard = () => {
         const cached = adminCache.get(currentCacheKey);
         if (cached) {
             setDashboardData(cached);
+            setDataTimeframe(days);
+            loadedTimeframeRef.current = days;
             setIsLoading(false);
         }
         setIsRefreshing(true);
@@ -38,12 +44,17 @@ export const useAdminDashboard = () => {
             if (!isLatest()) return;
             if (response.data.status === 'success') {
                 setDashboardData(response.data.data);
+                setDataTimeframe(days);
+                loadedTimeframeRef.current = days;
                 adminCache.set(currentCacheKey, response.data.data);
             }
         } catch (error) {
             if (!isLatest()) return;
             console.error('Error fetching admin data:', error);
             toast.error('Failed to load dashboard data.');
+            // Fall back to the last range that loaded so the chart is not blank behind the new selection
+            const loaded = loadedTimeframeRef.current;
+            if (loaded !== null) setTimeframe((current) => (current === days ? loaded : current));
         } finally {
             if (isLatest()) {
                 setIsLoading(false);
@@ -122,6 +133,7 @@ export const useAdminDashboard = () => {
         pendingToggle,
         timeframe,
         setTimeframe,
+        isChartStale: dataTimeframe !== timeframe,
         fetchDashboardData,
         handleToggleMessages,
         handleUpdateMultiplier,

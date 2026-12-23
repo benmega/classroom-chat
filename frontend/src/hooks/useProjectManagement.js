@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 import useAuthStore from '../store/useAuthStore';
 import { formatStaticUrl } from '../utils/formatters';
 import { extractVideoThumbnail } from '../utils/video';
-import { validateNewFiles } from '../utils/projectFiles';
+import { validateNewFiles, normalizeProjectPath } from '../utils/projectFiles';
 
 const PROJECT_TYPES = ['code', '3d'];
 // The type a project or template states, or null when it states none we know (an older server sends none)
@@ -26,8 +26,12 @@ const MAX_REJECTION_TOASTS = 3;
 // as .git are skipped as well). Left in, they would use up the file cap before the student's own files.
 const SKIPPED_FOLDERS = new Set(['node_modules', '__pycache__', 'venv']);
 
-// Where a file sits inside the project: its place in a picked folder, top folder included, else its name
-const relativePathOf = (file) => file.webkitRelativePath || file.name;
+// Where a file sits inside the project: its place in a picked folder, top folder included, else its name,
+// cleaned the way the server stores it so it matches the saved paths
+const relativePathOf = (file, kind) => {
+    const raw = file.webkitRelativePath || file.name;
+    return normalizeProjectPath(kind, raw) || raw;
+};
 
 const isSkippedInFolder = (file) => {
     if (!file.webkitRelativePath) return false;
@@ -36,6 +40,12 @@ const isSkippedInFolder = (file) => {
     // The first folder is the one the student picked, so its own name never counts against it
     return name.startsWith('.') || folders.slice(1).some((folder) => folder.startsWith('.') || SKIPPED_FOLDERS.has(folder));
 };
+
+// A template's value for a text field replaces the current one only when the student has typed nothing
+// there, or still has the previous template's own value
+const fillUnlessTyped = (current, fromTemplate, fromPrevTemplate) => (
+    fromTemplate != null && (!current || current === fromPrevTemplate) ? fromTemplate : current
+);
 
 const SNAPSHOT_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
@@ -69,6 +79,7 @@ export const useProjectManagement = () => {
     const [projectVideo, setProjectVideo] = useState(null);
     const [isCustomImage, setIsCustomImage] = useState(false);
     const [error, setError] = useState(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [projectType, setProjectTypeState] = useState('code');
     const [existingFiles, setExistingFiles] = useState([]);
     const [pendingFiles, setPendingFiles] = useState(NO_PENDING_FILES);
@@ -76,6 +87,7 @@ export const useProjectManagement = () => {
     const [pendingModelPreviewUrl, setPendingModelPreviewUrl] = useState(null);
     // Percent of the request body sent while a save carries files, else null
     const [uploadProgress, setUploadProgress] = useState(null);
+    const [videoStatus, setVideoStatus] = useState(null);
     // The object URL behind the current image preview, if it was made from a local file
     // (a preview of the saved server image is a plain URL and needs no cleanup).
     const previewBlobRef = useRef(null);
@@ -86,10 +98,14 @@ export const useProjectManagement = () => {
     const modelPreviewRef = useRef({ file: null, url: null });
     // isCustomImage for a model snapshot that resolves after the student picked a cover of their own
     const customCoverRef = useRef(false);
+    // The cover made from the picked video, and the preview it replaced, so Remove can undo it
+    const videoCoverRef = useRef(null);
     const nextLocalFileIdRef = useRef(1);
     const submitInFlightRef = useRef(false);
     const initialTemplateIdRef = useRef(null);
     const templateChangedRef = useRef(false);
+    // Set by any edit the student makes, so Cancel can ask before dropping it
+    const isDirtyRef = useRef(false);
 
     const revokePreviewBlob = useCallback(() => {
         if (previewBlobRef.current) {
@@ -133,11 +149,17 @@ export const useProjectManagement = () => {
     useEffect(() => {
         const fetchData = async () => {
             setIsLoading(true);
+            setError(null);
             try {
                 const [studentRes, projectRes, templatesRes] = await Promise.all([
                     isAdmin ? client.get('/user/project/new') : Promise.resolve(null),
                     projectId ? client.get(`/user/project/edit/${projectId}`) : Promise.resolve(null),
-                    client.get('/api/project-templates')
+                    // Templates only fill in defaults: without them the project still loads
+                    client.get('/api/project-templates').catch((err) => {
+                        console.error('Error fetching project templates:', err);
+                        toast.error('Failed to load project templates.');
+                        return null;
+                    })
                 ]);
 
                 const fetchedTemplates = templatesRes?.data?.data?.templates || {};
@@ -166,6 +188,7 @@ export const useProjectManagement = () => {
                         setIsCustomImage(true);
                         customCoverRef.current = true;
                     }
+                    setVideoStatus(p.video_status || null);
                     setExistingFiles(Array.isArray(p.files) ? p.files : []);
                     
                     initialTemplateIdRef.current = p.template_id ?? null;
@@ -194,7 +217,7 @@ export const useProjectManagement = () => {
                 } else if (error.response?.status === 404) {
                     setError('not_found');
                 } else {
-                    toast.error('Failed to load project details.');
+                    setError('load_failed');
                 }
             } finally {
                 setIsLoading(false);
@@ -202,7 +225,9 @@ export const useProjectManagement = () => {
         };
 
         fetchData();
-    }, [projectId, isAdmin, revokePreviewBlob]);
+    }, [projectId, isAdmin, revokePreviewBlob, loadAttempt]);
+
+    const retryLoad = useCallback(() => setLoadAttempt(n => n + 1), []);
 
     const adjustTextareaHeight = (target) => {
         if (!target) return;
@@ -211,6 +236,7 @@ export const useProjectManagement = () => {
     };
 
     const handleInputChange = (e) => {
+        isDirtyRef.current = true;
         const { name, value } = e.target;
         if (name === 'name') {
             templateChangedRef.current = true;
@@ -229,11 +255,13 @@ export const useProjectManagement = () => {
                     description: (!prev.description || prev.description === prevTmpl?.description)
                         ? (tmpl.description || '')
                         : prev.description,
-                    link: tmpl.link ?? prev.link,
-                    github_link: tmpl.github_link ?? prev.github_link,
-                    code_snippet: tmpl.code_snippet ?? prev.code_snippet,
+                    link: fillUnlessTyped(prev.link, tmpl.link, prevTmpl?.link),
+                    github_link: fillUnlessTyped(prev.github_link, tmpl.github_link, prevTmpl?.github_link),
+                    code_snippet: fillUnlessTyped(prev.code_snippet, tmpl.code_snippet, prevTmpl?.code_snippet),
                 }));
-                if (!isCustomImage && tmpl.image_url) {
+                // A cover that will be uploaded (a video thumbnail) keeps its preview
+                if (!isCustomImage && !projectImage && tmpl.image_url) {
+                    revokePreviewBlob();
                     setImagePreview(formatStaticUrl(tmpl.image_url));
                 }
                 setProjectTypeState(knownProjectType(tmpl.project_type) || 'code');
@@ -253,6 +281,7 @@ export const useProjectManagement = () => {
     };
 
     const handleTemplateChange = (e) => {
+        isDirtyRef.current = true;
         const template = e.target.value;
         templateChangedRef.current = true;
         setSelectedTemplate(template);
@@ -266,7 +295,8 @@ export const useProjectManagement = () => {
                 github_link: tmpl.github_link ?? prev.github_link,
                 code_snippet: tmpl.code_snippet ?? prev.code_snippet,
             }));
-            if (!isCustomImage && tmpl.image_url) {
+            if (!isCustomImage && !projectImage && tmpl.image_url) {
+                revokePreviewBlob();
                 setImagePreview(formatStaticUrl(tmpl.image_url));
             }
             // A template decides what kind of project it is
@@ -284,22 +314,34 @@ export const useProjectManagement = () => {
         if (type) setProjectTypeState(type);
     };
 
+    // Only the first video cover remembers what it replaced; a later one replaces a cover made by the last
+    const keepPreviousPreview = (previous) => {
+        if (!videoCoverRef.current) {
+            videoCoverRef.current = { previous: previous === previewBlobRef.current ? null : previous };
+        }
+    };
+
     const handleFileChange = async (e) => {
         const { name, files } = e.target;
         if (files && files[0]) {
+            isDirtyRef.current = true;
             if (name === 'project_image') {
                 setProjectImage(files[0]);
                 setPreviewFromFile(files[0]);
                 setIsCustomImage(true);
                 customCoverRef.current = true;
+                videoCoverRef.current = null;
             } else if (name === 'project_video') {
                 setProjectVideo(files[0]);
                 
                 if (!isCustomImage) {
                     try {
+                        const previousPreview = imagePreview;
                         const thumbnailBlob = await extractVideoThumbnail(files[0]);
                         const thumbnailFile = new File([thumbnailBlob], "video_thumbnail.jpg", { type: "image/jpeg" });
+                        if (customCoverRef.current) return;
                         setProjectImage(thumbnailFile);
+                        keepPreviousPreview(previousPreview);
                         setPreviewFromFile(thumbnailFile);
                         toast.success('Generated thumbnail from video!');
                     } catch (err) {
@@ -311,6 +353,7 @@ export const useProjectManagement = () => {
     };
 
     const handleRecordedVideo = async (blob) => {
+        isDirtyRef.current = true;
         if (!blob) return;
         const file = new File([blob], `recorded_video_${Date.now()}.webm`, { type: 'video/webm' });
         setProjectVideo(file);
@@ -327,9 +370,12 @@ export const useProjectManagement = () => {
         
         if (!isCustomImage) {
             try {
+                const previousPreview = imagePreview;
                 const thumbnailBlob = await extractVideoThumbnail(file);
                 const thumbnailFile = new File([thumbnailBlob], "video_thumbnail.jpg", { type: "image/jpeg" });
+                if (customCoverRef.current) return;
                 setProjectImage(thumbnailFile);
+                keepPreviousPreview(previousPreview);
                 setPreviewFromFile(thumbnailFile);
                 toast.success('Generated thumbnail from recording!');
             } catch (err) {
@@ -368,12 +414,13 @@ export const useProjectManagement = () => {
     };
 
     const addFiles = (kind, fileList) => {
+        isDirtyRef.current = true;
         if (!FILE_FIELDS[kind]) return;
         const picked = Array.from(fileList || []).filter((file) => !isSkippedInFolder(file));
         if (picked.length === 0) return;
 
         // A file picked again under a path already pending takes the place of the earlier pick
-        const incoming = new Map(picked.map((file) => [relativePathOf(file), file]));
+        const incoming = new Map(picked.map((file) => [relativePathOf(file, kind), file]));
         const current = pendingFilesRef.current;
         const otherPending = FILE_KIND_LIST.flatMap((k) => current[k].filter((entry) => k !== kind || !incoming.has(entry.path)));
         // The caps count the saved files that survive the save: not marked for removal, and not replaced
@@ -389,7 +436,7 @@ export const useProjectManagement = () => {
         if (accepted.length === 0) return;
 
         const added = accepted
-            .map((file) => ({ id: nextLocalFileIdRef.current++, file, path: relativePathOf(file) }))
+            .map((file) => ({ id: nextLocalFileIdRef.current++, file, path: relativePathOf(file, kind) }))
             .sort((a, b) => a.path.localeCompare(b.path));
         const addedByPath = new Map(added.map((entry) => [entry.path, entry]));
         const earlierPaths = new Set(current[kind].map((entry) => entry.path));
@@ -403,6 +450,7 @@ export const useProjectManagement = () => {
     };
 
     const removePendingFile = (kind, localId) => {
+        isDirtyRef.current = true;
         const current = pendingFilesRef.current;
         if (!current[kind]) return;
         commitPendingFiles({ ...current, [kind]: current[kind].filter((entry) => entry.id !== localId) });
@@ -410,6 +458,7 @@ export const useProjectManagement = () => {
 
     // Marks a saved file for removal on save, or keeps it again
     const toggleRemoveExisting = (fileId) => {
+        isDirtyRef.current = true;
         setRemovedFileIds((prev) => {
             const next = new Set(prev);
             if (next.has(fileId)) {
@@ -429,6 +478,7 @@ export const useProjectManagement = () => {
         const cover = new File([blob], `model_cover.${extension}`, { type: blob.type || 'image/png' });
         setProjectImage(cover);
         setPreviewFromFile(cover);
+        videoCoverRef.current = null;
         toast.success('Made a cover image from your 3D model!');
         return true;
     }, [setPreviewFromFile]);
@@ -442,6 +492,20 @@ export const useProjectManagement = () => {
         }
     });
     const effectiveProjectType = fileCounts.model > 0 ? '3d' : projectType;
+
+    // An admin works on a student's project, so they go back to that student's profile
+    const profilePath = () => {
+        if (currentUser?.role === 'admin' && projectData.student_id) {
+            const student = students.find(s => String(s.id) === String(projectData.student_id));
+            if (student?.slug) return `/profile/${student.slug}`;
+        }
+        return '/profile';
+    };
+
+    const handleCancel = async () => {
+        if (isDirtyRef.current && !await showConfirm('Discard your changes?', { title: 'Discard Changes', confirmText: 'Discard', destructive: true })) return;
+        navigate(profilePath());
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -492,20 +556,30 @@ export const useProjectManagement = () => {
 
             if (response.data.status === 'success') {
                 const savedProjectId = projectId || response.data.data?.project_id || response.data.data?.project?.id;
+                let videoAccepted = Boolean(response.data.data?.video_processing);
+                let videoRejected = false;
                 if (projectVideo && savedProjectId) {
                     const videoFormData = new FormData();
                     videoFormData.append('action', 'upload_video');
                     videoFormData.append('project_video', projectVideo);
-                    client.post(`/user/project/edit/${savedProjectId}`, videoFormData).catch((err) => {
-                        console.error('Background video upload error:', err);
+                    setUploadProgress(0);
+                    try {
+                        await client.post(`/user/project/edit/${savedProjectId}`, videoFormData, { onUploadProgress: trackUpload });
+                        videoAccepted = true;
+                    } catch (err) {
+                        console.error('Video upload error:', err);
+                        videoRejected = true;
                         toast.error(getErrorMessage(err, 'Video upload failed, but your project was saved.'));
-                    });
+                    }
                 }
 
-                if (projectVideo || response.data.data?.video_processing) {
-                    toast.success(isResubmit ? 'Project resubmitted! Your video is being processed in the background.' : 'Project saved! Your video is being processed in the background.');
-                } else {
-                    toast.success(isResubmit ? 'Project resubmitted for review!' : (projectId ? 'Project updated!' : 'Project created!'));
+                // A rejected video already got its own error toast, which says the project was saved
+                if (!videoRejected) {
+                    if (videoAccepted) {
+                        toast.success(isResubmit ? 'Project resubmitted! Your video is being processed in the background.' : 'Project saved! Your video is being processed in the background.');
+                    } else {
+                        toast.success(isResubmit ? 'Project resubmitted for review!' : (projectId ? 'Project updated!' : 'Project created!'));
+                    }
                 }
 
                 if (currentUser?.role === 'admin' && projectData.student_id) {
@@ -516,7 +590,7 @@ export const useProjectManagement = () => {
                     }
                 }
 
-                navigate('/profile');
+                navigate(profilePath());
             } else {
                 toast.error(getErrorMessage({ response }, 'Failed to save project.'));
             }
@@ -532,6 +606,13 @@ export const useProjectManagement = () => {
 
     const clearProjectVideo = () => {
         setProjectVideo(null);
+        // A cover made from that video goes with it; one the student picked stays
+        if (videoCoverRef.current && !customCoverRef.current) {
+            setProjectImage(null);
+            revokePreviewBlob();
+            setImagePreview(videoCoverRef.current.previous);
+        }
+        videoCoverRef.current = null;
     };
 
     const handleDelete = async () => {
@@ -545,15 +626,7 @@ export const useProjectManagement = () => {
             if (response.data.status === 'success') {
                 
                 
-                if (currentUser?.role === 'admin' && projectData.student_id) {
-                    const student = students.find(s => String(s.id) === String(projectData.student_id));
-                    if (student?.slug) {
-                        navigate(`/profile/${student.slug}`);
-                        return;
-                    }
-                }
-
-                navigate('/profile');
+                navigate(profilePath());
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to delete project.'));
@@ -574,6 +647,7 @@ export const useProjectManagement = () => {
         projectVideo,
         isCustomImage,
         error,
+        retryLoad,
         projectType: effectiveProjectType,
         setProjectType,
         existingFiles,
@@ -582,6 +656,7 @@ export const useProjectManagement = () => {
         fileCounts,
         pendingModelPreviewUrl,
         uploadProgress,
+        videoStatus,
         handleInputChange,
         handleTemplateChange,
         handleFileChange,
@@ -593,7 +668,7 @@ export const useProjectManagement = () => {
         setCoverFromModelSnapshot,
         handleSubmit,
         handleDelete,
-        adjustTextareaHeight,
-        navigate
+        handleCancel,
+        adjustTextareaHeight
     };
 };

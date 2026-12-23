@@ -34,13 +34,10 @@ def test_dev_login_success(client, sample_user):
         },
     )
 
-    if response.status_code == 200:
-        data = response.json
-        assert "user" in data
-        assert data["user"]["username"] == sample_user.username
-    else:
-        # If it fails, maybe it requires application/x-www-form-urlencoded
-        pass
+    assert response.status_code == 200
+    data = response.json
+    assert "user" in data
+    assert data["user"]["username"] == sample_user.username
 
 
 def test_dev_login_failure(client):
@@ -48,5 +45,4 @@ def test_dev_login_failure(client):
         "/user/login", json={"username": "nonexistent", "password": "wrong"}
     )
 
-    # Should be 400, 401 or similar error code
-    assert response.status_code >= 400
+    assert response.status_code == 401

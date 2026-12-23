@@ -5,7 +5,6 @@ import logging
 import math
 import random
 import re
-from datetime import date
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
@@ -255,7 +254,8 @@ def ingest_games_csv(file_content_or_stream, replace_all=True):
             errors.append(f"Row {row_idx}: Failed to parse CSV row ({e!s}).")
             continue
 
-        if not raw_row or not any(v and v.strip() for v in raw_row.values() if v):
+        # Cells past the header land under the None key as a list: not text, so not content
+        if not raw_row or not any(isinstance(v, str) and v.strip() for v in raw_row.values()):
             continue
 
         total_rows += 1
@@ -374,6 +374,8 @@ def ingest_games_csv(file_content_or_stream, replace_all=True):
         # Step 4 — Discard (No Course)
         if course_id is None:
             logger.info(f"Row {row_idx}: Skipped game '{game_name}' - no associated course resolved.")
+            unresolved = chapter_name or course_str or chapter_str or f"'{game_name}'"
+            errors.append(f"Row {row_idx}: No course found ({unresolved}).")
             continue
 
         platform = row.get("platform") or None
@@ -418,6 +420,15 @@ def ingest_games_csv(file_content_or_stream, replace_all=True):
         )
         games_to_insert.append(game)
 
+    if not games_to_insert:
+        # Nothing usable: leave the existing games alone
+        return {
+            "success": False,
+            "total_rows": total_rows,
+            "inserted": 0,
+            "errors": errors or ["No valid rows in the CSV."],
+        }
+
     try:
         if replace_all:
             LevelGame.query.delete()
@@ -448,7 +459,7 @@ def get_student_sandbox_games(user, classroom):
     3c: Eligible games (verified, active course, bound challenge sequence <= milestone sequence).
         If 0 completions across all active courses, returns single fallback game (Dragon Drop).
         If 0 eligible games exist with completions > 0, returns empty list with informational message.
-    3d: Exactly 3 games via daily-seeded weighted random sampling (without replacement).
+    3d: Exactly 3 games via daily-seeded random sampling (without replacement).
         If fewer than 3 eligible games exist, returns all of them.
     3e: Return shape: {"sandbox_active": True, "games": [game.to_dict(), ...], "message": ...}
     """
@@ -467,6 +478,7 @@ def get_student_sandbox_games(user, classroom):
     from application.models.challenge import Challenge
     from application.models.challenge_log import ChallengeLog
     from application.models.level_game import LevelGame
+    from application.utilities.helper_functions import utc_today
 
     active_course_ids = [
         ci.course_id for ci in (classroom.course_assignments or []) if ci.course_id
@@ -552,31 +564,36 @@ def get_student_sandbox_games(user, classroom):
             "highest_milestone": None,
         }
 
-    # Highest completed milestone label for UI banner
+    # Highest completed milestone label for UI banner: the challenge at that sequence in
+    # the course that reached it (sequences are per course)
     highest_milestone = None
-    max_seq = max(milestone_sequence_by_course.values(), default=0)
+    top_course_id = max(
+        milestone_sequence_by_course, key=milestone_sequence_by_course.get, default=None
+    )
+    max_seq = milestone_sequence_by_course.get(top_course_id, 0)
     if max_seq > 0:
         top_ch = (
             Challenge.query.filter(
                 Challenge.sequence == max_seq,
-                Challenge.course_id.in_(active_course_ids),
-            ).first()
+                Challenge.course_id == top_course_id,
+            )
+            .order_by(Challenge.id)
+            .first()
         )
         if top_ch:
             highest_milestone = top_ch.name or top_ch.slug
 
-    # 3d — Select Exactly 3 Games with Daily Seeded Weighted Random Sampling
-    # Deterministic base sort: (weight DESC, id ASC)
-    sorted_games = sorted(
-        eligible_games,
-        key=lambda g: (-(g.rating if g.rating is not None else 5.0), g.id or 0),
-    )
+    # 3d - Select exactly 3 games, shuffled with a seed that is stable for the student
+    # and the UTC day (rating does not bias the pick). Sorted by id first so the same
+    # seed gives the same three games.
+    sorted_games = sorted(eligible_games, key=lambda g: g.id or 0)
 
     if len(sorted_games) <= 3:
         selected_games = sorted_games
     else:
-        seed = hash(str(user.id) + str(date.today().isoformat()))
-        rng = random.Random(seed)
+        # Not hash(): str hashing is salted per process, which reshuffled the day's
+        # games on every restart
+        rng = random.Random(f"{user.id}:{utc_today().isoformat()}")
         shuffled_games = list(sorted_games)
         rng.shuffle(shuffled_games)
         selected_games = shuffled_games[:3]

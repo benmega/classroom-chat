@@ -12,6 +12,7 @@ import pytest
 from application.extensions import db
 from application.models.duck_transaction import DuckTransaction
 from application.models.quiz import Quiz, QuizAssignment, QuizAttempt, QuizQuestion, QuizReward
+from application.routes import quiz_routes
 from application.utilities.helper_functions import utcnow_naive
 from tests.factories import AdminFactory, ClassroomFactory, ParentFactory, UserFactory
 
@@ -553,9 +554,30 @@ def test_save_within_the_grace_period_still_counts(client, student):
 def test_another_user_cannot_save_or_submit(client, open_attempt):
     login(client, UserFactory())
 
-    assert save(client, open_attempt, {"answers": {"1": "A"}}).status_code == 403
-    assert client.post(f"/api/quizzes/attempts/{open_attempt}/submit").status_code == 403
+    assert save(client, open_attempt, {"answers": {"1": "A"}}).status_code == 404
+    assert client.post(f"/api/quizzes/attempts/{open_attempt}/submit").status_code == 404
     assert db.session.get(QuizAttempt, open_attempt).answers == {}
+
+
+def test_a_missing_and_a_foreign_attempt_look_the_same(client, open_attempt):
+    login(client, UserFactory())
+
+    missing = client.get("/api/quizzes/attempts/99999")
+    foreign = client.get(f"/api/quizzes/attempts/{open_attempt}")
+    assert missing.status_code == foreign.status_code == 404
+    assert missing.get_json() == foreign.get_json()
+
+
+def test_an_open_attempt_cannot_be_saved_or_submitted_once_the_test_is_inactive(
+    client, open_attempt, quiz
+):
+    quiz.is_active = False
+    db.session.commit()
+
+    assert save(client, open_attempt, {"answers": {"1": "A"}}).status_code == 404
+    assert client.post(f"/api/quizzes/attempts/{open_attempt}/submit").status_code == 404
+    assert db.session.get(QuizAttempt, open_attempt).answers == {}
+    assert db.session.get(QuizAttempt, open_attempt).submitted_at is None
 
 
 def test_an_admin_cannot_save_for_a_student(client, open_attempt, admin):
@@ -829,14 +851,14 @@ def test_an_unlinked_parent_is_refused(client, student, parent_of, quiz):
     other_child = UserFactory()
     login(client, parent_of(other_child))
 
-    assert client.get(f"/api/quizzes/attempts/{attempt_id}").status_code == 403
+    assert client.get(f"/api/quizzes/attempts/{attempt_id}").status_code == 404
 
 
 def test_another_student_is_refused(client, student, quiz):
     attempt_id = submitted_attempt(client, student, {"1": "A"})
     login(client, UserFactory())
 
-    assert client.get(f"/api/quizzes/attempts/{attempt_id}").status_code == 403
+    assert client.get(f"/api/quizzes/attempts/{attempt_id}").status_code == 404
 
 
 def test_an_admin_and_a_parent_get_a_summary_of_an_attempt_in_progress(
@@ -865,7 +887,7 @@ def test_another_student_cannot_read_an_attempt_in_progress(client, student, qui
     attempt_id = data(start(client))["attempt"]["id"]
     login(client, UserFactory())
 
-    assert client.get(f"/api/quizzes/attempts/{attempt_id}").status_code == 403
+    assert client.get(f"/api/quizzes/attempts/{attempt_id}").status_code == 404
 
 
 # --- a student's attempts ----------------------------------------------------
@@ -1068,6 +1090,26 @@ def test_admin_results_filter_by_quiz_status_and_classroom(client, admin, studen
     first = client.get("/api/quizzes/admin/results?status=submitted").get_json()["data"]["results"][1]
     assert first["student"]["id"] == student.id
     assert first["correct"] == 1
+
+
+def test_admin_results_flag_a_list_cut_at_the_limit(client, admin, monkeypatch):
+    make_quiz("quiz-one")
+    ids = [submitted_attempt(client, UserFactory(), {}) for _ in range(3)]
+    login(client, admin)
+
+    full = data(client.get("/api/quizzes/admin/results"))
+    assert full["truncated"] is False
+    assert len(full["results"]) == 3
+
+    monkeypatch.setattr(quiz_routes, "RESULTS_LIMIT", 2)
+    cut = data(client.get("/api/quizzes/admin/results"))
+    assert cut["truncated"] is True
+    assert [r["id"] for r in cut["results"]] == [ids[2], ids[1]]
+
+    monkeypatch.setattr(quiz_routes, "RESULTS_LIMIT", 3)
+    exact = data(client.get("/api/quizzes/admin/results"))
+    assert exact["truncated"] is False
+    assert len(exact["results"]) == 3
 
 
 def test_admin_results_reject_an_unknown_status(client, admin):

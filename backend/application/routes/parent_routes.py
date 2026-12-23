@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from application.decorators.api_response import api_response
 from application.decorators.login_required import require_login
-from application.extensions import db
+from application.extensions import db, limiter
 from application.models.connection_attempt import ConnectionAttempt
 from application.models.user import User
 from application.utilities.helper_functions import to_utc_iso, utcnow_naive
@@ -12,6 +12,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 parent = Blueprint("parent", __name__)
+
+# The code columns of the attempt logs are String(10); no real code is longer
+_MAX_CODE_LENGTH = 10
 
 
 def _accessible_student(user_obj, student_id):
@@ -182,10 +185,14 @@ def get_student_report(student_id):
 def connect_via_code():
     """Instantly links the authenticated parent to a student using their connection code."""
     data = request.json or {}
-    code = data.get("code", "").strip()
+    raw_code = data.get("code", "")
+    # Codes are generated upper case
+    code = raw_code.strip().upper() if isinstance(raw_code, str) else ""
 
     if not code:
         return "Connection code is required.", 400
+    if len(code) > _MAX_CODE_LENGTH:
+        return "Invalid connection code.", 404  # no code is this long, so nothing is logged
 
     user_id = session.get("user")
     user_obj = db.session.get(User, user_id)
@@ -196,10 +203,11 @@ def connect_via_code():
     # Check rate limits
     is_allowed, error_msg = ConnectionAttempt.check_rate_limits(user_id)
     if not is_allowed:
-        ConnectionAttempt.log_attempt(user_id, code, success=False)
+        # Not logged: a refused request tests no code, and logging it would keep the
+        # lockout window and the lifetime count growing while the parent waits
         return error_msg, 429
 
-    student = User.query.filter_by(connection_code=code).first()
+    student = User.query.filter_by(connection_code=code, role="student").first()
     if not student:
         ConnectionAttempt.log_attempt(user_id, code, success=False)
         return "Invalid connection code.", 404
@@ -426,6 +434,7 @@ def get_student_history(student_id):
 
 @parent.route("/contact-teacher", methods=["POST"])
 @require_login
+@limiter.limit("5 per hour; 20 per day")
 @api_response
 def contact_teacher():
     """Allows a parent to send a message to the admin/teacher via the existing message system."""

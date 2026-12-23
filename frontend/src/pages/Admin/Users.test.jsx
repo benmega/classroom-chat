@@ -52,6 +52,7 @@ describe('Users Page', () => {
     fetchUsers: mockFetchUsers,
     handleRemoveUser: mockHandleRemoveUser,
     parentChildren: [],
+    students: [],
     fetchParentChildren: mockFetchParentChildren,
     connectionCode: null,
     setConnectionCode: vi.fn(),
@@ -79,9 +80,24 @@ describe('Users Page', () => {
     expect(screen.getAllByTestId("users-skeleton-row")[0]).toBeInTheDocument();
   });
 
-  it('renders empty state when no users are found', () => {
+  it('renders a plain empty state when nothing is searched or filtered', () => {
+    renderComponent();
+    expect(screen.getByText(/No users yet/i)).toBeInTheDocument();
+  });
+
+  it('renders the no-match state when a search is active', () => {
+    useUsersManagement.mockReturnValue({ ...defaultMockState, searchTerm: 'zzz' });
     renderComponent();
     expect(screen.getByText(/No users found matching your search/i)).toBeInTheDocument();
+  });
+
+  it('renders an error row with a retry when the load failed', () => {
+    const fetchUsers = vi.fn();
+    useUsersManagement.mockReturnValue({ ...defaultMockState, loadFailed: true, fetchUsers });
+    renderComponent();
+    expect(screen.queryByText(/No users/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(fetchUsers).toHaveBeenCalledWith(1);
   });
 
   describe('pagination footer', () => {
@@ -303,6 +319,83 @@ describe('Users Page', () => {
         fireEvent.click(unlinkBtn);
       }
     }
+  });
+
+  it.each([
+    ['keeps', false, true],
+    ['drops', true, false],
+  ])('%s the child in the expanded list when the unlink %s', async (_name, unlinked, stillShown) => {
+    const toggle = vi.fn().mockResolvedValue(unlinked);
+    useUsersManagement.mockReturnValue({
+      ...defaultMockState,
+      users: [{ id: 1, username: 'parent1', role: 'parent' }],
+      totalUsers: 1,
+      handleToggleChildLink: toggle,
+    });
+    const client = await import('../../api/client');
+    client.default.get.mockResolvedValueOnce({
+      data: { children: [{ id: 2, username: 'student1', nickname: 'Student One' }] }
+    });
+
+    renderWithProviders(<Users />, { route: '/admin/users?role=parent' });
+    fireEvent.click(screen.getByTestId('expand-btn'));
+    fireEvent.click(await screen.findByTestId('child-unlink-btn'));
+
+    await waitFor(() => expect(toggle).toHaveBeenCalledWith(1, 2, true));
+    await waitFor(() => {
+      expect(!!screen.queryByTestId('child-unlink-btn')).toBe(stillShown);
+    });
+  });
+
+  it('does not cache a failed children load, so the next click tries again', async () => {
+    useUsersManagement.mockReturnValue({
+      ...defaultMockState,
+      users: [{ id: 1, username: 'parent1', role: 'parent' }],
+      totalUsers: 1,
+    });
+    const client = await import('../../api/client');
+    client.default.get.mockRejectedValueOnce(new Error('down'));
+    client.default.get.mockResolvedValueOnce({
+      data: { children: [{ id: 2, username: 'student1', nickname: 'Student One' }] }
+    });
+
+    renderWithProviders(<Users />, { route: '/admin/users?role=parent' });
+    fireEvent.click(screen.getByTestId('expand-btn'));
+    await waitFor(() => expect(client.default.get).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('expand-btn')).toHaveAttribute('aria-expanded', 'false'));
+    expect(screen.queryByText(/0 Children/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('expand-btn'));
+    expect(await screen.findByText('Student One')).toBeInTheDocument();
+  });
+
+  it('refreshes the row when a child is linked in the Manage Children dialog', async () => {
+    const toggle = vi.fn().mockResolvedValue(true);
+    const parent = { id: 1, username: 'parent1', role: 'parent' };
+    useUsersManagement.mockReturnValue({
+      ...defaultMockState,
+      users: [parent],
+      totalUsers: 1,
+      activeModal: 'manage_children',
+      modalUser: parent,
+      students: [{ id: 2, username: 'student1', nickname: 'Student One' }],
+      parentChildren: [],
+      handleToggleChildLink: toggle,
+    });
+    const client = await import('../../api/client');
+    client.default.get.mockResolvedValueOnce({ data: { children: [] } });
+
+    renderWithProviders(<Users />, { route: '/admin/users?role=parent' });
+    fireEvent.click(screen.getByTestId('expand-btn'));
+    expect(await screen.findByText('0 Children')).toBeInTheDocument();
+
+    client.default.get.mockResolvedValueOnce({
+      data: { children: [{ id: 2, username: 'student1', nickname: 'Student One' }] }
+    });
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Link' }));
+
+    await waitFor(() => expect(toggle).toHaveBeenCalledWith(1, 2, false));
+    expect(await screen.findByText('1 Child')).toBeInTheDocument();
   });
 
   it('renders student role layout', () => {

@@ -189,7 +189,9 @@ def test_socket_send_message_disabled_or_muted(app, sample_user, init_db):
     db.session.commit()
 
     socket_client = socketio.test_client(app, flask_test_client=flask_client)
-    socket_client.emit("send_message", {"content": "Disabled message"})
+    assert socket_client.is_connected()
+    ack = socket_client.emit("send_message", {"content": "Disabled message"}, callback=True)
+    assert ack == {"success": False, "error": "Chat is currently disabled"}
     received = socket_client.get_received()
     assert not any(e["name"] == "message_received" for e in received)
     socket_client.disconnect()
@@ -199,7 +201,9 @@ def test_socket_send_message_disabled_or_muted(app, sample_user, init_db):
     db.session.commit()
 
     socket_client = socketio.test_client(app, flask_test_client=flask_client)
-    socket_client.emit("send_message", {"content": "Muted message"})
+    assert socket_client.is_connected()
+    ack = socket_client.emit("send_message", {"content": "Muted message"}, callback=True)
+    assert ack == {"success": False, "error": "You are currently muted"}
     received = socket_client.get_received()
     assert not any(e["name"] == "message_received" for e in received)
     socket_client.disconnect()
@@ -263,10 +267,13 @@ def test_socket_send_message_rate_limit(app, sample_user, init_db):
     assert any(e["name"] == "message_received" for e in received)
 
     # Emit second message immediately - should fail due to rate limit
-    socket_client.emit(
+    ack = socket_client.emit(
         "send_message",
         {"content": "Second message", "target_classrooms": [classroom.id]},
+        callback=True,
     )
+    assert ack["success"] is False
+    assert ack["error"].startswith("Please wait")
     received2 = socket_client.get_received()
     assert not any(e["name"] == "message_received" for e in received2)
 
@@ -345,6 +352,29 @@ def _enable_messaging():
 # --- rooms joined at connect --------------------------------------------------
 
 
+def test_parent_socket_is_refused(app):
+    parent = UserFactory(role="parent")
+    flask_client = _login(app, parent)
+
+    socket_client = socketio.test_client(app, flask_test_client=flask_client)
+
+    assert not socket_client.is_connected()
+    assert parent.id not in socket_events.connected_user_ids()
+    db.session.expire_all()
+    assert db.session.get(User, parent.id).is_online is False
+
+
+def test_a_student_made_parent_is_disconnected(app, sample_user):
+    socket_client, _ = _connect(app, sample_user)
+
+    sample_user.role = "parent"
+    db.session.commit()
+    socket_events.sync_user_rooms(sample_user.id)
+
+    assert not socket_client.is_connected()
+    assert sample_user.id not in socket_events.connected_user_ids()
+
+
 def test_connect_joins_own_global_and_enrolled_rooms_only(app, sample_user):
     enrolled = ClassroomFactory()
     other = ClassroomFactory()
@@ -412,9 +442,9 @@ def test_connected_admin_is_reached_through_the_admin_room_and_every_classroom(a
 # --- parents cannot chat -----------------------------------------------------------
 
 
-def test_parent_cannot_send_a_message_over_the_socket(app):
-    parent = UserFactory(role="parent")
-    socket_client, _ = _connect(app, parent)
+def test_observer_cannot_send_a_message_over_the_socket(app):
+    observer = UserFactory(role="observer")
+    socket_client, _ = _connect(app, observer)
     socket_client.get_received()
 
     ack = socket_client.emit(

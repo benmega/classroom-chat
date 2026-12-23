@@ -8,16 +8,23 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
 
 import boto3
 from application.extensions import db, limiter
 from application.models.user import User
+from application.services import two_factor
 from application.utilities.db_helpers import is_reserved_username
-from botocore.exceptions import ClientError
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import Blueprint, current_app, jsonify, request, session
 from flask_limiter.util import get_remote_address
 
 cognito_bp = Blueprint("cognito", __name__)
+
+# Cognito errors that tell an anonymous caller whether an address has an account.
+_ACCOUNT_LOOKUP_ERRORS = {"UserNotFoundException", "UserNotConfirmedException"}
+_GENERIC_CODE_ERROR = "Invalid verification code"
 
 
 def get_unverified_claims(token):
@@ -40,9 +47,19 @@ def get_unverified_claims(token):
     return claims
 
 
+# A Cognito outage must fail a request in seconds, not hold the worker for the 60 s default
+_BOTO_CONFIG = Config(connect_timeout=5, read_timeout=10, retries={"max_attempts": 2})
+
+
 def get_boto_client():
     region = current_app.config.get("COGNITO_REGION", "us-east-1")
-    return boto3.client("cognito-idp", region_name=region)
+    return boto3.client("cognito-idp", region_name=region, config=_BOTO_CONFIG)
+
+
+def _service_unavailable():
+    """The answer when Cognito cannot be reached (connection failure, timeout)."""
+    current_app.logger.exception("Cognito request failed")
+    return jsonify({"error": "Sign-in service unavailable, try again shortly"}), 503
 
 
 def get_secret_hash(username):
@@ -57,12 +74,23 @@ def get_secret_hash(username):
     ).decode()
 
 
+# Roles a Cognito identity may sign in to: a mailbox owner must not be able to
+# claim a student or admin row just by sharing its email address.
+COGNITO_ROLES = ("parent", "observer")
+
+
 def sync_cognito_user(email, cognito_sub):
-    """Ensure the user exists in our local database."""
+    """Return the local user for a Cognito identity, creating a parent when none exists.
+
+    Returns None when the identity matches an account that may not sign in through Cognito
+    (a student or admin row, or one awaiting approval).
+    """
     user = User.query.filter_by(cognito_sub=cognito_sub).first()
     if not user:
         user = User.query.filter_by(email=email).first()
         if user:
+            if user.role not in COGNITO_ROLES or not user.is_approved:
+                return None
             user.cognito_sub = cognito_sub
         else:
             # Usernames are stored lower-cased, so look names up that way too
@@ -81,9 +109,12 @@ def sync_cognito_user(email, cognito_sub):
                 role="parent",
                 is_approved=True,
             )
-            user.set_password(f"cognito_{cognito_sub}")
+            # Cognito is the only way in, so the local password is random and never shown
+            user.set_password(secrets.token_urlsafe(32))
             db.session.add(user)
         db.session.commit()
+    if user.role not in COGNITO_ROLES or not user.is_approved:
+        return None
     return user
 
 
@@ -119,6 +150,8 @@ def register():
         return jsonify({"success": True, "message": "Verification code sent to email"})
     except ClientError as e:
         return jsonify({"error": e.response["Error"]["Message"]}), 400
+    except BotoCoreError:
+        return _service_unavailable()
 
 
 @cognito_bp.route("/verify", methods=["POST"])
@@ -150,6 +183,38 @@ def verify():
                 "message": "Email verified successfully. You can now log in.",
             }
         )
+    except ClientError as e:
+        if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
+            return jsonify({"error": _GENERIC_CODE_ERROR}), 400
+        return jsonify({"error": e.response["Error"]["Message"]}), 400
+    except BotoCoreError:
+        return _service_unavailable()
+
+
+@cognito_bp.route("/resend", methods=["POST"])
+@limiter.limit("5 per minute", key_func=get_remote_address)
+def resend():
+    data = request.json
+    email = data.get("email")
+
+    if not email:
+        return jsonify({"error": "Missing email"}), 400
+
+    client_id = current_app.config.get("COGNITO_CLIENT_ID")
+    if not client_id:
+        current_app.logger.error("COGNITO_CLIENT_ID is not configured")
+        return jsonify({"error": "Cognito is not configured on this server"}), 503
+
+    client = get_boto_client()
+    kwargs = {"ClientId": client_id, "Username": email}
+
+    secret_hash = get_secret_hash(email)
+    if secret_hash:
+        kwargs["SecretHash"] = secret_hash
+
+    try:
+        client.resend_confirmation_code(**kwargs)
+        return jsonify({"success": True, "message": "Verification code sent to email"})
     except ClientError as e:
         return jsonify({"error": e.response["Error"]["Message"]}), 400
 
@@ -184,14 +249,25 @@ def login():
             AuthParameters=auth_parameters,
         )
 
-        id_token = response["AuthenticationResult"]["IdToken"]
-        claims = get_unverified_claims(id_token)
+        result = response.get("AuthenticationResult")
+        if not result or "IdToken" not in result:
+            # A challenge (new password, MFA code) is not a finished sign-in
+            return jsonify({"error": "This account needs another sign-in step that is not supported here."}), 401
+        try:
+            claims = get_unverified_claims(result["IdToken"])
+        except ValueError:
+            current_app.logger.exception("Cognito returned an unreadable id token")
+            return jsonify({"error": "Sign-in failed."}), 502
         cognito_sub = claims.get("sub")
         email_claim = claims.get("email", email)
 
         user = sync_cognito_user(email_claim, cognito_sub)
+        if user is None:
+            return jsonify({"error": "This account cannot sign in here."}), 403
 
         session["user"] = user.id
+        session.permanent = True
+        two_factor.forget()
         User.set_online(user.id, online=True)
 
         from application.services.achievement_engine import evaluate_user
@@ -200,7 +276,12 @@ def login():
         return jsonify({"success": True, "role": user.role, "username": user.username})
 
     except ClientError as e:
-        return jsonify({"error": e.response["Error"]["Message"]}), 401
+        body = {"error": e.response["Error"]["Message"]}
+        if e.response["Error"].get("Code") == "UserNotConfirmedException":
+            body["code"] = "UserNotConfirmed"  # the page offers the confirmation step
+        return jsonify(body), 401
+    except BotoCoreError:
+        return _service_unavailable()
 
 
 @cognito_bp.route("/forgot-password", methods=["POST"])
@@ -212,6 +293,10 @@ def forgot_password():
         return jsonify({"error": "Missing email"}), 400
 
     client_id = current_app.config.get("COGNITO_CLIENT_ID")
+    if not client_id:
+        current_app.logger.error("COGNITO_CLIENT_ID is not configured")
+        return jsonify({"error": "Cognito is not configured on this server"}), 503
+
     client = get_boto_client()
 
     kwargs = {"ClientId": client_id, "Username": email}
@@ -224,7 +309,11 @@ def forgot_password():
         client.forgot_password(**kwargs)
         return jsonify({"success": True, "message": "Verification code sent to email"})
     except ClientError as e:
+        if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
+            return jsonify({"success": True, "message": "Verification code sent to email"})
         return jsonify({"error": e.response["Error"]["Message"]}), 400
+    except BotoCoreError:
+        return _service_unavailable()
 
 
 @cognito_bp.route("/confirm-forgot-password", methods=["POST"])
@@ -238,6 +327,10 @@ def confirm_forgot_password():
         return jsonify({"error": "Missing email, code, or new password"}), 400
 
     client_id = current_app.config.get("COGNITO_CLIENT_ID")
+    if not client_id:
+        current_app.logger.error("COGNITO_CLIENT_ID is not configured")
+        return jsonify({"error": "Cognito is not configured on this server"}), 503
+
     client = get_boto_client()
 
     kwargs = {
@@ -255,4 +348,8 @@ def confirm_forgot_password():
         client.confirm_forgot_password(**kwargs)
         return jsonify({"success": True, "message": "Password reset successfully"})
     except ClientError as e:
+        if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:
+            return jsonify({"error": _GENERIC_CODE_ERROR}), 400
         return jsonify({"error": e.response["Error"]["Message"]}), 400
+    except BotoCoreError:
+        return _service_unavailable()

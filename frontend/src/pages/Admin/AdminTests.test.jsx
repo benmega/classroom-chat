@@ -401,6 +401,27 @@ describe('AdminTests', () => {
             expect(open.slice(0, 6)).toEqual(['bo', 'CS 9-11', '-/30', '-', '1:05', 'In progress']);
         });
 
+        it('says when the list was cut at the server limit', async () => {
+            server.use(
+                http.get('*/api/quizzes/admin/results', () => envelope({ results: RESULTS, truncated: true })),
+                http.get('*/api/quizzes/admin', () => envelope({ quizzes: QUIZZES })),
+            );
+            renderPage();
+
+            const table = await resultsTable();
+
+            expect(within(table).getByText(`Latest ${RESULTS.length} only`)).toBeInTheDocument();
+        });
+
+        it('says nothing when every result is listed', async () => {
+            useServer();
+            renderPage();
+
+            const table = await resultsTable();
+
+            expect(within(table).queryByText(/only$/)).not.toBeInTheDocument();
+        });
+
         it('links the student and the score', async () => {
             useServer();
             renderPage();

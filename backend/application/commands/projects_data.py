@@ -91,7 +91,7 @@ PROJECT_SEED_DATA = [
     ),
     (
         "Group Roblox Game",
-        "Our class has completed our first group project ” their very own Roblox game! By working together, they were able to build something much bigger than they could have achieved individually. While the game itself still has a lot of work ahead, this project has been a fantastic experience in teamwork, collaboration, and real-world development.",
+        "Our class has completed our first group project: their very own Roblox game! By working together, they were able to build something much bigger than they could have achieved individually. While the game itself still has a lot of work ahead, this project has been a fantastic experience in teamwork, collaboration, and real-world development.",
         "Ozaria 4",
     ),
     ("Favorite Animal Page", "", "Web Development 1"),

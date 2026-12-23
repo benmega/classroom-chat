@@ -1,6 +1,8 @@
 import logging
 import os
+import re
 import sys
+import time
 from datetime import timedelta
 from logging.handlers import RotatingFileHandler
 
@@ -10,6 +12,7 @@ from application.config import (
     DevelopmentConfig,
     ProductionConfig,
     TestingConfig,
+    flask_env,
 )
 from application.extensions import csrf, db, limiter, migrate, scheduler, socketio
 from application.models import setup_models
@@ -29,7 +32,7 @@ from flask_talisman import Talisman
 from flask_wtf.csrf import generate_csrf
 from sqlalchemy import inspect
 from sqlalchemy.exc import OperationalError
-from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 _CONSOLE_HANDLER_NAME = "app_console"
@@ -98,7 +101,7 @@ def create_app(config_class=None):
 
     # Dynamically select config if not explicitly passed
     if config_class is None:
-        env = os.getenv("FLASK_ENV", "development").lower()
+        env = flask_env()
         logger.info(f"Configuring app for environment: {env}")
         if env == "production":
             config_class = ProductionConfig
@@ -129,10 +132,15 @@ def create_app(config_class=None):
         supports_credentials=True,
     )
 
-    is_prod = os.getenv("FLASK_ENV", "development").lower() == "production"
+    is_prod = flask_env() == "production"
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     if is_prod:
         app.config["SESSION_COOKIE_SECURE"] = True
+        if not os.getenv("WEBHOOK_SECRET"):
+            logger.warning(
+                "WEBHOOK_SECRET is not set: the transcript and YouTube callbacks "
+                "will be refused with 401."
+            )
 
     csp = {
         'default-src': [
@@ -192,10 +200,12 @@ def create_app(config_class=None):
     # endpoints, which get the larger limit. This hook must be registered
     # before csrf.init_app: Flask-WTF's CSRF check reads request.form for
     # multipart POSTs, which parses the body under whatever limit is in force,
-    # so setting the limit inside the view would be too late.
+    # so setting the limit inside the view would be too late. Only a logged-in
+    # caller gets the larger limit: an anonymous one is refused at the global limit
+    # before any of the body is read.
     @app.before_request
     def allow_large_uploads():
-        if request.endpoint in app.config["LARGE_UPLOAD_ENDPOINTS"]:
+        if request.endpoint in app.config["LARGE_UPLOAD_ENDPOINTS"] and session.get("user"):
             request.max_content_length = app.config["LARGE_UPLOAD_MAX_CONTENT_LENGTH"]
 
     csrf.init_app(app)
@@ -276,16 +286,30 @@ def create_app(config_class=None):
 
     @app.errorhandler(RateLimitExceeded)
     def ratelimit_handler(e):
-        return (
-            jsonify(
-                {
-                    "error": "Rate limit exceeded",
-                    "message": "You're sending messages too quickly. Please wait a bit!",
-                    "retry_after": getattr(e, "description", str(e)),
-                }
-            ),
-            429,
+        retry_after = _retry_after_seconds(e)
+        response = jsonify(
+            {
+                "error": "Rate limit exceeded",
+                "message": "Too many requests. Please wait a bit and try again.",
+                "retry_after": retry_after,
+            }
         )
+        response.status_code = 429
+        response.headers["Retry-After"] = str(retry_after)
+        return response
+
+    @app.errorhandler(HTTPException)
+    def handle_http_error(e):
+        if not _is_api_request():
+            return e
+        return jsonify({"error": e.description or e.name}), e.code
+
+    @app.errorhandler(Exception)
+    def handle_unexpected_error(e):
+        if not _is_api_request():
+            raise e
+        logger.exception(f"Unhandled exception on {request.method} {request.path}")
+        return jsonify({"error": "Internal server error"}), 500
 
     @app.template_filter("format_number")
     def format_number_filter(value, precision=0):
@@ -314,10 +338,26 @@ def create_app(config_class=None):
     return app
 
 
+def _is_api_request():
+    """Whether the request is for a JSON route, which the SPA parses as JSON."""
+    return "/api/" in request.path
+
+
+def _retry_after_seconds(error):
+    """Seconds until the breached rate limit allows another request."""
+    current = limiter.current_limit
+    try:
+        if current is not None:
+            return max(1, int(current.reset_at - time.time()))
+    except Exception:  # the storage may not report a window
+        pass
+    return int(error.limit.limit.get_expiry())
+
+
 def reloader_enabled():
     """Whether main() runs the dev server under the Werkzeug reloader."""
     return (
-        os.getenv("FLASK_ENV", "development").lower() != "production"
+        flask_env() != "production"
         and os.getenv("FLASK_USE_RELOADER", "True").lower() in ("true", "1", "t")
         and not getattr(sys, "frozen", False)
     )
@@ -355,6 +395,15 @@ CONVERTED_STANDARD_PROJECT_IMAGES = {
 }
 
 
+# What the database says while the migrations have not run yet (deploy.sh loads the
+# app before 'flask db upgrade'): a missing table or column, on SQLite, PostgreSQL, MySQL.
+_SCHEMA_NOT_READY = re.compile(
+    r"no such table|no such column|has no column|"
+    r"relation .* does not exist|column .* does not exist|"
+    r"table .* doesn't exist|unknown column"
+)
+
+
 def seed_global_data():
     """
     Idempotently ensure the reserved classrooms, default store items and
@@ -367,7 +416,7 @@ def seed_global_data():
 
     import application.constants as _constants
     from application.models.classroom import Classroom
-    from application.models.store_item import StoreItem
+    from application.models.store_item import DEFAULT_PERK_KEYS, StoreItem
 
     logger = logging.getLogger(__name__)
     # Guard: skip seeding if the schema hasn't been migrated yet.
@@ -434,10 +483,17 @@ def seed_global_data():
         ]
 
         for item_data in default_store_items:
-            item = StoreItem.query.filter_by(name=item_data["name"]).first()
+            perk_key = DEFAULT_PERK_KEYS[item_data["name"]]
+            # The key finds an item an admin renamed; the name finds one from before keys
+            item = (
+                StoreItem.query.filter_by(perk_key=perk_key).first()
+                or StoreItem.query.filter_by(name=item_data["name"]).first()
+            )
             if not item:
-                db.session.add(StoreItem(**item_data))
+                db.session.add(StoreItem(perk_key=perk_key, **item_data))
                 logger.info(f"Seeded store item '{item_data['name']}'.")
+            elif not item.perk_key:
+                item.perk_key = perk_key
 
         # 4. Ensure default project templates exist
         from application.models.project_template import ProjectTemplate
@@ -553,7 +609,7 @@ def seed_global_data():
             },
             {
                 "name": "Group Roblox Game",
-                "description": "Our class has completed our first group project '” their very own Roblox game! By working together, they were able to build something much bigger than they could have achieved individually. While the game itself still has a lot of work ahead, this project has been a fantastic experience in teamwork, collaboration, and real-world development.",
+                "description": "Our class has completed our first group project: their very own Roblox game! By working together, they were able to build something much bigger than they could have achieved individually. While the game itself still has a lot of work ahead, this project has been a fantastic experience in teamwork, collaboration, and real-world development.",
                 "chapter": "Ozaria 4",
                 "image_url": "/images/standard_projects/proj_21.webp",
             },
@@ -599,6 +655,9 @@ def seed_global_data():
                 if not template.image_url and template_data.get("image_url"):
                     template.image_url = template_data["image_url"]
                     logger.info(f"Backfilled image for project template '{template_data['name']}'.")
+                # Rows seeded before the stray closing quote was removed from the Group Roblox Game text.
+                if template.name == "Group Roblox Game" and template.description and "\u201d" in template.description:
+                    template.description = template.description.replace(" '\u201d ", ": ").replace(" \u201d ", ": ")
 
         # 5. Rows saved before the large PNGs became WebP still point at the deleted files; a project
         # copies its template's image_url, so both tables need the rewrite.
@@ -619,8 +678,13 @@ def seed_global_data():
 
     except sqlalchemy.exc.OperationalError as exc:
         db.session.rollback()
+        if not _SCHEMA_NOT_READY.search(str(getattr(exc, "orig", None) or exc).lower()):
+            # A locked database and the like: booting without the default data would
+            # leave the app up with no 'global' classroom or store items
+            logger.exception(f"seed_global_data failed: {exc}")
+            raise
         logger.warning(
-            f"seed_global_data skipped due to OperationalError (schema drift?): {exc}"
+            f"seed_global_data skipped, the schema is not ready (migrations pending?): {exc}"
         )
     except Exception as exc:
         db.session.rollback()

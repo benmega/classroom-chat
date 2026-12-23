@@ -24,13 +24,19 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
     const [users, setUsers] = useState(initialUsers);
     const [isLoading, setIsLoading] = useState(!initialCached);
     const [isRefreshing, setIsRefreshing] = useState(!!initialCached);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(initialTotalPages);
     const [totalUsers, setTotalUsers] = useState(initialTotalUsers);
-    const [activeModal, setActiveModal] = useState(null);
+    const [activeModal, setActiveModalState] = useState(null);
     const [modalUser, setModalUser] = useState(null);
     const [formLoading, setFormLoading] = useState(false);
     const [formErrors, setFormErrors] = useState({});
+    // The modals share one error object, so opening or closing one starts it empty.
+    const setActiveModal = useCallback((modal) => {
+        setFormErrors({});
+        setActiveModalState(modal);
+    }, []);
     const [stats, setStats] = useState(initialStats);
     const [connectionCode, setConnectionCode] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
@@ -52,6 +58,13 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
     useEffect(() => {
         setPage(1);
     }, [debouncedSearchTerm, statusFilter, accountTypeFilter, sortBy, sortDir]);
+
+    // A new role starts on page 1 in the same render, so no request goes out for the old page number.
+    const [pagedRole, setPagedRole] = useState(role);
+    if (pagedRole !== role) {
+        setPagedRole(role);
+        setPage(1);
+    }
 
     // Search, filters, sort and page each start a request, and answers can arrive in any order.
     // Only the latest request may update the list, or an older answer would overwrite a newer one.
@@ -80,6 +93,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
             }
             const response = await client.get(url);
             if (!isLatest()) return;
+            setLoadFailed(false);
             const data = response.data;
             
             if (Array.isArray(data)) {
@@ -90,6 +104,9 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
                 setUsers(data.users || []);
                 setTotalUsers(data.total || 0);
                 setTotalPages(data.pages || 1);
+                adminCache.set(buildUsersCacheKey(role, targetPage, debouncedSearchTerm, statusFilter, accountTypeFilter, sortBy, sortDir), data);
+                // A page past the end (the last row went, or the list shrank) falls back to the last one.
+                if (data.pages && targetPage > data.pages) setPage(data.pages);
                 // The page is not read back from the response: the server only echoes the one asked for,
                 // and setting it here would re-run the page effect and request the same page twice.
                 if (data.stats) setStats(data.stats);
@@ -97,6 +114,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         } catch (error) {
             if (!isLatest()) return;
             console.error('Error fetching users:', error);
+            setLoadFailed(true);
             toast.error('Failed to load users list.');
         } finally {
             if (isLatest()) {
@@ -167,7 +185,23 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
 
     const [parentChildren, setParentChildren] = useState([]);
 
+    // The Manage Children list needs every student, not the role-filtered page shown behind the modal.
+    const [students, setStudents] = useState([]);
+    useEffect(() => {
+        if (activeModal !== 'manage_children') return undefined;
+        let cancelled = false;
+        client.get('/api/admin/users?role=student&per_page=1000')
+            .then((response) => { if (!cancelled) setStudents(response.data.users || []); })
+            .catch(() => { if (!cancelled) toast.error('Failed to load students.'); });
+        return () => { cancelled = true; };
+    }, [activeModal]);
+
+    // Whose children parentChildren holds: another parent's must not show while this one loads
+    const parentChildrenOfRef = useRef(null);
+
     const fetchParentChildren = async (parentId) => {
+        if (parentChildrenOfRef.current !== parentId) setParentChildren([]);
+        parentChildrenOfRef.current = parentId;
         try {
             const response = await client.get(`/api/admin/parents/${parentId}/children`);
             if (response.data.success) {
@@ -187,9 +221,12 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
             if (response.data.success) {
                 adminCache.invalidate('admin_users');
                 await fetchParentChildren(parentId);
+                return true;
             }
+            return false;
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to toggle student link.'));
+            return false;
         } finally {
             setFormLoading(false);
         }
@@ -243,6 +280,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         users,
         isLoading,
         isRefreshing,
+        loadFailed,
         page,
         setPage,
         totalPages,
@@ -261,6 +299,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         handleResetPassword,
         handleRemoveUser,
         parentChildren,
+        students,
         fetchParentChildren,
         handleToggleChildLink,
         connectionCode,

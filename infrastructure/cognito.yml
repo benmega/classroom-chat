@@ -42,6 +42,7 @@ Resources:
       ClientName: !Sub ${EnvironmentName}-classroom-chat-client
       UserPoolId: !Ref UserPool
       GenerateSecret: true
+      PreventUserExistenceErrors: ENABLED
       AllowedOAuthFlowsUserPoolClient: true
       ExplicitAuthFlows:
         - ALLOW_USER_PASSWORD_AUTH

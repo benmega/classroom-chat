@@ -17,6 +17,7 @@ describe('CertificationsList', () => {
         const mockCerts = [
             {
                 id: 1,
+                status: 'approved',
                 submitted_at: '2023-01-01T00:00:00Z',
                 file_path: '/path/to/cert',
                 achievement: {
@@ -41,6 +42,7 @@ describe('CertificationsList', () => {
         const mockCerts = [
             {
                 id: 2,
+                status: 'approved',
                 submitted_at: '2023-01-01T00:00:00Z',
                 file_path: null,
                 achievement: {
@@ -66,8 +68,8 @@ describe('CertificationsList', () => {
     it('puts only the certificates that have a file into the tab order', async () => {
         const user = userEvent.setup();
         const certs = [
-            { id: 5, submitted_at: '2023-01-01T00:00:00Z', file_path: null, achievement: { name: 'Plain Cert', slug: 'plain' } },
-            { id: 6, submitted_at: '2023-01-01T00:00:00Z', file_path: 'x', achievement: { name: 'Linked Cert', slug: 'linked' } },
+            { id: 5, status: 'approved', submitted_at: '2023-01-01T00:00:00Z', file_path: null, achievement: { name: 'Plain Cert', slug: 'plain' } },
+            { id: 6, status: 'approved', submitted_at: '2023-01-01T00:00:00Z', file_path: 'x', achievement: { name: 'Linked Cert', slug: 'linked' } },
         ];
         render(<CertificationsList certificates={certs} />, { wrapper: MemoryRouter });
 
@@ -79,7 +81,7 @@ describe('CertificationsList', () => {
 
     it('formats the submitted date as month and year', () => {
         const certs = [
-            { id: 3, submitted_at: '2023-06-15T12:00:00Z', file_path: 'x', achievement: { name: 'Dated Cert', slug: 'dated' } },
+            { id: 3, status: 'approved', submitted_at: '2023-06-15T12:00:00Z', file_path: 'x', achievement: { name: 'Dated Cert', slug: 'dated' } },
         ];
         const { container } = render(<CertificationsList certificates={certs} />, { wrapper: MemoryRouter });
 
@@ -90,7 +92,7 @@ describe('CertificationsList', () => {
 
     it.each([null, undefined, '', 'not a date'])('shows no date instead of "Invalid Date" for %p', (submittedAt) => {
         const certs = [
-            { id: 4, submitted_at: submittedAt, file_path: 'x', achievement: { name: 'Undated Cert', slug: 'undated' } },
+            { id: 4, status: 'approved', submitted_at: submittedAt, file_path: 'x', achievement: { name: 'Undated Cert', slug: 'undated' } },
         ];
         const { container } = render(<CertificationsList certificates={certs} />, { wrapper: MemoryRouter });
 
@@ -98,5 +100,36 @@ describe('CertificationsList', () => {
         expect(container.querySelector('.cert-date')).toBeNull();
         expect(container).not.toHaveTextContent('Invalid Date');
         expect(container).not.toHaveTextContent('1970');
+    });
+
+    describe('review status', () => {
+        const certs = [
+            { id: 7, status: 'approved', submitted_at: '2023-01-01T00:00:00Z', file_path: 'x', achievement: { name: 'Earned Cert', slug: 'earned' } },
+            { id: 8, status: 'pending', submitted_at: '2023-01-01T00:00:00Z', file_path: 'x', achievement: { name: 'Waiting Cert', slug: 'waiting' } },
+            { id: 9, status: 'rejected', submitted_at: '2023-01-01T00:00:00Z', file_path: 'x', achievement: { name: 'Refused Cert', slug: 'refused' } },
+        ];
+
+        it('shows visitors only approved certificates', () => {
+            render(<CertificationsList certificates={certs} />, { wrapper: MemoryRouter });
+
+            expect(screen.getByText('Earned Cert')).toBeInTheDocument();
+            expect(screen.queryByText('Waiting Cert')).not.toBeInTheDocument();
+            expect(screen.queryByText('Refused Cert')).not.toBeInTheDocument();
+        });
+
+        it('shows nothing to visitors when none is approved', () => {
+            const { container } = render(<CertificationsList certificates={certs.slice(1)} />, { wrapper: MemoryRouter });
+
+            expect(container.firstChild).toBeNull();
+        });
+
+        it('shows the owner every submission with its status', () => {
+            render(<CertificationsList certificates={certs} isOwner />, { wrapper: MemoryRouter });
+
+            expect(screen.getByText('Earned Cert')).toBeInTheDocument();
+            expect(screen.getByText('Waiting Cert').closest('.cert-item')).toHaveTextContent('Pending');
+            expect(screen.getByText('Refused Cert').closest('.cert-item')).toHaveTextContent('Rejected');
+            expect(screen.getByText('Earned Cert').closest('.cert-item')).not.toHaveTextContent(/Pending|Rejected/);
+        });
     });
 });

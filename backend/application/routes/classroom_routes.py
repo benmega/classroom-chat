@@ -1,4 +1,5 @@
 
+from application.constants import RESERVED_CLASSROOM_IDS
 from application.decorators.api_response import api_response
 from application.decorators.login_required import require_login
 from application.extensions import db
@@ -11,7 +12,10 @@ from sqlalchemy.exc import IntegrityError
 classroom_bp = Blueprint("classroom_bp", __name__)
 
 # Reserved classroom IDs that students must never be able to join directly.
-_RESERVED_IDS = {"global", "archive"}
+_RESERVED_IDS = RESERVED_CLASSROOM_IDS
+
+# The code column of the join-attempt log is String(10); no real code is longer
+_MAX_CODE_LENGTH = 10
 
 
 @classroom_bp.route("/join", methods=["POST"])
@@ -30,17 +34,19 @@ def join_classroom():
       6. Enroll and return success.
     """
     user_id = session.get("user")
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return "User not found.", 401
 
-    if user.role == "parent":
-        return "Parents cannot join classrooms via a join code.", 403
+    if user.role in ("parent", "observer"):
+        return "Parents and observers cannot join classrooms via a join code.", 403
 
     data = request.get_json(silent=True) or {}
     code = (data.get("code") or "").strip().upper()
     if not code:
         return "Join code is required.", 400
+    if len(code) > _MAX_CODE_LENGTH:
+        return "Invalid classroom code.", 404  # no code is this long, so nothing is logged
 
     is_allowed, error_msg = ClassroomJoinAttempt.check_rate_limits(user_id)
     if not is_allowed:
@@ -97,7 +103,7 @@ def my_classrooms():
     excluding the reserved 'global' and 'archive' classrooms.
     """
     user_id = session.get("user")
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return "User not found.", 401
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
     Inbox,
     FolderKanban,
@@ -51,11 +51,27 @@ const formatSubmittedAt = (value) => (value ? new Date(value).toLocaleString() :
 
 // The certificate PDF is served by the API host, whose X-Frame-Options forbid framing it from the frontend's
 // host, so the PDF is fetched (the API client sends the session cookie) and framed from a blob: URL instead.
+// The PDF is only fetched once its card scrolls near the viewport, so a long queue does not download every file at once.
 const CertificatePreview = ({ certId }) => {
     const [pdfUrl, setPdfUrl] = useState(null);
     const [failed, setFailed] = useState(false);
+    const placeholderRef = useRef(null);
+    const [nearViewport, setNearViewport] = useState(typeof IntersectionObserver === 'undefined');
 
     useEffect(() => {
+        if (nearViewport || !placeholderRef.current) return undefined;
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                setNearViewport(true);
+                observer.disconnect();
+            }
+        }, { rootMargin: '200px' });
+        observer.observe(placeholderRef.current);
+        return () => observer.disconnect();
+    }, [nearViewport]);
+
+    useEffect(() => {
+        if (!nearViewport) return undefined;
         const controller = new AbortController();
         let objectUrl = null;
         let cancelled = false;
@@ -73,7 +89,7 @@ const CertificatePreview = ({ certId }) => {
             controller.abort();
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [certId]);
+    }, [certId, nearViewport]);
 
     if (failed) {
         return (
@@ -84,7 +100,7 @@ const CertificatePreview = ({ certId }) => {
         );
     }
     if (!pdfUrl) {
-        return <div className="cert-preview-placeholder" role="status" aria-label="Loading certificate preview" />;
+        return <div ref={placeholderRef} className="cert-preview-placeholder" role="status" aria-label="Loading certificate preview" />;
     }
     return (
         <iframe
@@ -149,6 +165,15 @@ const projectIssues = (p) => {
     };
 };
 
+const SECTION_LABELS = {
+    messages: 'Parent Messages',
+    projects: 'Projects',
+    certificates: 'Certificates',
+    users: 'Account Signups',
+    trades: 'Duck Trades',
+    courses: 'Course Requests'
+};
+
 const hasProjectIssues = (p) => Object.values(projectIssues(p)).some(Boolean);
 
 const ToReview = () => {
@@ -166,6 +191,7 @@ const ToReview = () => {
     const [courses, setCourses] = useState(() => cachedReview?.courses || []);
 
     const [isLoading, setIsLoading] = useState(() => !cachedReview);
+    const [failedSections, setFailedSections] = useState([]);
     const [activeTab, setActiveTab] = useState('all');
     const [isProcessing, setIsProcessing] = useState(null);
     const [generatingCommentId, setGeneratingCommentId] = useState(null);
@@ -196,58 +222,72 @@ const ToReview = () => {
         }
 
         try {
-            const [
-                certsRes,
-                projectsRes,
-                usersRes,
-                tradesRes,
-                courseRes,
-                classroomsRes,
-                coursesRes,
-                parentMessagesRes
-            ] = await Promise.all([
-                client.get('/api/achievements/admin/certificates').catch(() => ({ data: { data: { certificates: [] } } })),
-                client.get('/api/admin/manage-projects?filter=pending').catch(() => ({ data: { data: { projects: [] } } })),
-                client.get('/api/admin/pending_users').catch(() => ({ data: { data: { users: [] } } })),
-                client.get('/api/admin/pending_trades').catch(() => ({ data: { data: { trades: [] } } })),
-                client.get('/api/course-requests/pending').catch(() => ({ data: { requests: [] } })),
-                client.get('/api/admin/crud/classroom').catch(() => ({ data: { data: [] } })),
-                client.get('/api/admin/crud/course').catch(() => ({ data: { data: [] } })),
-                client.get('/api/admin/parent-messages?status=pending').catch(() => ({ data: { messages: [] } }))
+            const results = await Promise.allSettled([
+                client.get('/api/achievements/admin/certificates'),
+                client.get('/api/admin/manage-projects?filter=pending'),
+                client.get('/api/admin/pending_users'),
+                client.get('/api/admin/pending_trades'),
+                client.get('/api/course-requests/pending'),
+                client.get('/api/admin/crud/classroom'),
+                client.get('/api/admin/crud/course'),
+                client.get('/api/admin/parent-messages?status=pending')
             ]);
+            const failed = [];
+            // A failed request keeps what the section already held and is reported, never read as empty.
+            const take = (index, section) => {
+                const result = results[index];
+                if (result.status === 'fulfilled') return result.value;
+                if (!failed.includes(section)) failed.push(section);
+                return null;
+            };
+            const certsRes = take(0, 'certificates');
+            const projectsRes = take(1, 'projects');
+            const usersRes = take(2, 'users');
+            const tradesRes = take(3, 'trades');
+            const courseRes = take(4, 'courses');
+            const classroomsRes = take(5, 'courses');
+            const coursesRes = take(6, 'courses');
+            const parentMessagesRes = take(7, 'messages');
 
-            const newCerts = certsRes.data.data?.certificates || [];
-            const newProjects = projectsRes.data.data?.projects || [];
-            const newUsers = usersRes.data.data?.users || [];
-            const newTrades = tradesRes.data.data?.trades || [];
-            const newRequests = courseRes.data.requests || courseRes.data.data?.requests || [];
-            const newParentMessages = parentMessagesRes.data?.data?.messages || parentMessagesRes.data?.messages || [];
-            const clList = classroomsRes.data.data || [];
-            const coList = coursesRes.data.data || [];
+            const newCerts = certsRes ? (certsRes.data.data?.certificates || []) : cached?.certificates;
+            const newProjects = projectsRes ? (projectsRes.data.data?.projects || []) : cached?.projects;
+            const newUsers = usersRes ? (usersRes.data.data?.users || []) : cached?.pendingUsers;
+            const newTrades = tradesRes ? (tradesRes.data.data?.trades || []) : cached?.trades;
+            const newRequests = courseRes ? (courseRes.data.requests || courseRes.data.data?.requests || []) : cached?.courseRequests;
+            const newParentMessages = parentMessagesRes
+                ? (parentMessagesRes.data?.data?.messages || parentMessagesRes.data?.messages || [])
+                : cached?.parentMessages;
+            const clList = classroomsRes ? (classroomsRes.data.data || []) : (cached?.classrooms || []);
+            const coList = coursesRes ? (coursesRes.data.data || []) : (cached?.courses || []);
 
-            setCertificates(newCerts);
-            setProjects(newProjects);
-            setPendingUsers(newUsers);
-            setTrades(newTrades);
-            setCourseRequests(newRequests);
-            setParentMessages(newParentMessages);
-            setClassrooms(clList);
-            setCourses(coList);
+            if (newCerts) setCertificates(newCerts);
+            if (newProjects) setProjects(newProjects);
+            if (newUsers) setPendingUsers(newUsers);
+            if (newTrades) setTrades(newTrades);
+            if (newRequests) setCourseRequests(newRequests);
+            if (newParentMessages) setParentMessages(newParentMessages);
+            if (classroomsRes) setClassrooms(clList);
+            if (coursesRes) setCourses(coList);
+            setFailedSections(failed);
 
-            adminCache.set('admin_to_review', {
-                certificates: newCerts,
-                projects: newProjects,
-                pendingUsers: newUsers,
-                trades: newTrades,
-                courseRequests: newRequests,
-                parentMessages: newParentMessages,
-                classrooms: clList,
-                courses: coList
-            });
+            if (failed.length > 0) {
+                toast.error(`Failed to load ${failed.map(f => SECTION_LABELS[f]).join(', ')}.`);
+            } else {
+                adminCache.set('admin_to_review', {
+                    certificates: newCerts,
+                    projects: newProjects,
+                    pendingUsers: newUsers,
+                    trades: newTrades,
+                    courseRequests: newRequests,
+                    parentMessages: newParentMessages,
+                    classrooms: clList,
+                    courses: coList
+                });
+            }
 
             const initialClassrooms = {};
             const initialCourses = {};
-            courseRes.data.requests?.forEach(req => {
+            courseRes?.data.requests?.forEach(req => {
                 if (req.student_classrooms && req.student_classrooms.length > 0) {
                     const studentClassroomIds = req.student_classrooms.map(c => c.id);
                     const matched = clList.find(cl => studentClassroomIds.includes(cl.id));
@@ -262,8 +302,10 @@ const ToReview = () => {
                     initialCourses[req.id] = coList[0]?.id || '';
                 }
             });
-            setSelectedClassrooms(initialClassrooms);
-            setSelectedCourses(initialCourses);
+            if (courseRes) {
+                setSelectedClassrooms(initialClassrooms);
+                setSelectedCourses(initialCourses);
+            }
 
         } catch (error) {
             console.error("Error loading pending items", error);
@@ -281,8 +323,10 @@ const ToReview = () => {
         const comment = projectComments[projectId] || '';
         const reward = projectRewards[projectId] !== undefined ? projectRewards[projectId] : 0.006;
 
-        if (action === 'approve' && !comment.trim()) {
-            toast.error('Please provide teacher feedback comment before approving.');
+        if (!comment.trim()) {
+            toast.error(action === 'approve'
+                ? 'Please provide teacher feedback comment before approving.'
+                : 'Please provide a reason before requesting a revision.');
             return;
         }
 
@@ -308,6 +352,9 @@ const ToReview = () => {
             if (response.data.status === 'success') {
                 if (action === 'approve' && response.data.challenge_completed === true) {
                     toast.success('Project approved — 3D challenge completed!');
+                }
+                if (action === 'approve' && response.data.challenge_failed === true) {
+                    toast.error('Project approved, but its challenge could not be completed.');
                 }
                 adminCache.invalidate('admin_to_review');
                 setProjects(prev => prev.filter(p => p.id !== projectId));
@@ -582,7 +629,7 @@ const ToReview = () => {
 
     const calculateDecimal = (bits) => {
         if (!bits || !Array.isArray(bits)) return 0;
-        return bits.reduce((acc, bit, idx) => acc + (bit === 1 ? Math.pow(2, idx) : 0), 0);
+        return bits.reduce((acc, bit, idx) => acc + (Number(bit) || 0) * Math.pow(2, idx), 0);
     };
 
     const hasBytes = (bytes) => {
@@ -631,6 +678,7 @@ const ToReview = () => {
     };
 
     const displayItems = getDisplayItems();
+    const failedHere = failedSections.filter(f => activeTab === 'all' || f === activeTab);
 
     const toggleSection = (key) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
 
@@ -640,7 +688,7 @@ const ToReview = () => {
         const linkHref = safeUrl(p.link);
         const githubHref = safeUrl(p.github_link);
         const videoHref = safeUrl(p.video_url)
-            || (p.video_url?.startsWith('/') && !p.video_url.startsWith('//') ? p.video_url : null);
+            || (/^\/(?![/\\])/.test(p.video_url || '') ? p.video_url : null);
         // A payload without project_type (an older cached one) is a code project.
         const is3d = p.project_type === '3d';
         const files = p.files || [];
@@ -1098,6 +1146,10 @@ const ToReview = () => {
                             <span className="info-label">Trade Request ID</span>
                             <span className="info-val monospace"><Hash size={12} /> {t.id}</span>
                         </div>
+                        <div className="trade-meta-item">
+                            <span className="info-label">Ducks Debited</span>
+                            <span className="info-val monospace">{t.digital_ducks}</span>
+                        </div>
                     </div>
 
                     <div className="trade-binary-details">
@@ -1172,9 +1224,13 @@ const ToReview = () => {
                         </div>
                         <div className="info-row">
                             <span className="info-label">CodeCombat / Ozaria URL</span>
-                            <a href={c.url} target="_blank" rel="noopener noreferrer" className="url-link flex-center gap-6">
-                                View URL <ExternalLink size={12} />
-                            </a>
+                            {safeUrl(c.url) ? (
+                                <a href={safeUrl(c.url)} target="_blank" rel="noopener noreferrer" className="url-link flex-center gap-6">
+                                    View URL <ExternalLink size={12} />
+                                </a>
+                            ) : (
+                                <span className="info-value">{c.url}</span>
+                            )}
                         </div>
                     </div>
 
@@ -1439,13 +1495,24 @@ const ToReview = () => {
                             {displayItems.map(item => renderCard(item))}
                         </div>
                     ) : (
-                        <div className="inbox-empty-state">
-                            <div className="empty-icon-wrap">
-                                <Inbox size={48} />
+                        failedHere.length > 0 ? (
+                            <div className="inbox-empty-state">
+                                <div className="empty-icon-wrap">
+                                    <Inbox size={48} />
+                                </div>
+                                <h3>Failed to load</h3>
+                                <p><strong>{failedHere.map(f => SECTION_LABELS[f]).join(', ')}</strong></p>
+                                <button type="button" className="btn-secondary" onClick={fetchAllData}>Retry</button>
                             </div>
-                            <h3>All Caught Up!</h3>
-                            <p>No items pending review for <strong>{tabs.find(t => t.id === activeTab)?.label}</strong>.</p>
-                        </div>
+                        ) : (
+                            <div className="inbox-empty-state">
+                                <div className="empty-icon-wrap">
+                                    <Inbox size={48} />
+                                </div>
+                                <h3>All Caught Up!</h3>
+                                <p>No items pending review for <strong>{tabs.find(t => t.id === activeTab)?.label}</strong>.</p>
+                            </div>
+                        )
                     )}
                 </div>
             </div>

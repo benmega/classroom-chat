@@ -4,7 +4,7 @@ import DuckIcon from '../Icons/DuckIcon';
 
 const AdminStats = ({ stats, onEarnedWeekClick, onTotalDucksClick, onOnlineUsersClick, onTotalUsersClick }) => {
     const totalUsers = stats.total_users_count ?? 0;
-    const avgBalance = totalUsers ? stats.total_ducks / totalUsers : 0;
+    const avgBalance = stats.avg_balance ?? 0;
 
     return (
         <div className="stats-grid">

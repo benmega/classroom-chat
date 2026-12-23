@@ -15,6 +15,9 @@ const pickMimeType = () => {
   return types.find(t => MediaRecorder.isTypeSupported(t));
 };
 
+// The error phase has its own alert
+const PHASE_ANNOUNCEMENT = { starting: 'Starting camera', recording: 'Testing', review: 'Test finished' };
+
 const isLive = (tracks) => tracks.some(t => t.readyState !== 'ended');
 
 const SetupTestRecorder = ({ includeMicrophone, onBack, durationMs = TEST_DURATION_MS }) => {
@@ -26,6 +29,7 @@ const SetupTestRecorder = ({ includeMicrophone, onBack, durationMs = TEST_DURATI
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const liveVideoRef = useRef(null);
+  const pageRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,6 +163,8 @@ const SetupTestRecorder = ({ includeMicrophone, onBack, durationMs = TEST_DURATI
   }, [playbackUrl]);
 
   const handleTestAgain = () => {
+    // The button unmounts with the phase change, so focus would fall to the page
+    pageRef.current?.focus();
     setPlaybackUrl(null);
     setResult(null);
     setError('');
@@ -171,7 +177,8 @@ const SetupTestRecorder = ({ includeMicrophone, onBack, durationMs = TEST_DURATI
   const levelPercent = Math.min(100, Math.round((level / 0.3) * 100));
 
   return (
-    <div className="screen-recorder-page setup-test">
+    <div ref={pageRef} tabIndex={-1} className="screen-recorder-page setup-test">
+      <span className="sr-only" role="status">{PHASE_ANNOUNCEMENT[phase] || ''}</span>
       <p className="setup-test-note">
         This test clip stays on your computer. It is not saved to your project or posted to YouTube.
       </p>
@@ -198,6 +205,7 @@ const SetupTestRecorder = ({ includeMicrophone, onBack, durationMs = TEST_DURATI
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={levelPercent}
+              aria-valuetext={levelPercent < 10 ? 'quiet' : 'speaking'}
             >
               <Mic size={20} aria-hidden="true" />
               <div className="setup-test-meter-track">

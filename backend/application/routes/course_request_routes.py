@@ -22,6 +22,9 @@ def submit_request():
     if not user:
         return jsonify({"success": False, "message": "Unknown user"}), 401
 
+    if user.role in ("parent", "observer"):
+        return jsonify({"success": False, "message": "Only students can request courses"}), 403
+
     data = request.get_json() or {}
     course_instance_id = data.get("course_instance_id")
     requested_course_id = data.get("requested_course_id")
@@ -30,8 +33,10 @@ def submit_request():
     if not course_instance_id or not url:
         return jsonify({"success": False, "message": "Missing required fields"}), 400
 
-    existing = CourseInstanceRequest.query.filter_by(
-        course_instance_id=course_instance_id
+    # A rejected request does not block asking again
+    existing = CourseInstanceRequest.query.filter(
+        CourseInstanceRequest.course_instance_id == course_instance_id,
+        CourseInstanceRequest.status.in_(("pending", "approved")),
     ).first()
 
     if existing:
@@ -119,6 +124,13 @@ def approve_request(request_id):
 
     # Check if instance already exists just in case
     existing = db.session.get(CourseInstance, req.course_instance_id)
+    if existing and (existing.classroom_id != classroom_id or existing.course_id != course_id):
+        return jsonify(
+            {
+                "success": False,
+                "message": "That course instance already exists in another classroom or course.",
+            }
+        ), 409
     if not existing:
         new_instance = CourseInstance(
             id=req.course_instance_id, classroom_id=classroom_id, course_id=course_id

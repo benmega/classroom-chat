@@ -202,6 +202,44 @@ describe('AdminStandardProjects', () => {
         });
     });
 
+    it('offers a retry instead of the empty state when loading fails', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        client.get.mockRejectedValueOnce(new Error('down'));
+        renderWithRouter(<AdminStandardProjects />);
+
+        expect(await screen.findByText(/Failed to load standard projects\./)).toBeInTheDocument();
+        expect(screen.queryByText('No standard projects found.')).not.toBeInTheDocument();
+
+        client.get.mockResolvedValueOnce({
+            data: { status: 'success', data: { templates: { 1: { id: 1, name: 'Project 1' } } } }
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        expect(await screen.findByText('Project 1')).toBeInTheDocument();
+        consoleError.mockRestore();
+    });
+
+    it('asks before Cancel drops typed edits', async () => {
+        client.get.mockResolvedValue({
+            data: { status: 'success', data: { templates: { 1: { id: 1, name: 'Project 1' } } } }
+        });
+        renderWithRouter(<AdminStandardProjects />);
+        await screen.findByText('Project 1');
+
+        fireEvent.click(screen.getByRole('button', { name: /Add Project/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(showConfirm).not.toHaveBeenCalled();
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: /Add Project/i }));
+        fireEvent.change(screen.getByLabelText(/Project Name/i), { target: { value: 'Draft' } });
+        showConfirm.mockResolvedValueOnce(false);
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        await waitFor(() => expect(showConfirm).toHaveBeenCalled());
+        expect(screen.getByLabelText(/Project Name/i)).toHaveValue('Draft');
+    });
+
     it('deletes a project after confirmation', async () => {
         const mockProjects = {
             1: { id: 1, name: 'Project 1', description: 'Desc 1' }

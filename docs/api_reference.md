@@ -25,8 +25,8 @@ Routes decorated with `@api_response` return `{"status": "success" | "error", "d
 | `GET /user/api/auth/status` | public | Current user, or the signed-out answer |
 | `POST /user/api/auth/tutorial/complete` | login | Marks the onboarding tutorial done |
 | `POST /api/session/heartbeat` | login | Presence heartbeat; 401 without a session or when the account is gone. Plain |
-| `POST /api/auth/cognito/register`, `/verify`, `/login`, `/forgot-password`, `/confirm-forgot-password` | public | Parent sign-in through AWS Cognito; 503 when Cognito is not configured. Register, login and forgot-password are rate limited per address. Plain |
-| `GET`, `POST /dev-login`, `/api/dev-login` | local only | Log in as `admin`, `student` or `parent` without credentials. Not registered when `FLASK_ENV=production`; also requires DEBUG and a localhost client |
+| `POST /api/auth/cognito/register`, `/verify`, `/login`, `/forgot-password`, `/confirm-forgot-password` | public | Parent sign-in through AWS Cognito; 503 when Cognito is not configured. Register, resend, login and forgot-password are rate limited per address. Plain |
+| `GET`, `POST /dev-login`, `/api/dev-login` | local only | Log in as `admin`, `student` or `parent` without credentials. Registered only when `FLASK_ENV` is `development` or `testing`; also requires DEBUG and a localhost client |
 
 ## Profile, projects, uploads (`/user`)
 
@@ -61,7 +61,7 @@ Project form fields, next to the project's other fields:
 | `GET /message/api/me/context` | login | The user's classrooms (with sandbox state); for admins also the messageable users |
 | `DELETE /message/delete_message/<id>` | author or admin | Marks the message struck and emits `message_deleted` |
 
-Chat runs over Socket.IO (`backend/application/socket_events.py`): the client emits `send_message`, the server emits `message_received` to the target rooms. Other server events: `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `message_deleted`, `sandbox_status_changed`. There is no HTTP send route and no typing event.
+Chat runs over Socket.IO (`backend/application/socket_events.py`): the client emits `send_message`, the server emits `message_received` to the target rooms. Other server events: `user_status_change`, `classroom_enrolled`, `activity_resolved`, `achievement_unlocked`, `user_updated`, `message_deleted`, `sandbox_status_changed`. There is no HTTP send route and no typing event.
 
 `send_message` takes an optional `reply_to_id`. The server then ignores the targeting sent with it and addresses the reply so that nobody who could not see the original receives it (`application/services/reply_service.py`), which is why `reply_to` (`{id, user_name, content, is_deleted}`) can be shown to every viewer of the reply.
 
@@ -69,7 +69,7 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
-| `POST /duck_trade/submit_trade` | login | Bit Shift trade. JSON only: `digital_ducks`, `bit_ducks` and `byte_ducks` (each a list of 8 non-negative integers); anything else is 400 |
+| `POST /duck_trade/submit_trade` | login | Bit Shift trade. JSON only: `digital_ducks`, `bit_ducks` and `byte_ducks` (each a list of 8 places holding 0 or 1; the bit places plus 128 times the byte places must equal `digital_ducks`); anything else is 400 |
 | `GET /api/shop/items`, `POST /api/shop/purchase/<item_id>`, `PUT /api/shop/configure` | login | Store items, purchases, perk settings. A perk is owned while the user's `has_*` flag is set. An admin revoking it removes the purchase, and refunds the item's current price only if asked (the price paid is not recorded) |
 
 ## Classrooms, courses, challenges
@@ -91,9 +91,9 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
-| `GET /api/classrooms/<id>/sandbox-status` | public | `{sandbox_active, activated_at}`; plain |
-| `GET /api/student/classrooms/<id>/sandbox-games` | login | Games unlocked for the student; plain |
-| `POST /api/admin/classrooms/<id>/sandbox/toggle` | admin | Toggle or set sandbox mode; emits `sandbox_status_changed`; CSRF-exempt |
+| `GET /api/classrooms/<id>/sandbox-status` | login | `{sandbox_active, activated_at}`; plain |
+| `GET /api/student/classrooms/<id>/sandbox-games` | login | Games unlocked for the student; enrolled student, admin or observer; plain |
+| `POST /api/admin/classrooms/<id>/sandbox/toggle` | admin | Toggle or set sandbox mode; emits `sandbox_status_changed` |
 | `GET`, `DELETE /api/admin/level-games` | admin | List or clear level games |
 | `POST /api/admin/level-games/upload-csv`, `GET /api/admin/level-games/sample-csv` | admin | Import from CSV; sample file |
 
@@ -118,7 +118,7 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 | :--- | :--- | :--- |
 | `POST /notes/upload` | login | Note image (`note` or `note_image`); 200/day |
 | `POST /notes/kiosk-upload` | admin | Upload a note for the student given in `student_id`; 500/day |
-| `GET /notes/view/<filename>` | login | Owner, linked parent, admin or observer; 500/minute |
+| `GET /notes/view/<filename>` | login | Owner, linked parent, admin or observer; a file with no note row is admin-only; 500/minute |
 | `POST /notes/delete/<id>` | owner or admin | Delete a note |
 
 ## Parents and observers (`/api/parents`)
@@ -149,7 +149,7 @@ Enveloped; logic in `services/quiz_service.py`; behaviour in [student_tests.md](
 | `GET`, `POST /api/quizzes/admin` | admin | All tests with counts; create a test |
 | `PUT /api/quizzes/admin/<slug>/assignments` | admin | Replace assignments: `{classroom_ids, student_ids}`; both empty opens the test to everyone |
 | `PATCH /api/quizzes/admin/<slug>` | admin | Change `is_active`, `reveal_answers`, `allow_retakes`, `time_limit_minutes` |
-| `GET /api/quizzes/admin/results` | admin | Attempt summaries filtered by `quiz`, `status` (`submitted` or `in_progress`), `classroom_id`; newest 500 |
+| `GET /api/quizzes/admin/results` | admin | Attempt summaries filtered by `quiz`, `status` (`submitted` or `in_progress`), `classroom_id`; newest 500, `truncated` is true when older ones were left out |
 | `DELETE /api/quizzes/admin/attempts/<id>` | admin | Delete an attempt so the student can retake |
 
 ## Admin (`/api/admin`)

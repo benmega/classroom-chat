@@ -10,12 +10,17 @@ $ProjectRoot = Resolve-Path (Join-Path $ScriptDir "..")
 $ProdHost = "api-blossom.benmega.com"
 $ProdUser = "ubuntu"
 $HomeDir = [System.Environment]::GetFolderPath('UserProfile')
-$WslSshKey = "~/.ssh/test-key.pem"
+# Override with $env:SSH_KEY (a path as WSL sees it)
+$WslSshKey = if ($env:SSH_KEY) { $env:SSH_KEY } else { "~/.ssh/test-key.pem" }
 $ProdDbPath = "classroom-chat/backend/instance/prod_users.db"
+# Consistent copy of the live database, made on the server (see Sync-FromProd)
+$ProdSnapshotPath = "/tmp/prod_users_sync.db"
 
 $LocalBackupDir = Join-Path $ProjectRoot "backend\instance\backups"
 $LocalDevDb = Join-Path $ProjectRoot "backend\instance\dev_users.db"
 $LocalProdBackup = Join-Path $LocalBackupDir "prod_users.db"
+# Archives of earlier prod copies to keep; each is a full copy of the database
+$ArchivesToKeep = 3
 
 # Ensure backup directory exists
 if (-not (Test-Path $LocalBackupDir)) {
@@ -32,15 +37,30 @@ function Sync-FromProd {
         $BackupFile = Join-Path $LocalBackupDir "prod_users_backup_$Timestamp.db"
         Copy-Item -Path $LocalProdBackup -Destination $BackupFile -Force
         Write-Host "   • Archived previous prod backup"
+        # The epoch in the name sorts oldest first; delete all but the newest few
+        Get-ChildItem -Path $LocalBackupDir -Filter "prod_users_backup_*.db" |
+            Sort-Object Name -Descending | Select-Object -Skip $ArchivesToKeep | Remove-Item -Force
     }
 
-    # Pull latest prod database using scp via WSL since the key is in WSL
+    # gunicorn is writing the live file in WAL mode, so a plain copy can miss the
+    # newest writes or tear. Snapshot it on the server with the SQLite online backup.
+    $SnapshotCmd = "python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()' $ProdDbPath $ProdSnapshotPath"
+    wsl ssh -i "$WslSshKey" "${ProdUser}@${ProdHost}" "$SnapshotCmd"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "❌ Error: could not snapshot the production database."
+        exit 1
+    }
+
+    # Pull the snapshot using scp via WSL since the key is in WSL, to a temp name so a
+    # failed transfer never replaces the last good backup
     $WslLocalProdBackup = (wsl wslpath ($LocalProdBackup -replace '\\', '/')).Trim()
-    wsl scp -i "$WslSshKey" "${ProdUser}@${ProdHost}:${ProdDbPath}" "$WslLocalProdBackup"
+    wsl scp -i "$WslSshKey" "${ProdUser}@${ProdHost}:${ProdSnapshotPath}" "$WslLocalProdBackup.part"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "❌ Error: scp command failed to download the production database."
         exit 1
     }
+    Move-Item -Path "$LocalProdBackup.part" -Destination $LocalProdBackup -Force
+    wsl ssh -i "$WslSshKey" "${ProdUser}@${ProdHost}" "rm -f $ProdSnapshotPath"
 
     Write-Host "   • Downloaded latest prod database"
 

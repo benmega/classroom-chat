@@ -2,7 +2,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 import Login from './Login';
 import { renderWithProviders } from '../../test/test-utils';
@@ -172,11 +172,38 @@ describe('Login Component', () => {
 
     it('finishes connecting a parent to a child when a connection code is waiting', async () => {
       localStorage.setItem('pendingConnectionCode', 'ABC123');
+      server.use(loginResponse({ username: 'mum', role: 'parent' }));
+      renderLoginAt(undefined);
+
+      signInAs('mum', 'password123');
+
+      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/parent/connect?code=ABC123'));
+    });
+
+    it('drops a waiting connection code for a student instead of sending them to the parent page', async () => {
+      localStorage.setItem('pendingConnectionCode', 'ABC123');
       renderLoginAt(undefined);
 
       signInAs('testuser', 'password123');
 
-      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/parent/connect?code=ABC123'));
+      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/chat'));
+      expect(localStorage.getItem('pendingConnectionCode')).toBeNull();
+    });
+
+    it('keeps the join link when a new student signs up from the login page', () => {
+      const Signup = () => <div data-testid="from">{useLocation().state?.from}</div>;
+      render(
+        <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: '/join-class?code=XYZ' } }]}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole('link', { name: 'New Student' }));
+
+      expect(screen.getByTestId('from')).toHaveTextContent('/join-class?code=XYZ');
     });
 
     it('takes the login page out of history, so Back leaves it behind instead of returning to it', async () => {
@@ -234,6 +261,60 @@ describe('Login Component', () => {
       expect(toast.success).toHaveBeenCalledWith('Login successful!');
       // The parent login only sets the cookie: the user is then loaded from the auth check
       expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    });
+
+    it('confirms an unconfirmed parent with the emailed code, then signs in', async () => {
+      let loginCalls = 0;
+      let resendBody;
+      let verifyBody;
+      server.use(
+        http.post('*/api/auth/cognito/login', () => {
+          loginCalls += 1;
+          return loginCalls === 1
+            ? HttpResponse.json({ error: 'User is not confirmed.', code: 'UserNotConfirmed' }, { status: 401 })
+            : HttpResponse.json({ success: true, role: 'parent' });
+        }),
+        http.post('*/api/auth/cognito/resend', async ({ request }) => {
+          resendBody = await request.json();
+          return HttpResponse.json({ success: true });
+        }),
+        http.post('*/api/auth/cognito/verify', async ({ request }) => {
+          verifyBody = await request.json();
+          return HttpResponse.json({ success: true });
+        })
+      );
+      renderWithProviders(<Login />);
+
+      signInAs('mum@example.com', 'password123');
+
+      const codeInput = await screen.findByPlaceholderText('6-Digit Code');
+      expect(resendBody).toEqual({ email: 'mum@example.com' });
+      expect(toast.error).not.toHaveBeenCalled();
+      fireEvent.change(codeInput, { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Verify/ }));
+
+      await waitFor(() => expect(window.location.pathname).toBe('/parent/dashboard'));
+      expect(verifyBody).toEqual({ email: 'mum@example.com', code: '123456' });
+    });
+
+    it('shows the reason when the confirmation code is refused', async () => {
+      server.use(
+        http.post('*/api/auth/cognito/login', () =>
+          HttpResponse.json({ error: 'User is not confirmed.', code: 'UserNotConfirmed' }, { status: 401 })
+        ),
+        http.post('*/api/auth/cognito/resend', () => HttpResponse.json({ success: true })),
+        http.post('*/api/auth/cognito/verify', () =>
+          HttpResponse.json({ error: 'Invalid verification code provided, please try again.' }, { status: 400 })
+        )
+      );
+      renderWithProviders(<Login />);
+
+      signInAs('mum@example.com', 'password123');
+      fireEvent.change(await screen.findByPlaceholderText('6-Digit Code'), { target: { value: '000000' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Verify/ }));
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Invalid verification code provided, please try again.'));
+      expect(screen.getByPlaceholderText('6-Digit Code')).toBeInTheDocument();
     });
 
     it('shows the reason when the parent login is refused', async () => {

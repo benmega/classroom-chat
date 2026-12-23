@@ -86,11 +86,12 @@ def test_oversized_body_is_rejected_on_an_ordinary_route(client):
 
 def test_oversized_multipart_is_rejected_on_an_ordinary_upload_route(logged_in_client):
     response = logged_in_client.post(
-        "/api/submissions",
-        data={"file": (BytesIO(b"\0" * OVER_GLOBAL_LIMIT), "big.txt")},
+        "/notes/upload",
+        data={"note": (BytesIO(b"\0" * OVER_GLOBAL_LIMIT), "big.png")},
     )
 
     assert response.status_code == 413
+    assert response.get_json() == {"error": "Request body too large"}
 
 
 def test_new_project_accepts_a_video_above_the_global_limit(logged_in_client):
@@ -138,8 +139,11 @@ def test_limit_applies_per_request(logged_in_client):
     with patch(VIDEO_START, return_value=True):
         assert logged_in_client.post("/user/project/new", data=_big_video_form({"name": "A"})).status_code == 200
 
-    response = logged_in_client.post("/api/submissions", data={"file": (BytesIO(b"\0" * OVER_GLOBAL_LIMIT), "b.txt")})
+    response = logged_in_client.post(
+        "/notes/upload", data={"note": (BytesIO(b"\0" * OVER_GLOBAL_LIMIT), "b.png")}
+    )
     assert response.status_code == 413
+    assert response.get_json() == {"error": "Request body too large"}
 
 
 def test_a_maximum_size_submission_is_still_accepted(logged_in_client, monkeypatch, tmp_path):
@@ -188,8 +192,20 @@ def test_csrf_check_rejects_oversized_bodies_on_ordinary_routes(csrf_client):
 
 def test_csrf_check_does_not_trip_the_global_limit_on_video_endpoints(csrf_client):
     """The CSRF hook reads request.form first; the raised limit must already be in force."""
+    with csrf_client.session_transaction() as sess:
+        sess["user"] = 1
     for url in ("/user/project/new", "/user/project/edit/1", "/api/submissions"):
         response = csrf_client.post(url, data=_big_video_form({"name": "x"}))
 
         # Rejected for the missing CSRF token (400), not for the body size (413).
         assert response.status_code == 400, url
+
+
+def test_anonymous_caller_keeps_the_global_limit_on_the_video_endpoints(csrf_client):
+    """Without a session the body is refused at 25 MB, before the CSRF check parses it."""
+    with csrf_client.session_transaction() as sess:
+        sess.clear()
+    for url in ("/user/project/new", "/user/project/edit/1", "/api/submissions"):
+        response = csrf_client.post(url, data=_big_video_form({"name": "x"}))
+
+        assert response.status_code == 413, url

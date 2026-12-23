@@ -130,7 +130,11 @@ def serve_note(filename):
     """Serve a locally stored note to its owner, their parents, or an admin."""
     viewer = g.get("user")
     note = Note.query.filter_by(filename=os.path.basename(filename)).first()
-    if note is not None and viewer is not None:
+    if note is None:
+        # A file with no row has no owner to check: only an admin may fetch it
+        if viewer is None or viewer.role != 'admin':
+            return jsonify({"error": "Note not found"}), 404
+    elif viewer is not None:
         is_owner = note.user_id == viewer.id
         is_parent = viewer in (note.user.parents or [])
         if not (is_owner or is_parent or viewer.role in ('admin', 'observer')):
@@ -176,9 +180,8 @@ def handle_note_s3_upload(s3_client, image, user_obj):
 
 @notes_bp.route("/delete/<int:note_id>", methods=["POST"])
 def delete_note(note_id):
-    note = db.get_or_404(Note, note_id)
-
-    # Security check: Ensure the user owns the note (or is admin)
+    # Security check: Ensure the user owns the note (or is admin). Done before the
+    # note is loaded so a caller who is not signed in cannot tell which ids exist.
     user_id = session.get("user")
     if not user_id:
         return jsonify({"error": "Unauthorized"}), 401
@@ -186,6 +189,8 @@ def delete_note(note_id):
     current_user = find_user(user_id)
     if not current_user:
         return jsonify({"error": "Unauthorized"}), 401
+
+    note = db.get_or_404(Note, note_id)
     if note.user_id != current_user.id and current_user.role != 'admin':
         return jsonify({"success": False, "error": "Unauthorized"}), 403
 

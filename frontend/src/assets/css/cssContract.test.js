@@ -149,7 +149,6 @@ describe('focus indicators (T6c)', () => {
     // These used to set outline: none and show only a border-colour change or a faint tinted glow (--shadow-glow is
     // none). They now draw the same two-tone ring as every other input, plus the transparent outline for forced colours.
     it.each([
-        ['pages/General/History.css', ':where(.history-page) .search-bar input:focus'],
         ['pages/General/Achievements.css', '.search-box input:focus'],
         ['pages/Parent/ParentDashboard.css', '.connect-input:focus'],
         ['pages/General/JoinClassroom.css', '.join-code-input:focus'],
@@ -356,7 +355,6 @@ describe('shared class names (T1a)', () => {
         expect(readCss('pages/Parent/ParentDashboard.css')).not.toMatch(/\.section-title\b|\.activity-item\b/);
         expect(readCss('pages/General/CourseProgressTree.css')).not.toMatch(/\.modal-(card|header|actions|backdrop)\b/);
         expect(readCss('pages/General/ProjectInfo.css')).not.toMatch(/\.status-badge\b/);
-        expect(readCss('pages/General/StudentParentCode.css')).not.toMatch(/\.refresh-btn\b/);
         expect(readCss('components/common/SubmitProgressModal.css')).not.toMatch(/\.(form-title|submit-button)\b/);
         expect(readCss('index.css')).not.toMatch(/\.danger-zone-desc\b/);
     });

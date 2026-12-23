@@ -99,7 +99,8 @@ def test_timeout_is_handled_like_any_request_error(scraper, monkeypatch, capsys)
 
     monkeypatch.setattr(scraper.requests, "get", fake_get)
 
-    assert _call_fetch_json(scraper) == []
+    expected = None if scraper is course_instance_scrape else []
+    assert _call_fetch_json(scraper) == expected
     assert "too slow" in capsys.readouterr().out
 
 
@@ -175,6 +176,50 @@ def test_course_instance_scrape_reads_each_site_cookie_and_skips_a_site_without_
 
     assert seen == ["cc=1"]
     assert "OZARIA_COOKIE" in capsys.readouterr().out
+
+
+# ---- course_instances_seed.csv is never replaced by a partial export ----
+
+
+@pytest.fixture
+def instances_file(tmp_path, monkeypatch):
+    target = tmp_path / "course_instances_seed.csv"
+    target.write_text("id,classroom_id,course_id\nold,old,old\n", encoding="utf-8")
+    monkeypatch.setattr(course_instance_scrape, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(course_instance_scrape, "FILENAME", target)
+    monkeypatch.setenv("CODECOMBAT_COOKIE", "cc=1")
+    monkeypatch.setenv("OZARIA_COOKIE", "oz=1")
+    return target
+
+
+def _instance_fetch(failing_classroom=None):
+    def fetch(url, description, cookie_string):
+        if "ownerID" in url:
+            return [{"classroomID": "c1"}, {"classroomID": "c2"}]
+        if failing_classroom and f"classroomID={failing_classroom}" in url:
+            return None
+        return [{"_id": "i-" + url[-2:], "classroomID": url[-2:], "courseID": "x"}]
+
+    return fetch
+
+
+def test_a_failed_request_leaves_the_previous_export_alone(instances_file, monkeypatch, capsys):
+    monkeypatch.setattr(course_instance_scrape, "fetch_json", _instance_fetch("c2"))
+
+    with pytest.raises(SystemExit):
+        course_instance_scrape.main()
+
+    assert [r["id"] for r in _read_csv(instances_file)] == ["old"]
+    assert "left unchanged" in capsys.readouterr().out
+
+
+def test_a_complete_run_replaces_the_export(instances_file, monkeypatch):
+    monkeypatch.setattr(course_instance_scrape, "fetch_json", _instance_fetch())
+
+    course_instance_scrape.main()
+
+    assert sorted(r["classroom_id"] for r in _read_csv(instances_file)) == ["c1", "c1", "c2", "c2"]
+    assert not instances_file.with_name(instances_file.name + ".part").exists()
 
 
 # ---- 401 detection without the locals() hack ----

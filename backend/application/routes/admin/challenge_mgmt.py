@@ -5,14 +5,14 @@ from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.challenge import Challenge
 from application.services.challenge_slug import SlugRenameError, rename_challenge_slug
-from flask import request
+from flask import current_app, request
 from sqlalchemy.exc import IntegrityError
 
 from .blueprint import admin_bp
 
 
 def _reward_value(raw):
-    """Duck reward from a request payload: any finite number, fractions included.
+    """Duck reward from a request payload: any finite number from 0 up, fractions included.
 
     A missing, empty or zero value means 1. Raises ValueError for anything else.
     """
@@ -22,6 +22,8 @@ def _reward_value(raw):
         raise ValueError("value must be a number") from e
     if not math.isfinite(value):
         raise ValueError("value must be a finite number")
+    if value < 0:
+        raise ValueError("value must not be negative")
     return value
 
 
@@ -84,9 +86,10 @@ def bulk_add_challenges():
 
     try:
         db.session.commit()
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return f"Database error: {e!s}", 500
+        current_app.logger.exception("Challenge bulk save failed")
+        return "Database error.", 500
 
     return {
         "message": f"Successfully added {added_count} challenges. Skipped {skipped_count} existing or invalid entries.",
@@ -138,16 +141,17 @@ def reorder_challenges():
         chal_id = update.get("id")
         seq = update.get("sequence")
         if chal_id is not None and seq is not None:
-            chal = Challenge.query.get(chal_id)
+            chal = db.session.get(Challenge, chal_id)
             if chal:
                 chal.sequence = seq
                 updated_count += 1
 
     try:
         db.session.commit()
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return f"Database error: {e!s}", 500
+        current_app.logger.exception("Challenge bulk save failed")
+        return "Database error.", 500
 
     return {"message": f"Successfully updated sequences for {updated_count} challenges."}
 
@@ -216,7 +220,7 @@ def add_challenge():
 @admin_only
 @api_response
 def edit_challenge(id):
-    c = Challenge.query.get(id)
+    c = db.session.get(Challenge, id)
     if not c:
         return "Challenge not found", 404
 
@@ -272,7 +276,7 @@ def edit_challenge(id):
 @admin_only
 @api_response
 def delete_challenge(id):
-    c = Challenge.query.get(id)
+    c = db.session.get(Challenge, id)
     if not c:
         return "Challenge not found", 404
     db.session.delete(c)

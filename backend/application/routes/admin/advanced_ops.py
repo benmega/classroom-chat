@@ -2,6 +2,7 @@ from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.message import Message, message_classrooms, message_users
+from flask import current_app
 
 from .blueprint import admin_bp
 
@@ -28,6 +29,7 @@ def purge_history():
             "message": "History purged successfully.",
             "deleted_messages": num_messages,
         }
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return {"error": f"Failed to purge history: {e!s}"}, 500
+        current_app.logger.exception("Purging history failed")
+        return {"error": "Failed to purge history."}, 500

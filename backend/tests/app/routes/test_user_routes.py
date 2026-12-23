@@ -10,7 +10,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from application import create_app, db
@@ -23,7 +23,7 @@ from application.models.skill import Skill
 from application.models.user import User
 from application.utilities.db_helpers import RESERVED_USERNAMES
 from PIL import Image
-from tests.factories import AdminFactory, UserFactory
+from tests.factories import AdminFactory, ParentFactory, UserFactory
 from tests.image_helpers import animated_gif_bytes, jpeg_bytes, png_bytes, png_header_only
 
 # --- Authentication Tests ---
@@ -264,7 +264,7 @@ def test_edit_profile_post(client, init_db):
     db.session.refresh(sample_user)
     assert len(sample_user.skills) == 2
     assert sample_user.ip_address == "127.0.0.1"
-    assert sample_user.is_online is True
+    assert sample_user.is_online is False
 
 
 def test_edit_profile_change_password(client, init_db):
@@ -675,6 +675,46 @@ def test_search_users(client, init_db):
     assert resp.json["data"]["users"][0]["username"] == sample_user.username
 
 
+def _search(client, caller, query):
+    with client.session_transaction() as sess:
+        sess["user"] = caller.id
+    resp = client.get("/user/api/users/search", query_string={"q": query})
+    assert resp.status_code == 200
+    return [u["username"] for u in resp.json["data"]["users"]]
+
+
+def test_search_users_students_only_for_students(client, init_db):
+    caller = UserFactory()
+    student = UserFactory(_username="findme_student")
+    parent = ParentFactory(_username="findme_parent")
+    pending = UserFactory(_username="findme_pending", is_approved=False)
+    names = _search(client, caller, "findme")
+    assert names == [student.username]
+    assert parent.username not in names
+    assert pending.username not in names
+
+
+def test_search_users_admin_sees_other_roles(client, init_db):
+    admin = AdminFactory()
+    parent = ParentFactory(_username="findme_parent")
+    assert parent.username in _search(client, admin, "findme")
+
+
+def test_search_users_needs_two_characters(client, init_db):
+    caller = UserFactory()
+    UserFactory(_username="qzx")
+    assert _search(client, caller, "q") == []
+    assert _search(client, caller, "qz") == ["qzx"]
+
+
+def test_search_users_wildcards_are_literal(client, init_db):
+    caller = UserFactory()
+    UserFactory(_username="abc_def")
+    UserFactory(_username="abcxdef")
+    assert _search(client, caller, "c_d") == ["abc_def"]
+    assert _search(client, caller, "%%") == []
+
+
 def test_profile_wallpaper_upload(client, init_db):
     sample_user = UserFactory()
     # Generate a valid PNG image in memory
@@ -878,6 +918,11 @@ def test_signup_validations(client, init_db):
     # Invalid username format
     resp = client.post("/user/signup", json={"username": "Invalid User!", "password": "password123"})
     assert resp.status_code == 400
+
+    # A null or non-string value, and a body that is not an object, are 400s
+    for body in ({"username": None, "password": "password123"}, {"username": "valid_user", "password": 12345678}, {"username": 5}, ["a"]):
+        assert client.post("/user/signup", json=body).status_code == 400
+    assert client.post("/user/signup", data="null", content_type="application/json").status_code == 400
 
 
 @pytest.mark.parametrize(
@@ -1145,6 +1190,7 @@ def test_new_project_edge_cases(client, init_db):
 
     resp_no_name = client.post("/user/project/new", data={"name": ""})
     assert resp_no_name.status_code == 400
+    assert client.post("/user/project/new", data={"name": "   "}).status_code == 400
 
     # 2. Admin creating project for another student
     with client.session_transaction() as sess:
@@ -1188,6 +1234,35 @@ def test_new_project_edge_cases(client, init_db):
     # 6. GET project/new non-JSON -> redirect
     resp_get_html = client.get("/user/project/new")
     assert resp_get_html.status_code == 302
+
+
+def test_reassigning_an_approved_project_moves_its_packets(client, init_db):
+    old_owner = UserFactory(packets=1.0)
+    new_owner = UserFactory(packets=0.5)
+    admin = User(username="admin_reassigner", role="admin", is_approved=True)
+    admin.set_password("pass1234")
+    db.session.add(admin)
+    project = Project(name="Done", user_id=old_owner.id, status="approved", packets_awarded=0.25)
+    db.session.add(project)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = admin.id
+
+    resp = client.post(
+        f"/user/project/edit/{project.id}", data={"name": "Done", "student_id": new_owner.id}
+    )
+    assert resp.status_code == 200
+    resp = client.post(
+        f"/user/project/edit/{project.id}", data={"name": "Done", "student_id": new_owner.id}
+    )
+    assert resp.status_code == 200
+
+    db.session.refresh(old_owner)
+    db.session.refresh(new_owner)
+    db.session.refresh(project)
+    assert project.user_id == new_owner.id
+    assert old_owner.packets == 0.75
+    assert new_owner.packets == 0.75
 
 
 def test_edit_project_edge_cases(client, init_db):
@@ -1496,6 +1571,129 @@ def test_video_upload_uses_configured_bucket_and_region(init_db, test_app, monke
     assert mock_get_s3.return_value.upload_fileobj.call_args.args[1] == "custom-video-bucket"
     db.session.refresh(project)
     assert project.video_url.startswith("https://custom-video-bucket.s3.eu-west-1.amazonaws.com/")
+
+
+def test_video_content_type_comes_from_the_extension_not_the_client(init_db, test_app):
+    from application.routes.user_routes import start_video_upload_thread
+
+    sample_user = UserFactory()
+
+    class DummyVideoFile:
+        filename = "clip.webm"
+        content_type = "text/html"
+        def seek(self, pos): pass
+        def read(self): return b"fake video bytes"
+
+    project = Project(name="Typed", user_id=sample_user.id)
+    db.session.add(project)
+    db.session.commit()
+
+    with patch("application.routes.user_routes.threading.Thread.start", synchronous_thread_start):
+        with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+            with test_app.app_context():
+                assert start_video_upload_thread(DummyVideoFile(), sample_user, project.name, project.id)
+    extra_args = mock_get_s3.return_value.upload_fileobj.call_args.kwargs["ExtraArgs"]
+    assert extra_args["ContentType"] == "video/webm"
+
+
+@pytest.mark.parametrize(("name", "slug"), [("Robot Arm", "robot-arm"), ("!!!", "video")])
+def test_video_key_is_per_project_not_per_name_or_uploader(init_db, test_app, name, slug):
+    from application.routes.user_routes import start_video_upload_thread
+
+    sample_user = UserFactory()
+
+    class DummyVideoFile:
+        filename = "demo.mp4"
+        content_type = "video/mp4"
+        def seek(self, pos): pass
+        def read(self): return b"fake video bytes"
+
+    projects = [Project(name=name, user_id=sample_user.id) for _ in range(2)]
+    db.session.add_all(projects)
+    db.session.commit()
+
+    keys = []
+    with patch("application.routes.user_routes.threading.Thread.start", synchronous_thread_start):
+        with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+            with test_app.app_context():
+                for project in projects:
+                    start_video_upload_thread(DummyVideoFile(), sample_user, project.name, project.id)
+                    keys.append(mock_get_s3.return_value.upload_fileobj.call_args.args[2])
+
+    assert keys == [f"projects/{p.id}/{slug}.mp4" for p in projects]
+    assert len(set(keys)) == 2
+    for project in projects:
+        db.session.refresh(project)
+        assert project.video_url.endswith(f"/projects/{project.id}/{slug}.mp4")
+
+
+class _DummyVideo:
+    filename = "demo.mp4"
+    content_type = "video/mp4"
+
+    def seek(self, pos): pass
+
+    def read(self): return b"fake video bytes"
+
+
+def _read_project(project_id):
+    return db.session.query(Project).filter_by(id=project_id).populate_existing().one()
+
+
+def _upload_video(test_app, user, project, s3_client):
+    from application.routes.user_routes import start_video_upload_thread
+
+    # Capture the status the request leaves behind, before the background thread runs
+    seen = {}
+    project_id, project_name = project.id, project.name
+
+    def start_after_recording(thread):
+        seen["before_thread"] = _read_project(project_id).video_status
+        thread.run()
+
+    with patch("application.routes.user_routes.threading.Thread.start", start_after_recording):
+        with patch("application.routes.user_routes.get_s3_client", return_value=s3_client):
+            with test_app.app_context():
+                assert start_video_upload_thread(_DummyVideo(), user, project_name, project_id) is True
+    return seen["before_thread"], _read_project(project_id)
+
+
+def _project_for_upload():
+    user = UserFactory()
+    project = Project(name="Status Proj", user_id=user.id)
+    db.session.add(project)
+    db.session.commit()
+    return user, project
+
+
+def test_video_status_is_processing_until_the_upload_succeeds(init_db, test_app):
+    user, project = _project_for_upload()
+
+    before_thread, project = _upload_video(test_app, user, project, MagicMock())
+
+    assert before_thread == "processing"
+    assert project.video_status is None
+    assert project.video_url
+
+
+def test_video_status_is_failed_when_the_upload_raises(init_db, test_app):
+    user, project = _project_for_upload()
+    s3 = MagicMock()
+    s3.upload_fileobj.side_effect = RuntimeError("expired credentials")
+
+    _, project = _upload_video(test_app, user, project, s3)
+
+    assert project.video_status == "failed"
+    assert project.video_url is None
+    assert project.to_dict()["video_status"] == "failed"
+
+
+def test_video_status_is_failed_without_an_s3_client(init_db, test_app):
+    user, project = _project_for_upload()
+
+    _, project = _upload_video(test_app, user, project, None)
+
+    assert project.video_status == "failed"
 
 
 def test_new_and_edit_project_video_upload(client, init_db):
@@ -1864,15 +2062,90 @@ def test_edit_profile_form_failed_commit_drops_the_new_file_and_keeps_the_old(cl
     assert _files(folder) == ["old.png"]
 
 
-def test_edit_profile_form_for_a_deleted_user_is_a_500_not_a_crash(client, init_db, upload_dir):
+def test_edit_profile_for_a_deleted_user_is_a_401_and_clears_the_session(client, init_db, upload_dir):
     with client.session_transaction() as sess:
         sess["user"] = 999999
 
     resp = _post_profile_form(client, bio="hello")
 
-    assert resp.status_code == 500
-    assert resp.json["status"] == "error"
-    assert resp.json["error"] == "An error occurred while updating the profile."
+    assert resp.status_code == 401
+    with client.session_transaction() as sess:
+        assert "user" not in sess
+
+    with client.session_transaction() as sess:
+        sess["user"] = 999999
+    assert client.get("/user/edit_profile", headers={"Accept": "application/json"}).status_code == 401
+
+
+def test_edit_profile_malformed_json_is_a_400(client, init_db, sample_user):
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    resp = client.post(
+        "/user/edit_profile", data='{"bio": ', content_type="application/json",
+        headers={"Accept": "application/json"},
+    )
+
+    assert resp.status_code == 400
+
+
+def test_edit_profile_skills_under_either_key_in_either_body(client, init_db, sample_user):
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+    headers = {"Accept": "application/json"}
+
+    client.post("/user/edit_profile", json={"skills[]": ["Python", "Go"]}, headers=headers)
+    db.session.refresh(sample_user)
+    assert sorted(s.name for s in sample_user.skills) == ["Go", "Python"]
+
+    client.post("/user/edit_profile", data={"skills": ["Rust"]}, headers=headers)
+    db.session.refresh(sample_user)
+    assert [s.name for s in sample_user.skills] == ["Rust"]
+
+
+@pytest.mark.parametrize("bad", ["python", 5, {"a": 1}, [1, 2]])
+def test_edit_profile_skills_that_are_not_a_list_of_names_change_nothing(client, init_db, sample_user, bad):
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+    headers = {"Accept": "application/json"}
+    client.post("/user/edit_profile", json={"skills": ["Python"]}, headers=headers)
+
+    resp = client.post("/user/edit_profile", json={"skills": bad}, headers=headers)
+
+    assert resp.status_code == 400
+    db.session.refresh(sample_user)
+    assert [s.name for s in sample_user.skills] == ["Python"]
+
+
+def test_edit_profile_ignores_the_online_flag(client, init_db, sample_user):
+    sample_user.is_online = False
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+
+    client.post("/user/edit_profile", json={"is_online": True}, headers={"Accept": "application/json"})
+
+    db.session.refresh(sample_user)
+    assert sample_user.is_online is False
+
+
+def test_json_login_with_a_missing_field_is_a_400(client, init_db):
+    resp = client.post("/user/login", json={"username": "someone", "password": ""})
+
+    assert resp.status_code == 400
+    assert resp.get_json()["error"] == "Username and password are required."
+
+
+def test_user_search_treats_wildcards_as_text(client, init_db, sample_user):
+    UserFactory(username="alpha_beta_x", nickname="Alpha")
+    UserFactory(username="alphaXbeta_x", nickname="Other")
+    _login(client, sample_user)
+
+    def names(q):
+        return {u["username"] for u in client.get("/user/api/users/search", query_string={"q": q}).get_json()["data"]["users"]}
+
+    assert names("%") == set()
+    assert names("a_b") == {"alpha_beta_x"}
 
 
 # project images
@@ -1894,6 +2167,92 @@ def test_new_project_image_is_validated_and_stored_under_its_real_type(client, i
     assert match
     with Image.open(upload_dir / "projects" / match.group(1)) as stored:
         assert stored.format == "PNG"
+
+
+def test_new_project_failed_commit_drops_the_new_image_and_answers_500(client, init_db, upload_dir):
+    from sqlalchemy.exc import OperationalError
+
+    user = UserFactory()
+    _login(client, user)
+
+    with patch("application.extensions.db.session.commit", side_effect=OperationalError("x", {}, Exception("locked"))):
+        resp = client.post(
+            "/user/project/new",
+            data={"name": "Locked", "project_image": (BytesIO(png_bytes()), "shot.png")},
+            content_type="multipart/form-data",
+        )
+
+    assert resp.status_code == 500
+    assert _files(upload_dir / "projects") == []
+    assert Project.query.filter_by(name="Locked").first() is None
+
+
+def test_edit_project_failed_commit_drops_the_new_image_and_keeps_the_old(client, init_db, upload_dir):
+    from sqlalchemy.exc import OperationalError
+
+    user = UserFactory()
+    project = Project(name="Keep", user_id=user.id, image_url="/static/images/old.png")
+    db.session.add(project)
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.extensions.db.session.commit", side_effect=OperationalError("x", {}, Exception("locked"))):
+        resp = client.post(
+            f"/user/project/edit/{project.id}",
+            data={"name": "Keep", "project_image": (BytesIO(png_bytes()), "shot.png")},
+            content_type="multipart/form-data",
+        )
+
+    assert resp.status_code == 500
+    assert _files(upload_dir / "projects") == []
+
+
+def test_new_project_survives_a_failing_achievement_check(client, init_db):
+    user = UserFactory()
+    _login(client, user)
+
+    with patch("application.services.achievement_engine.evaluate_user", side_effect=RuntimeError("locked")):
+        resp = client.post("/user/project/new", data={"name": "Saved Anyway"}, content_type="multipart/form-data")
+
+    assert resp.status_code == 200
+    assert Project.query.filter_by(name="Saved Anyway").count() == 1
+
+
+def test_video_stream_failure_removes_the_partial_temp_file(init_db, test_app):
+    import os
+    import tempfile
+
+    from application.routes.user_routes import start_video_upload_thread
+
+    sample_user = UserFactory()
+    seen = []
+    real_ntf = tempfile.NamedTemporaryFile
+
+    def recording_ntf(*args, **kwargs):
+        handle = real_ntf(*args, **kwargs)
+        seen.append(handle.name)
+        return handle
+
+    class BrokenVideoFile:
+        filename = "demo.mp4"
+        content_type = "video/mp4"
+        calls = 0
+
+        def seek(self, pos):
+            pass
+
+        def read(self, size=-1):
+            BrokenVideoFile.calls += 1
+            if BrokenVideoFile.calls > 1:
+                raise OSError("connection lost")
+            return b"partial"
+
+    with patch("application.routes.user_routes.tempfile.NamedTemporaryFile", recording_ntf), test_app.app_context():
+        with pytest.raises(OSError, match="connection lost"):
+            start_video_upload_thread(BrokenVideoFile(), sample_user, "Proj", 1)
+
+    assert len(seen) == 1
+    assert not os.path.exists(seen[0])
 
 
 def test_new_project_image_is_shrunk_to_1600_pixels(client, init_db, upload_dir):
@@ -2050,6 +2409,86 @@ def test_a_cleanup_failure_never_blocks_deleting_a_project(client, init_db, uplo
     assert db.session.get(Project, project_id) is None
 
 
+VIDEO_BUCKET_URL = "https://youtube-upload-source-classroom-chat.s3.ap-southeast-1.amazonaws.com/projects/7/demo.mp4"
+
+
+def test_deleting_a_project_removes_its_s3_video(client, test_app, init_db):
+    user = UserFactory()
+    project = Project(name="Video", user_id=user.id, video_url=VIDEO_BUCKET_URL)
+    db.session.add(project)
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        resp = client.post(f"/user/project/edit/{project.id}", data={"action": "delete"})
+
+    assert resp.status_code == 200
+    mock_get_s3.return_value.delete_object.assert_called_once_with(
+        Bucket=test_app.config["S3_UPLOAD_BUCKET"], Key="projects/7/demo.mp4"
+    )
+
+
+def test_deleting_a_project_keeps_an_s3_video_another_project_uses(client, init_db):
+    user = UserFactory()
+    mine = Project(name="Mine", user_id=user.id, video_url=VIDEO_BUCKET_URL)
+    other = Project(name="Other", user_id=user.id, video_url=VIDEO_BUCKET_URL)
+    db.session.add_all([mine, other])
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        resp = client.post(f"/user/project/edit/{mine.id}", data={"action": "delete"})
+
+    assert resp.status_code == 200
+    mock_get_s3.return_value.delete_object.assert_not_called()
+
+
+@pytest.mark.parametrize("video_url", ["https://youtu.be/abc", "https://example.com/projects/1/x.mp4", None, ""])
+def test_deleting_a_project_ignores_videos_outside_the_upload_bucket(client, init_db, video_url):
+    user = UserFactory()
+    project = Project(name="Elsewhere", user_id=user.id, video_url=video_url)
+    db.session.add(project)
+    db.session.commit()
+    _login(client, user)
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        resp = client.post(f"/user/project/edit/{project.id}", data={"action": "delete"})
+
+    assert resp.status_code == 200
+    mock_get_s3.assert_not_called()
+
+
+def test_an_s3_failure_never_blocks_deleting_a_project(client, init_db):
+    user = UserFactory()
+    project = Project(name="Stuck Video", user_id=user.id, video_url=VIDEO_BUCKET_URL)
+    db.session.add(project)
+    db.session.commit()
+    project_id = project.id
+    _login(client, user)
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        mock_get_s3.return_value.delete_object.side_effect = RuntimeError("boom")
+        resp = client.post(f"/user/project/edit/{project_id}", data={"action": "delete"})
+
+    assert resp.status_code == 200
+    assert db.session.get(Project, project_id) is None
+
+
+def test_a_video_uploaded_for_a_deleted_project_is_removed_from_s3(init_db, test_app, tmp_path):
+    from application.routes.user_routes import _do_s3_upload
+
+    video = tmp_path / "demo.mp4"
+    video.write_bytes(b"fake video bytes")
+
+    with patch("application.routes.user_routes.get_s3_client") as mock_get_s3:
+        _do_s3_upload(test_app, str(video), "demo.mp4", "video/mp4", "Gone", 987654)
+
+    mock_get_s3.return_value.upload_fileobj.assert_called_once()
+    mock_get_s3.return_value.delete_object.assert_called_once_with(
+        Bucket=test_app.config["S3_UPLOAD_BUCKET"], Key="projects/987654/gone.mp4"
+    )
+
+
 def test_replacing_a_project_image_removes_the_old_file(client, init_db, upload_dir):
     user = UserFactory()
     _make_stored(upload_dir / "projects", "a" * 32 + ".png")
@@ -2147,3 +2586,35 @@ def test_edit_project_upload_video_action_preserves_metadata(client, init_db):
     assert project.video_url is not None
     assert project.video_url.endswith(".mp4")
 
+
+
+def test_edit_project_requires_a_name(client, init_db):
+    owner = UserFactory()
+    project = Project(name="Keep Me", user_id=owner.id)
+    db.session.add(project)
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = owner.id
+
+    for data in ({"description": "no name"}, {"name": "   ", "description": "blank"}):
+        resp = client.post(f"/user/project/edit/{project.id}", data=data)
+        assert resp.status_code == 400
+
+    db.session.refresh(project)
+    assert project.name == "Keep Me"
+
+
+def test_profile_save_records_the_peer_address_not_the_forwarded_header(client, init_db):
+    user = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    client.post(
+        "/user/edit_profile",
+        data={"bio": "hi"},
+        headers={"X-Forwarded-For": "1.2.3.4, 5.6.7.8"},
+        environ_overrides={"REMOTE_ADDR": "9.9.9.9"},
+    )
+
+    db.session.refresh(user)
+    assert user.ip_address == "9.9.9.9"

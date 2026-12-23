@@ -125,6 +125,32 @@ def test_production_allows_an_unset_webhook_secret(load_config, production_env, 
     load_config()
 
 
+@pytest.mark.parametrize("value", [None, "", "prod", "Staging"])
+def test_unset_or_unknown_flask_env_is_production(load_config, monkeypatch, value):
+    monkeypatch.delenv("FLASK_ENV", raising=False)
+    if value is not None:
+        monkeypatch.setenv("FLASK_ENV", value)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
+
+    with pytest.raises(RuntimeError, match="SECRET_KEY must be set"):
+        load_config()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(None, "production"), ("", "production"), ("DEVELOPMENT", "development"), (" testing ", "testing"), ("production", "production"), ("x", "production")],
+)
+def test_flask_env_names_only_explicit_non_production_environments(load_config, monkeypatch, value, expected):
+    monkeypatch.setenv("SECRET_KEY", "k" * 64)
+    monkeypatch.setenv("ADMIN_PASSWORD", "p" * 64)
+    monkeypatch.delenv("FLASK_ENV", raising=False)
+    if value is not None:
+        monkeypatch.setenv("FLASK_ENV", value)
+
+    assert load_config().flask_env() == expected
+
+
 def test_development_allows_placeholder_secrets(load_config, monkeypatch):
     monkeypatch.setenv("FLASK_ENV", "development")
     monkeypatch.setenv("SECRET_KEY", "change_me")

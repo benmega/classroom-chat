@@ -525,6 +525,35 @@ def test_update_cannot_change_the_id_or_created_at_of_a_challenge(admin_client):
     assert db.session.get(Challenge, row_id).name == "after"
 
 
+@pytest.mark.parametrize("raw", ["NaN", "Infinity", "-Infinity"])
+def test_create_and_update_reject_non_finite_numbers(admin_client, raw):
+    row = ChallengeFactory(value=2)
+    row_id = row.id
+    headers = {"Content-Type": "application/json"}
+
+    resp = admin_client.put(f"{BASE}/challenge/{row_id}", data='{"value": %s}' % raw, headers=headers)
+    assert resp.status_code == 400
+    assert "finite" in resp.json["error"]
+    resp = admin_client.post(
+        f"{BASE}/challenge", data='{"name": "n", "slug": "s", "value": %s}' % raw, headers=headers
+    )
+    assert resp.status_code == 400
+    db.session.expire_all()
+    assert db.session.get(Challenge, row_id).value == 2
+
+
+def test_create_and_update_reject_a_negative_challenge_reward(admin_client):
+    row = ChallengeFactory(value=2)
+    row_id = row.id
+
+    resp = admin_client.put(f"{BASE}/challenge/{row_id}", json={"value": -1})
+    assert resp.status_code == 400
+    resp = admin_client.post(f"{BASE}/challenge", json={"name": "n", "slug": "neg", "value": -1})
+    assert resp.status_code == 400
+    db.session.expire_all()
+    assert db.session.get(Challenge, row_id).value == 2
+
+
 @pytest.mark.parametrize("kwargs", [{"data": "not json", "content_type": "application/json"}, {"json": None}, {"json": [1, 2]}, {"data": "x=1"}])
 def test_create_and_update_require_a_json_object(admin_client, kwargs):
     row = ChallengeFactory()
@@ -657,6 +686,30 @@ def test_update_rejects_unparseable_dates(admin_client, value):
     resp = admin_client.put(f"{BASE}/message/{row.id}", json={"edited_at": value})
     assert resp.status_code == 400
     assert "edited_at" in resp.json["error"]
+
+
+@pytest.mark.parametrize("value", ["abc", "", True, [1], float("nan"), float("inf")])
+def test_update_rejects_non_numeric_values_for_double_columns(admin_client, value):
+    user = UserFactory(duck_balance=5)
+    resp = admin_client.put(f"{BASE}/user/{user.id}", json={"duck_balance": value})
+    assert resp.status_code == 400
+    assert "duck_balance" in resp.json["error"]
+    db.session.expire_all()
+    assert db.session.get(User, user.id).duck_balance == 5
+
+
+def test_update_stores_numbers_for_double_columns(admin_client):
+    user = UserFactory(duck_balance=5)
+    resp = admin_client.put(f"{BASE}/user/{user.id}", json={"duck_balance": 7.5})
+    assert resp.status_code == 200
+    db.session.expire_all()
+    assert db.session.get(User, user.id).duck_balance == 7.5
+
+
+def test_create_rejects_non_numeric_values_for_double_columns(admin_client):
+    resp = admin_client.post(f"{BASE}/user", json={"duck_balance": "abc"})
+    assert resp.status_code == 400
+    assert "duck_balance" in resp.json["error"]
 
 
 def test_create_parses_datetime_strings(admin_client):

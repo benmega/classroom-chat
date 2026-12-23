@@ -40,6 +40,8 @@ const AdminAssignProject = () => {
     const [userSearchQuery, setUserSearchQuery] = useState('');
     const [userSearchResults, setUserSearchResults] = useState([]);
     const [isSearchingUsers, setIsSearchingUsers] = useState(false);
+    // Outcome of the last finished search: { query, failed }
+    const [searchOutcome, setSearchOutcome] = useState(null);
     const [selectedUser, setSelectedUser] = useState(null);
 
     useEffect(() => {
@@ -61,22 +63,31 @@ const AdminAssignProject = () => {
     // User Search Effect
     useEffect(() => {
         if (userSearchQuery.trim().length >= 2) {
+            // A response only counts while this effect is still the current one.
+            let stale = false;
             const delayDebounceFn = setTimeout(async () => {
                 setIsSearchingUsers(true);
                 try {
-                    const response = await client.get(`/api/admin/users?search=${encodeURIComponent(userSearchQuery)}&per_page=10`);
-                    if (response.data.users) {
-                        setUserSearchResults(response.data.users);
-                    }
+                    const response = await client.get(`/api/admin/users?role=student&search=${encodeURIComponent(userSearchQuery)}&per_page=10`);
+                    if (stale) return;
+                    setUserSearchResults(response.data.users || []);
+                    setSearchOutcome({ query: userSearchQuery, failed: false });
                 } catch {
-                    // Ignore search errors
+                    if (stale) return;
+                    setUserSearchResults([]);
+                    setSearchOutcome({ query: userSearchQuery, failed: true });
                 } finally {
-                    setIsSearchingUsers(false);
+                    if (!stale) setIsSearchingUsers(false);
                 }
             }, 300);
-            return () => clearTimeout(delayDebounceFn);
+            return () => {
+                stale = true;
+                clearTimeout(delayDebounceFn);
+            };
         } else {
             setUserSearchResults([]);
+            setSearchOutcome(null);
+            setIsSearchingUsers(false);
         }
     }, [userSearchQuery]);
 
@@ -93,10 +104,12 @@ const AdminAssignProject = () => {
     const handleAssignProject = async (e) => {
         e.preventDefault();
         if (!selectedUser) {
+            setActiveTab('core');
             toast.error('Please select a student.');
             return;
         }
         if (!assignForm.name.trim()) {
+            setActiveTab('core');
             toast.error('Project Name is required.');
             return;
         }
@@ -106,7 +119,7 @@ const AdminAssignProject = () => {
             const payload = { ...assignForm, user_id: selectedUser.id };
             const response = await client.post('/api/admin/assign-project', payload);
             if (response.data.status === 'success') {
-                
+                toast.success(`Project assigned to ${selectedUser.nickname || selectedUser.username}.`);
                 navigate('/admin/to-review');
             }
         } catch (error) {
@@ -181,6 +194,14 @@ const AdminAssignProject = () => {
                                                                 <span>{u.nickname} ({u.username}) - #{u.id}</span>
                                                             </div>
                                                         ))}
+                                                    </div>
+                                                )}
+                                                {searchOutcome && !isSearchingUsers && userSearchResults.length === 0
+                                                    && searchOutcome.query === userSearchQuery && (
+                                                    <div className="search-results-dropdown aap-dropdown" role="status">
+                                                        <div className="search-result-item">
+                                                            {searchOutcome.failed ? 'Search failed' : 'No students found'}
+                                                        </div>
                                                     </div>
                                                 )}
                                             </>
@@ -338,7 +359,7 @@ const AdminAssignProject = () => {
                                         value={assignForm.code_snippet} 
                                         onChange={handleInputChange} 
                                         className="form-control code-editor h-full"
-                                        placeholder="def my_awesome_logic():\n    pass"
+                                        placeholder={'def my_awesome_logic():\n    pass'}
                                     />
                                 </section>
                             )}

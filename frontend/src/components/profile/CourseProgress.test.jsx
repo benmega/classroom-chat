@@ -63,6 +63,48 @@ describe('CourseProgress', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/course-progress/student1', { state: { target, highlightCourseName: 'CS1' } });
     });
 
+    it('lists in-progress courses of later tracks before completed earlier ones', () => {
+        const target = {
+            slug: 'student1',
+            cc_levels: 30,
+            oz_levels: 2,
+            course_progress: {
+                codecombat: {
+                    breakdown: [
+                        { course_name: 'Done 1', levels_completed: 10, levels_total: 10 },
+                        { course_name: 'Done 2', levels_completed: 10, levels_total: 10 },
+                        { course_name: 'Done 3', levels_completed: 10, levels_total: 10 }
+                    ]
+                },
+                ozaria: {
+                    breakdown: [
+                        { course_name: 'Ozaria Active', course_id: 'ozaria-1', levels_completed: 2, levels_total: 5 }
+                    ]
+                }
+            }
+        };
+
+        render(<CourseProgress target={target} />, { wrapper: MemoryRouter });
+
+        expect(screen.getByText('Ozaria Active')).toBeInTheDocument();
+        expect(screen.getByText('Done 1')).toBeInTheDocument();
+        expect(screen.getByText('Done 2')).toBeInTheDocument();
+        expect(screen.queryByText('Done 3')).not.toBeInTheDocument();
+    });
+
+    it('opens the submit page, not the tree, when Enter is pressed on the submit link', () => {
+        const target = { slug: 'student1', cc_levels: 5, oz_levels: 0, course_progress: null };
+
+        render(<CourseProgress target={target} />, { wrapper: MemoryRouter });
+
+        const submit = screen.getByTitle('Submit Challenge');
+        expect(fireEvent.keyDown(submit, { key: 'Enter' })).toBe(true);
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(screen.getByTitle('View Detailed Tree'), { key: 'Enter' });
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+
     it('handles parent view navigation', () => {
         const target = {
             slug: 'student1',
@@ -81,6 +123,15 @@ describe('CourseProgress', () => {
 
         const header = screen.getByTitle('View Detailed Tree');
         fireEvent.click(header);
+        expect(mockNavigate).toHaveBeenCalledWith('/parent/course-progress/student1', { state: { target, highlightCourseName: null } });
+    });
+
+    it('falls back to the student id in parent view when the target has no slug', () => {
+        const target = { cc_levels: 5, course_progress: { codecombat: { breakdown: [{ course_name: 'CS1', levels_completed: 5, levels_total: 10 }] } } };
+
+        render(<CourseProgress target={target} isParentView={true} studentId="123" />, { wrapper: MemoryRouter });
+
+        fireEvent.click(screen.getByTitle('View Detailed Tree'));
         expect(mockNavigate).toHaveBeenCalledWith('/parent/course-progress/123', { state: { target, highlightCourseName: null } });
     });
 

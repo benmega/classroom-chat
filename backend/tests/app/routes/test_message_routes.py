@@ -403,9 +403,25 @@ def test_deleting_a_message_announces_it_to_everyone(client, init_db, sample_use
 
     assert resp.status_code == 200
     payload = {"message_id": msg_id}
-    emit.assert_any_call("message_deleted", payload, room=f"classroom:{GLOBAL_CLASSROOM_ID}")
-    emit.assert_any_call("message_deleted", payload)
-    assert emit.call_count == 2
+    emit.assert_called_once_with("message_deleted", payload, room=f"classroom:{GLOBAL_CLASSROOM_ID}")
+
+
+def test_deleting_a_targeted_message_announces_it_only_to_its_audience(client, init_db, sample_user):
+    other = UserFactory()
+    msg = Message(user_id=sample_user.id, content="psst", is_global=False)
+    msg.target_users.append(other)
+    db.session.add(msg)
+    db.session.commit()
+    msg_id = msg.id
+    rooms = {f"user:{sample_user.id}", f"user:{other.id}"}
+    _login(client, sample_user)
+
+    with patch.object(socketio, "emit") as emit:
+        resp = client.delete(f"/message/delete_message/{msg_id}")
+
+    assert resp.status_code == 200
+    assert {call.kwargs["room"] for call in emit.call_args_list} == rooms
+    assert emit.call_count == len(rooms)
 
 
 def test_delete_message_requires_login(client, init_db, sample_user):

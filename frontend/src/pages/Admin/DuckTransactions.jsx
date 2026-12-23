@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { 
     Search, 
@@ -53,9 +53,13 @@ const DuckTransactions = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing] = useState(false);
     const [searchTerm, setSearchTerm] = useState(searchParam);
+    // Answers can arrive out of order; only the latest request may fill the table
+    const latestRequestRef = useRef(0);
 
     const fetchTransactions = async (pageVal = pageParam, typeVal = typeParam, searchVal = searchParam, dateVal = dateParam, currencyVal = currencyParam) => {
-
+        const requestId = ++latestRequestRef.current;
+        const isLatest = () => requestId === latestRequestRef.current;
+        setIsLoading(true);
         try {
             const response = await client.get('/api/admin/transactions', {
                 params: {
@@ -68,6 +72,7 @@ const DuckTransactions = () => {
                     tz_offset: new Date().getTimezoneOffset()
                 }
             });
+            if (!isLatest()) return;
             if (response.data.status === 'success') {
                 setTransactions(response.data.data.transactions);
                 setTotal(response.data.data.total);
@@ -76,16 +81,18 @@ const DuckTransactions = () => {
                 toast.error('Failed to load transactions.');
             }
         } catch (error) {
+            if (!isLatest()) return;
             console.error('Error fetching transactions:', error);
             toast.error(getErrorMessage(error, 'Failed to load transactions.'));
         } finally {
-            setIsLoading(false);
-            
+            if (isLatest()) setIsLoading(false);
         }
     };
 
     useEffect(() => {
         fetchTransactions(pageParam, typeParam, searchParam, dateParam, currencyParam);
+        const latestRequest = latestRequestRef;
+        return () => { latestRequest.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pageParam, typeParam, searchParam, dateParam, currencyParam]);
 

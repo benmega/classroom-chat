@@ -461,11 +461,14 @@ describe('useAdminUserDashboard', () => {
         const { result } = renderHook(() => useAdminUserDashboard(1));
         await act(async () => { await new Promise(r => setTimeout(r, 10)); });
 
+        client.get.mockClear();
         await act(async () => {
             await result.current.handleApproveUser();
         });
 
-        
+        expect(client.post).toHaveBeenCalledWith('/api/admin/approve_user/1');
+        expect(client.get).toHaveBeenCalledTimes(1);
+        expect(result.current.formLoading).toBe(false);
     });
 
     it('rejects user', async () => {
@@ -547,6 +550,59 @@ describe('useAdminUserDashboard', () => {
         expect(client.put).toHaveBeenCalledWith('/api/admin/user/1', { nickname: 'newnick', active_track: 'gd' });
         
         expect(result.current.user.nickname).toBe('newnick');
+    });
+
+    it('resolves handleUpdateUser to the saved user, or null when the save fails', async () => {
+        client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student' } } });
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        client.put.mockResolvedValueOnce({ data: { message: 'ok', user: { id: 1, nickname: 'n' } } });
+        let saved;
+        await act(async () => { saved = await result.current.handleUpdateUser({ nickname: 'n' }); });
+        expect(saved).toEqual({ id: 1, nickname: 'n' });
+
+        client.put.mockRejectedValueOnce(new Error('boom'));
+        await act(async () => { saved = await result.current.handleUpdateUser({ nickname: 'x' }); });
+        expect(saved).toBeNull();
+    });
+
+    it('refreshes after an action without the skeleton and stays on the page when the refresh fails', async () => {
+        client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student' } } });
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+        expect(result.current.isLoading).toBe(false);
+
+        client.get.mockRejectedValue(new Error('offline'));
+        await act(async () => { await result.current.handleApproveUser(); });
+
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.user).toEqual({ id: 1, role: 'student' });
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledWith('Failed to refresh user details.');
+    });
+
+    it('confirms a saved profile', async () => {
+        client.get.mockResolvedValue({ data: { user: { id: 1, role: 'student', nickname: 'oldnick' } } });
+        client.put.mockResolvedValueOnce({ data: { message: 'ok', user: { id: 1, nickname: 'newnick' } } });
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        await act(async () => { await result.current.handleUpdateUser({ nickname: 'newnick' }); });
+
+        expect(toast.success).toHaveBeenCalledWith('Saved');
+    });
+
+    it('flags a failed account directory load instead of showing an empty one', async () => {
+        client.get.mockImplementation((url) => (url.includes('/api/admin/users?')
+            ? Promise.reject(new Error('Network Error'))
+            : Promise.resolve({ data: { user: { id: 1, role: 'student' } } })));
+        const { result } = renderHook(() => useAdminUserDashboard(1));
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        expect(result.current.allUsersFailed).toBe(true);
+        expect(toast.error).toHaveBeenCalledWith('Failed to load accounts.');
     });
 
     it.each([

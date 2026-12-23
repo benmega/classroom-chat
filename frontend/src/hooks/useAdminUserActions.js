@@ -48,7 +48,7 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
 
     const inFlight = useRef(false);
 
-    const submit = async (errors, request, fallback, onSuccess) => {
+    const submit = async (errors, request, fallback, done, onSuccess) => {
         if (inFlight.current) return false;
         if (Object.keys(errors).length > 0) {
             reportInvalid(errors);
@@ -62,6 +62,7 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
             const response = await request();
             if (response.data?.success) {
                 invalidateUserCaches();
+                toast.success(done);
                 onSuccess?.();
                 return true;
             }
@@ -78,7 +79,8 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
 
     const createUser = (formData, onSuccess) => {
         const username = formData.get('username')?.trim() || '';
-        const password = formData.get('password')?.trim() || '';
+        // As typed, like the reset and the login: the person signing in types it as given
+        const password = formData.get('password') || '';
         const role = formData.get('role')?.trim() || 'student';
         formData.set('username', username);
         formData.set('password', password);
@@ -87,12 +89,12 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
         const errors = {};
         const usernameError = validateUsername(username);
         if (usernameError) errors.username = usernameError;
-        if (!password) errors.password = 'Initial password is required';
+        if (!password.trim()) errors.password = 'Initial password is required';
         if (!['student', 'parent', 'observer', 'admin'].includes(role)) {
             errors.role = 'Invalid role';
         }
 
-        return submit(errors, () => client.post('/api/admin/create_user', formData), 'Failed to create user.', onSuccess);
+        return submit(errors, () => client.post('/api/admin/create_user', formData), 'Failed to create user.', 'User created.', onSuccess);
     };
 
     const adjustDucks = (formData, onSuccess) => {
@@ -101,6 +103,7 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
             amountError ? { amount: amountError } : {},
             () => client.post('/api/admin/adjust_ducks', formData),
             'Failed to adjust ducks.',
+            'Ducks adjusted.',
             onSuccess
         );
     };
@@ -111,6 +114,7 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
             amountError ? { amount: amountError } : {},
             () => client.post('/api/admin/adjust_packets', formData),
             'Failed to adjust packets.',
+            'Packets adjusted.',
             onSuccess
         );
     };
@@ -119,6 +123,7 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
         validatePasswordPair(new_password, confirm_password),
         () => client.post('/api/admin/reset_password', { username, new_password }),
         'Failed to reset password.',
+        'Password reset.',
         onSuccess
     );
 
@@ -131,6 +136,7 @@ export const useAdminUserActions = ({ setFormLoading = () => {}, setFormErrors }
             const response = await client.post('/api/admin/remove_user', formData);
             if (response.data?.success) {
                 invalidateUserCaches();
+                toast.success('User removed.');
                 onSuccess?.();
                 return true;
             }

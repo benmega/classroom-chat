@@ -160,8 +160,42 @@ describe('useProjectManagement', () => {
 
         client.get.mockRejectedValue(new Error('Network Error'));
         const broken = await mountProject();
-        expect(broken.result.current.error).toBeNull();
-        expect(toast.error).toHaveBeenCalledWith('Failed to load project details.');
+        expect(broken.result.current.error).toBe('load_failed');
+        consoleError.mockRestore();
+    });
+
+    it('retries a failed load and shows the project once it arrives', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        client.get.mockRejectedValue(new Error('Network Error'));
+        const { result } = await mountProject();
+        expect(result.current.error).toBe('load_failed');
+
+        serveProject();
+        await act(async () => {
+            result.current.retryLoad();
+            await new Promise(r => setTimeout(r, 10));
+        });
+
+        expect(result.current.error).toBeNull();
+        expect(result.current.projectData.name).toBe('Proj 1');
+        consoleError.mockRestore();
+    });
+
+    it('still loads the project when only the templates fail', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        client.get.mockImplementation((url) => {
+            if (url === '/api/project-templates') return Promise.reject(new Error('down'));
+            if (url === '/user/project/edit/1') {
+                return Promise.resolve({ data: { status: 'success', data: { project: { name: 'Proj 1', user_id: '2' } } } });
+            }
+            return Promise.resolve({ data: { data: { students: [] } } });
+        });
+
+        const { result } = await mountProject();
+
+        expect(result.current.error).toBeNull();
+        expect(result.current.projectData.name).toBe('Proj 1');
+        expect(toast.error).toHaveBeenCalledWith('Failed to load project templates.');
         consoleError.mockRestore();
     });
 
@@ -257,6 +291,41 @@ describe('useProjectManagement', () => {
 
         expect(extractVideoThumbnail).toHaveBeenCalledWith(file);
         expect(toast.success).toHaveBeenCalledWith('Generated thumbnail from video!');
+    });
+
+    it('drops the cover made from a video when the video is removed', async () => {
+        client.get.mockResolvedValue(null);
+        const { result } = renderHook(() => useProjectManagement());
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        const file = new File([''], 'vid.mp4', { type: 'video/mp4' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_video', files: [file] } });
+        });
+        expect(result.current.imagePreview).toBe('blob:url');
+
+        act(() => { result.current.clearProjectVideo(); });
+
+        expect(result.current.projectVideo).toBeNull();
+        expect(result.current.imagePreview).toBeNull();
+    });
+
+    it('keeps a cover the student picked when the video is removed', async () => {
+        client.get.mockResolvedValue(null);
+        const { result } = renderHook(() => useProjectManagement());
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+
+        const image = new File([''], 'cover.png', { type: 'image/png' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_image', files: [image] } });
+        });
+        const video = new File([''], 'vid.mp4', { type: 'video/mp4' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_video', files: [video] } });
+        });
+        act(() => { result.current.clearProjectVideo(); });
+
+        expect(result.current.imagePreview).toBe('blob:url');
     });
 
     it('handles recorded video and triggers immediate download', async () => {
@@ -389,6 +458,67 @@ describe('useProjectManagement', () => {
         expect(client.post.mock.calls[0][1].get('action')).toBe('delete');
         expect(mockNavigate).toHaveBeenCalledWith('/profile/student2');
         expect(result.current.isSaving).toBe(false);
+    });
+
+    describe('cancel', () => {
+        it('leaves without asking when nothing was changed, to the student profile for an admin', async () => {
+            serveProject();
+            const { result } = await mountProject();
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalledWith('/profile/student2');
+        });
+
+        it('asks before dropping edits and stays when the answer is no', async () => {
+            serveProject();
+            showConfirm.mockResolvedValue(false);
+            const { result } = await mountProject();
+            act(() => {
+                result.current.handleInputChange({ target: { name: 'description', value: 'More' } });
+            });
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(showConfirm).toHaveBeenCalledWith('Discard your changes?', expect.objectContaining({ destructive: true }));
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('does not count an opened and cancelled file picker as an edit', async () => {
+            serveProject();
+            const { result } = await mountProject();
+            await act(async () => {
+                await result.current.handleFileChange({ target: { name: 'project_image', files: [] } });
+            });
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalled();
+        });
+
+        it('leaves after edits once the student confirms', async () => {
+            mockUser = { id: 2, role: 'student' };
+            serveProject();
+            showConfirm.mockResolvedValue(true);
+            const { result } = await mountProject();
+            act(() => {
+                result.current.toggleRemoveExisting(5);
+            });
+
+            await act(async () => {
+                await result.current.handleCancel();
+            });
+
+            expect(mockNavigate).toHaveBeenCalledWith('/profile');
+        });
     });
 
     it('sends a student to their profile after deleting a project', async () => {
@@ -768,8 +898,8 @@ describe('useProjectManagement', () => {
                 pickedFile('site.py', { folderPath: '.game/venv/lib/site.py' }),
             ]));
 
-            // The picked folder's own name never counts against it, even when it starts with a dot
-            expect(pendingPaths(result, 'source')).toEqual(['.game/main.py']);
+            // The picked folder's own name never counts against it, even when it starts with a dot; the path is the one the server keeps
+            expect(pendingPaths(result, 'source')).toEqual(['game/main.py']);
             expect(validateNewFiles).toHaveBeenCalledWith('source', [main], expect.any(Object));
             expect(toast.error).not.toHaveBeenCalled();
         });
@@ -782,7 +912,7 @@ describe('useProjectManagement', () => {
             act(() => result.current.addFiles('source', [config]));
 
             expect(validateNewFiles).toHaveBeenCalledWith('source', [config], expect.any(Object));
-            expect(pendingPaths(result, 'source')).toEqual(['.eslintrc.json']);
+            expect(pendingPaths(result, 'source')).toEqual(['eslintrc.json']);
         });
 
         it('does nothing for an empty pick, a folder of skipped files or an unknown kind', async () => {
@@ -796,6 +926,18 @@ describe('useProjectManagement', () => {
 
             expect(validateNewFiles).not.toHaveBeenCalled();
             expect(result.current.pendingFiles).toEqual({ model: [], source: [], asset: [] });
+        });
+
+        it('keys a pending file by the path the server stores, so it replaces the saved copy', async () => {
+            serveProject({ project: { name: 'Proj 1', user_id: '2', files: [
+                { id: 21, kind: 'source', name: 'Bob_s game.py', path: 'Bob_s game.py', size: 10 },
+            ] } });
+            const { result } = await mountProject();
+
+            act(() => result.current.addFiles('source', [pickedFile("Bob's game.py")]));
+
+            expect(pendingPaths(result, 'source')).toEqual(['Bob_s game.py']);
+            expect(result.current.fileCounts.source).toBe(1);
         });
 
         it('lets a file picked again under the same path take the place of the earlier one', async () => {
@@ -1185,6 +1327,49 @@ describe('useProjectManagement', () => {
             expect(sent.get('template_id')).toBe('77');
         });
 
+        it('keeps what the student typed when the name matches a template, and fills the empty fields', async () => {
+            serveProject({
+                project: { id: 1, name: 'My Own', user_id: '2', code_snippet: 'mine()' },
+                templates: {
+                    'Full Template': {
+                        id: 15,
+                        link: 'https://demo.example.com',
+                        github_link: 'https://github.com/example/repo',
+                        code_snippet: 'print("hi")',
+                    },
+                },
+            });
+            const { result } = await mountProject();
+
+            act(() => {
+                result.current.handleInputChange({ target: { name: 'name', value: 'full template' } });
+            });
+
+            expect(result.current.projectData.code_snippet).toBe('mine()');
+            expect(result.current.projectData.link).toBe('https://demo.example.com');
+            expect(result.current.projectData.github_link).toBe('https://github.com/example/repo');
+        });
+
+        it('keeps the video thumbnail as the cover preview when a template is chosen', async () => {
+            serveProject({
+                project: { id: 1, name: 'My Custom Name', user_id: '2' },
+                templates: { 'Full Template': { id: 15, description: 'd', image_url: '/static/tmpl.png' } },
+            });
+            const { result } = await mountProject();
+            const videoFile = new File(['v'], 'demo.mp4', { type: 'video/mp4' });
+            await act(async () => {
+                await result.current.handleFileChange({ target: { name: 'project_video', files: [videoFile] } });
+            });
+            const preview = result.current.imagePreview;
+            expect(result.current.projectImage).not.toBeNull();
+
+            act(() => {
+                result.current.handleTemplateChange({ target: { value: 'Full Template' } });
+            });
+
+            expect(result.current.imagePreview).toBe(preview);
+        });
+
         it('copies link, github_link, code_snippet, and image_url from template and clears video via clearProjectVideo', async () => {
             serveProject({
                 project: { id: 1, name: 'My Custom Name', user_id: '2' },
@@ -1223,42 +1408,66 @@ describe('useProjectManagement', () => {
         });
     });
 
-    describe('non-blocking video upload on save', () => {
-        it('creates the project without blocking on the video upload and uploads the video in the background', async () => {
+    describe('video upload on save', () => {
+        const mountWithVideo = async (videoPost) => {
             mockParams = {};
             mockUser = { id: 2, role: 'student' };
             serveProject();
-            let resolveVideoUpload;
             client.post
                 .mockResolvedValueOnce({ data: { status: 'success', data: { project_id: 42 } } })
-                .mockImplementationOnce(() => new Promise((resolve) => { resolveVideoUpload = resolve; }));
+                .mockImplementationOnce(videoPost);
 
             const { result } = await mountProject();
             const videoFile = new File(['video-bytes'], 'demo.mp4', { type: 'video/mp4' });
-
             await act(async () => {
                 await result.current.handleFileChange({ target: { name: 'project_video', files: [videoFile] } });
             });
+            toast.success.mockClear(); // the thumbnail toast
+            return { result, videoFile };
+        };
 
-            await submitForm(result);
+        it('sends the video after creating the project and waits for the server to accept it', async () => {
+            let resolveVideoUpload;
+            const { result, videoFile } = await mountWithVideo(
+                () => new Promise((resolve) => { resolveVideoUpload = resolve; })
+            );
 
-            expect(client.post).toHaveBeenCalledTimes(2);
+            let submitted;
+            await act(async () => {
+                submitted = result.current.handleSubmit({ preventDefault: vi.fn() });
+            });
+
             const [createUrl, createBody] = client.post.mock.calls[0];
             expect(createUrl).toBe('/user/project/new');
             expect(createBody.has('project_video')).toBe(false);
-            expect(createBody.get('project_image')).toBeInstanceOf(File);
-
             const [videoUrl, videoBody] = client.post.mock.calls[1];
             expect(videoUrl).toBe('/user/project/edit/42');
             expect(videoBody.get('action')).toBe('upload_video');
             expect(videoBody.get('project_video')).toBe(videoFile);
 
-            // Navigation and saving state complete immediately without waiting for the video upload promise
+            // Nothing is claimed or navigated until the server has answered
+            expect(result.current.isSaving).toBe(true);
+            expect(toast.success).not.toHaveBeenCalled();
+            expect(mockNavigate).not.toHaveBeenCalled();
+
+            await act(async () => {
+                resolveVideoUpload({ data: { status: 'success' } });
+                await submitted;
+            });
+
             expect(result.current.isSaving).toBe(false);
             expect(mockNavigate).toHaveBeenCalledWith('/profile');
             expect(toast.success).toHaveBeenCalledWith('Project saved! Your video is being processed in the background.');
+        });
 
-            resolveVideoUpload({ data: { status: 'success' } });
+        it('reports a rejected video without claiming it is processing', async () => {
+            const { result } = await mountWithVideo(() => Promise.reject(new Error('bad format')));
+
+            await submitForm(result);
+
+            expect(toast.error).toHaveBeenCalledTimes(1);
+            expect(toast.success).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalledWith('/profile');
         });
     });
 

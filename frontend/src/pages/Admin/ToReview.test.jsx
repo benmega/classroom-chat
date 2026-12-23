@@ -1,6 +1,6 @@
 import adminCache from '../../utils/adminCache';
 import React from 'react';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import toast from 'react-hot-toast';
 import ToReview from './ToReview';
@@ -254,6 +254,16 @@ describe('ToReview Component', () => {
 
     beforeEach(() => {
       URL.createObjectURL.mockReturnValue(objectUrl);
+      // Every card counts as in view unless a test says otherwise
+      vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback) { this.callback = callback; }
+        observe() { this.callback([{ isIntersecting: true }]); }
+        disconnect() {}
+      });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
     });
 
     it('frames an object URL of the PDF fetched through the API client, not the API URL itself', async () => {
@@ -269,6 +279,26 @@ describe('ToReview Component', () => {
         expect.objectContaining({ responseType: 'blob' })
       );
       expect(URL.createObjectURL.mock.calls[0][0].type).toBe('application/pdf');
+    });
+
+    it('waits for the card to come near the viewport before fetching the PDF', async () => {
+      let notify;
+      const observe = vi.fn();
+      vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback) { notify = callback; }
+        observe(...args) { observe(...args); }
+        disconnect() {}
+      });
+      mockApi(() => Promise.resolve({ data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }) }));
+      render(<ToReview />);
+
+      await screen.findByRole('status', { name: 'Loading certificate preview' });
+      expect(client.get).not.toHaveBeenCalledWith('/api/achievements/view_certificate/7', expect.anything());
+
+      act(() => notify([{ isIntersecting: true }]));
+
+      expect(await screen.findByTitle('Certificate Preview')).toBeInTheDocument();
+      expect(client.get).toHaveBeenCalledWith('/api/achievements/view_certificate/7', expect.anything());
     });
 
     it('shows a loading placeholder until the PDF arrives', async () => {
@@ -731,12 +761,23 @@ describe('ToReview Component', () => {
       it('does not send the project back when that is cancelled', async () => {
         await loadItems({ projects });
         showConfirm.mockResolvedValue(false);
+        typeFeedback('Please add comments');
 
         fireEvent.click(screen.getByRole('button', { name: /Request Revision/ }));
 
         await waitFor(() => expect(showConfirm).toHaveBeenCalledTimes(1));
         expect(client.post).not.toHaveBeenCalled();
         expect(screen.getByText('@ann')).toBeInTheDocument();
+      });
+
+      it('asks for a reason before sending a project back', async () => {
+        await loadItems({ projects });
+
+        fireEvent.click(screen.getByRole('button', { name: /Request Revision/ }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Please provide a reason before requesting a revision.'));
+        expect(showConfirm).not.toHaveBeenCalled();
+        expect(client.post).not.toHaveBeenCalled();
       });
 
       it("shows the server's reason, whichever field it uses", async () => {
@@ -997,6 +1038,20 @@ describe('ToReview Component', () => {
       await approveProject();
 
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Project approved — 3D challenge completed!'));
+      await waitFor(() => expect(screen.queryByText('Name Tag Model')).not.toBeInTheDocument());
+    });
+
+    it('warns when the approval could not complete its linked challenge', async () => {
+      mockOneProject();
+      client.post.mockResolvedValueOnce({
+        data: { status: 'success', message: 'ok', challenge_completed: false, challenge_failed: true },
+      });
+
+      await approveProject();
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Project approved, but its challenge could not be completed.')
+      );
       await waitFor(() => expect(screen.queryByText('Name Tag Model')).not.toBeInTheDocument());
     });
 
@@ -1510,6 +1565,107 @@ describe('ToReview Component', () => {
         expect(card('Robot Arm').queryByTestId('project-file-browser')).not.toBeInTheDocument();
         expect(card('Robot Arm').getByRole('button', { name: 'Files (1)' })).toHaveAttribute('aria-expanded', 'false');
       });
+    });
+  });
+
+  describe('student-supplied links and trade figures', () => {
+    const load = async (items, tabLabel) => {
+      client.get.mockImplementation((url) => {
+        if (url.includes('manage-projects')) return Promise.resolve({ data: { data: { projects: items.projects || [] } } });
+        if (url.includes('pending_trades')) return Promise.resolve({ data: { data: { trades: items.trades || [] } } });
+        if (url.includes('course-requests')) return Promise.resolve({ data: { requests: items.courseRequests || [] } });
+        if (url.includes('/api/admin/crud/classroom')) return Promise.resolve({ data: { data: [{ id: 'cl1', name: 'Class 1' }] } });
+        if (url.includes('/api/admin/crud/course')) return Promise.resolve({ data: { data: [{ id: 'co1', name: 'Course 1' }] } });
+        return Promise.resolve({ data: { data: [] } });
+      });
+      render(<ToReview />);
+      await screen.findByText('All Items');
+      if (tabLabel) fireEvent.click(screen.getByText(tabLabel));
+    };
+
+    const project = (video_url) => ({
+      id: 5, name: 'Linked', submitted_at: '2023-01-01', user_nickname: 'Ann', user_username: 'ann',
+      project_type: 'code', code_snippet: 'x', files: [], video_url,
+    });
+
+    it.each(['/\\attacker.example', '//attacker.example', 'javascript:alert(1)'])('does not link the video path %s', async (video_url) => {
+      await load({ projects: [project(video_url)] }, 'Projects');
+
+      expect(screen.getByText('Linked')).toBeInTheDocument();
+      expect(screen.queryByText('Watch Recording')).not.toBeInTheDocument();
+    });
+
+    it('links a site-relative video path', async () => {
+      await load({ projects: [project('/static/demo.mp4')] }, 'Projects');
+
+      expect(screen.getByText('Watch Recording').closest('a')).toHaveAttribute('href', '/static/demo.mp4');
+    });
+
+    const request = (url) => ({ id: 51, student_username: 'fay', requested_course_id: 'co1', course_instance_id: 'inst-1', url, created_at: '2023-01-03T10:00:00' });
+
+    it('links a course request URL only when it is http(s)', async () => {
+      await load({ courseRequests: [request('https://example.com/c')] }, 'Course Requests');
+
+      expect(screen.getByText('View URL').closest('a')).toHaveAttribute('href', 'https://example.com/c');
+    });
+
+    it('shows an unsafe course request URL as plain text', async () => {
+      await load({ courseRequests: [request('javascript:alert(1)')] }, 'Course Requests');
+
+      expect(screen.queryByText('View URL')).not.toBeInTheDocument();
+      expect(screen.getByText('javascript:alert(1)').closest('a')).toBeNull();
+    });
+
+    it('shows the ducks a trade debits and a decimal for every place value', async () => {
+      await load({ trades: [{ id: 41, username: 'dee', nickname: 'Dee', timestamp: '2023-01-01T10:00:00', digital_ducks: 9, bit_ducks: [1, 2, 0, 5], byte_ducks: [] }] }, 'Duck Trades');
+
+      expect(screen.getByText('Ducks Debited').nextElementSibling).toHaveTextContent('9');
+      expect(screen.getByText('(45 in decimal)')).toBeInTheDocument();
+    });
+  });
+
+  describe('failed list requests', () => {
+    const respond = (failUrl) => (url) => {
+      if (url.includes(failUrl)) return Promise.reject(new Error('500'));
+      if (url.includes('certificates')) return Promise.resolve({ data: { data: { certificates: [] } } });
+      if (url.includes('projects')) return Promise.resolve({ data: { data: { projects: [] } } });
+      if (url.includes('users')) return Promise.resolve({ data: { data: { users: [] } } });
+      if (url.includes('trades')) return Promise.resolve({ data: { data: { trades: [] } } });
+      if (url.includes('course-requests')) return Promise.resolve({ data: { requests: [] } });
+      return Promise.resolve({ data: { data: [] } });
+    };
+
+    it('reports the failed section instead of showing it as empty, and does not cache it', async () => {
+      client.get.mockImplementation(respond('manage-projects'));
+
+      render(<ToReview />);
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to load Projects.'));
+      expect(screen.getByRole('heading', { name: 'Failed to load' })).toBeInTheDocument();
+      expect(screen.queryByText('All Caught Up!')).not.toBeInTheDocument();
+      expect(adminCache.get('admin_to_review')).toBeNull();
+    });
+
+    it('shows All Caught Up on a tab whose own request succeeded', async () => {
+      client.get.mockImplementation(respond('manage-projects'));
+
+      render(<ToReview />);
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('button', { name: /Duck Trades/ }));
+
+      expect(screen.getByText('All Caught Up!')).toBeInTheDocument();
+    });
+
+    it('retries the requests and caches once they all succeed', async () => {
+      client.get.mockImplementation(respond('manage-projects'));
+      render(<ToReview />);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
+
+      client.get.mockImplementation(respond('no-such-url'));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+      await waitFor(() => expect(screen.getByText('All Caught Up!')).toBeInTheDocument());
+      expect(adminCache.get('admin_to_review')).toBeDefined();
     });
   });
 });

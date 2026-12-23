@@ -30,8 +30,11 @@ export const useProfile = () => {
     const cropperRef = useRef(null);
     const cropImgRef = useRef(null);
 
-    const fetchProfile = useCallback(async () => {
-        setIsLoading(true);
+    const [isCropperReady, setIsCropperReady] = useState(false);
+
+    // A refetch after a save keeps the page mounted; only a first load or a retry shows the skeleton.
+    const fetchProfile = useCallback(async (background = false) => {
+        if (background !== true) setIsLoading(true);
         setLoadError(false);
         try {
             const endpoint = slug ? `/user/profile/${slug}` : '/user/profile';
@@ -60,6 +63,8 @@ export const useProfile = () => {
         fetchProfile();
     }, [slug, fetchProfile, navigate]);
 
+    const retryProfile = useCallback(() => fetchProfile(), [fetchProfile]);
+
     const isOwner = !!profileData?.viewer && (profileData?.viewer?.id === profileData?.target?.id || profileData?.viewer?.role === 'admin');
 
     const handleDeleteNote = async (noteId) => {
@@ -81,6 +86,8 @@ export const useProfile = () => {
 
     const handleFileUpload = async (event) => {
         const file = event.target.files[0];
+        // Clear the input so picking the same file again still fires change.
+        event.target.value = '';
         if (!file) return;
         if (noteUploadInFlightRef.current) return;
         noteUploadInFlightRef.current = true;
@@ -93,10 +100,10 @@ export const useProfile = () => {
             const response = await client.post('/notes/upload', formData);
             if (response.data.status === 'success') {
 
-                fetchProfile();
+                fetchProfile(true);
             }
-        } catch {
-            toast.error('Upload failed.');
+        } catch (err) {
+            toast.error(getErrorMessage(err, 'Upload failed.'));
         } finally {
             noteUploadInFlightRef.current = false;
             setIsUploadingNote(false);
@@ -105,6 +112,7 @@ export const useProfile = () => {
 
     const handlePfpChange = (e) => {
         const file = e.target.files[0];
+        e.target.value = '';
         if (!file) return;
 
         if (!PROFILE_PICTURE_TYPES.includes(file.type)) {
@@ -147,7 +155,7 @@ export const useProfile = () => {
                     if (response.data.status === 'success') {
                         
                         setIsCropping(false);
-                        fetchProfile();
+                        fetchProfile(true);
                         if (profileData.viewer?.id === profileData.target?.id) {
                             refreshUser();
                         }
@@ -188,6 +196,7 @@ export const useProfile = () => {
                     minCropBoxWidth: 100,
                     minCropBoxHeight: 100,
                 });
+                setIsCropperReady(true);
             }).catch((err) => {
                 if (cancelled) return;
                 console.error('Cropper load error:', err);
@@ -198,6 +207,7 @@ export const useProfile = () => {
 
         return () => {
             cancelled = true;
+            setIsCropperReady(false);
             if (cropperRef.current) {
                 cropperRef.current.destroy();
                 cropperRef.current = null;
@@ -209,7 +219,8 @@ export const useProfile = () => {
         profileData,
         isLoading,
         loadError,
-        retryProfile: fetchProfile,
+        retryProfile,
+        isCropperReady,
         selectedProject,
         setSelectedProject,
         slideshowIndex,

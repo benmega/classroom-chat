@@ -1,6 +1,7 @@
 import math
 import re
 
+from application.constants import ADMIN_MAX_PER_PAGE, RESERVED_CLASSROOM_IDS
 from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
@@ -124,7 +125,7 @@ def toggle_user_chat(user_id):
 @admin_only
 def get_users():
     page = request.args.get("page", 1, type=int)
-    per_page = request.args.get("per_page", 50, type=int)
+    per_page = min(max(request.args.get("per_page", 50, type=int), 1), ADMIN_MAX_PER_PAGE)
     search = request.args.get("search", "", type=str)
 
     from application.models.challenge_log import ChallengeLog
@@ -233,7 +234,7 @@ def reset_password():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         data = request.form
-    username = data.get("username")
+    username = str(data.get("username") or "").strip().lower()
     new_password = data.get("new_password")
 
     if not username or not new_password:
@@ -330,8 +331,9 @@ def create_user():
         if ducks > 0 and role == "student":
             new_user.add_ducks(ducks, reason="Initial Balance")
         db.session.commit()
+        granted = ducks if role == "student" else 0
         return jsonify(
-            success=True, message=f"User '{username}' created with {ducks} ducks"
+            success=True, message=f"User '{username}' created with {granted} ducks"
         )
     except Exception:
         db.session.rollback()
@@ -387,7 +389,7 @@ def _amount_error(amount):
 @admin_bp.route("/adjust_ducks", methods=["POST"])
 @admin_only
 def adjust_ducks():
-    username = request.form.get("username")
+    username = request.form.get("username", "").strip().lower()
     amount = request.form.get("amount", type=float)
 
     if not username or amount is None:
@@ -403,7 +405,17 @@ def adjust_ducks():
     user = User.query.filter_by(username=username).first()
     if user:
         try:
-            user.add_ducks(amount, reason="Admin Adjustment")
+            if not user.add_ducks(amount, reason="Admin Adjustment"):
+                db.session.rollback()
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "message": "Parents and observers do not hold ducks.",
+                        }
+                    ),
+                    400,
+                )
             db.session.commit()
         except Exception:
             db.session.rollback()
@@ -421,7 +433,7 @@ def adjust_ducks():
 @admin_bp.route("/adjust_packets", methods=["POST"])
 @admin_only
 def adjust_packets():
-    username = request.form.get("username")
+    username = request.form.get("username", "").strip().lower()
     amount = request.form.get("amount", type=float)
 
     if not username or amount is None:
@@ -540,7 +552,11 @@ def get_connection_card(user_id):
 def get_classrooms_list():
     from application.models.classroom import Classroom
 
-    classrooms = Classroom.query.order_by(Classroom.name).all()
+    classrooms = (
+        Classroom.query.filter(Classroom.id.notin_(RESERVED_CLASSROOM_IDS))
+        .order_by(Classroom.name)
+        .all()
+    )
     return {"classrooms": Classroom.to_dicts(classrooms)}
 
 
@@ -585,17 +601,17 @@ def _perk_refunds(user_id):
     admin granted has no purchase and is not listed.
     """
     rows = (
-        db.session.query(StoreItem.name, StoreItem.base_price)
+        db.session.query(StoreItem.perk_key, StoreItem.base_price)
         .join(UserItemPurchase, UserItemPurchase.item_id == StoreItem.id)
         .filter(UserItemPurchase.user_id == user_id)
         .all()
     )
-    return {PERK_FLAGS[name]: price for name, price in rows if name in PERK_FLAGS}
+    return {PERK_FLAGS[key]: price for key, price in rows if key in PERK_FLAGS}
 
 
-def _remove_perk_purchase(user_obj, item_name, refund):
+def _remove_perk_purchase(user_obj, perk_key, refund):
     """Drop the purchase behind a revoked perk, refunding its packets if asked."""
-    item = StoreItem.query.filter_by(name=item_name).first()
+    item = StoreItem.query.filter_by(perk_key=perk_key).first()
     if item is None:
         return
     removed = UserItemPurchase.query.filter_by(
@@ -610,7 +626,7 @@ def _remove_perk_purchase(user_obj, item_name, refund):
 @admin_only
 def get_user_details(user_id):
 
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return jsonify({"error": "User not found"}), 404
 
@@ -656,7 +672,7 @@ def update_user_details(user_id):
         return {"error": "User not found"}, 404
 
     previous_role = user_obj.role
-    data = request.get_json() or request.form.to_dict()
+    data = request.get_json(silent=True) or request.form.to_dict()
 
     if "pronouns" in data:
         pronouns = data["pronouns"] or None
@@ -680,8 +696,10 @@ def update_user_details(user_id):
 
     if "nickname" in data:
         new_nick = str(data["nickname"]).strip() if data["nickname"] is not None else ""
+        old_nickname = user_obj.nickname
         user_obj.nickname = new_nick if new_nick else user_obj.username
-        user_obj.slug = user_obj.generate_slug()
+        if user_obj.nickname != old_nickname or not user_obj.slug:
+            user_obj.slug = user_obj.generate_slug()
 
     if data.get("active_track"):
         user_obj.active_track = str(data["active_track"]).strip()
@@ -692,7 +710,7 @@ def update_user_details(user_id):
     if "email" in data:
         user_obj.email = str(data["email"]).strip() if data["email"] else None
 
-    if "role" in data and data["role"] in ["student", "parent", "observer", "teacher"]:
+    if "role" in data and data["role"] in ["student", "parent", "observer"]:
         user_obj.role = data["role"]
 
     if "is_admin" in data:
@@ -755,9 +773,9 @@ def update_user_details(user_id):
     refund = str(refund_value).lower() == "true"
 
     try:
-        for item_name, flag in PERK_FLAGS.items():
+        for perk_key, flag in PERK_FLAGS.items():
             if flag in data and not getattr(user_obj, flag):
-                _remove_perk_purchase(user_obj, item_name, refund)
+                _remove_perk_purchase(user_obj, perk_key, refund)
         db.session.commit()
         if user_obj.role != previous_role:
             # Promoted/demoted: their open sockets gain or lose the admin rooms
@@ -827,7 +845,7 @@ def get_parent_child_connections():
 def get_classroom_details(classroom_id):
     from application.models.classroom import Classroom
 
-    classroom = Classroom.query.get(classroom_id)
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
@@ -913,15 +931,27 @@ def regenerate_classroom_join_code(classroom_id):
 def update_classroom(classroom_id):
     from application.models.classroom import Classroom
 
-    classroom = Classroom.query.get(classroom_id)
+    if classroom_id in RESERVED_CLASSROOM_IDS:
+        return jsonify({"error": "Reserved classroom cannot be changed"}), 403
+
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
-    data = request.get_json() or {}
-    if "name" in data:
-        classroom.name = data["name"]
-    if "language" in data:
-        classroom.language = data["language"]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    changes = {}
+    for field, limit in (("name", 255), ("language", 64)):
+        if field not in data:
+            continue
+        value = data[field]
+        value = value.strip() if isinstance(value, str) else ""
+        if not value or len(value) > limit:
+            return jsonify({"error": f"{field} must be 1-{limit} characters"}), 400
+        changes[field] = value
+    for field, value in changes.items():
+        setattr(classroom, field, value)
 
     db.session.commit()
     return jsonify({"success": True, "message": "Classroom updated successfully"})
@@ -932,7 +962,10 @@ def update_classroom(classroom_id):
 def delete_classroom(classroom_id):
     from application.models.classroom import Classroom
 
-    classroom = Classroom.query.get(classroom_id)
+    if classroom_id in RESERVED_CLASSROOM_IDS:
+        return jsonify({"error": "Reserved classroom cannot be deleted"}), 403
+
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
@@ -950,7 +983,7 @@ def delete_classroom(classroom_id):
 def enroll_student_in_classroom(classroom_id):
     from application.models.classroom import Classroom
 
-    classroom = Classroom.query.get(classroom_id)
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
@@ -979,7 +1012,7 @@ def enroll_student_in_classroom(classroom_id):
 def unenroll_student_from_classroom(classroom_id):
     from application.models.classroom import Classroom
 
-    classroom = Classroom.query.get(classroom_id)
+    classroom = db.session.get(Classroom, classroom_id)
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
@@ -988,7 +1021,7 @@ def unenroll_student_from_classroom(classroom_id):
     if not student_id:
         return jsonify({"error": "Student ID is required"}), 400
 
-    student = User.query.get(student_id)
+    student = db.session.get(User, student_id)
     if not student:
         return jsonify({"error": "Student not found"}), 404
 
@@ -1067,6 +1100,7 @@ def pass_chapter(user_id):
     from application.models.challenge import Challenge
     from application.models.challenge_log import ChallengeLog
     from application.models.user_certificate import UserCertificate
+    from application.routes.achievement_routes import ensure_certificate_file
     from application.services.achievement_engine import evaluate_user
     from application.services.challenge_completion import grant_challenge_completion
 
@@ -1132,6 +1166,15 @@ def pass_chapter(user_id):
                 reviewed_at=utcnow_naive(),
             )
             db.session.add(uc)
+            try:
+                db.session.flush()
+                ensure_certificate_file(uc, course_id)
+            except Exception:
+                db.session.rollback()
+                current_app.logger.exception(
+                    "Failed to generate certificate for user %s", user_obj.id
+                )
+                return {"error": "Failed to generate certificate"}, 500
 
     # Need to commit before evaluate_user so logs are readable
     db.session.commit()
@@ -1151,7 +1194,7 @@ def generate_manual_certificate(user_id):
 
     from application.models.user import User
     from application.utilities.cert_generator import generate_certificate
-    from application.utilities.db_helpers import get_canonical_course_slug
+    from application.utilities.db_helpers import NODE_MAP, get_canonical_course_slug
     from flask import send_file
 
     user_obj = db.session.get(User, user_id)
@@ -1160,12 +1203,17 @@ def generate_manual_certificate(user_id):
 
     data = request.get_json(silent=True) or request.form or {}
     course_id = data.get("course_id", "cs-1")
+    # Only a known course reaches the template lookup, never a caller-supplied path
+    course_id = get_canonical_course_slug(course_id) if isinstance(course_id, str) else None
+    if course_id not in NODE_MAP:
+        return {"error": "Unknown course"}, 400
     student_name = user_obj.nickname or user_obj.username
 
     try:
         pdf_bytes = generate_certificate(course_id, None, student_name)
-    except Exception as e:
-        return {"error": f"Failed to generate certificate: {e!s}"}, 500
+    except Exception:
+        current_app.logger.exception("Certificate generation failed")
+        return {"error": "Failed to generate certificate."}, 500
 
     memory_file = io.BytesIO(pdf_bytes)
     memory_file.seek(0)

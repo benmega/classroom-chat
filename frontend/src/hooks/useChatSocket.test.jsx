@@ -241,6 +241,17 @@ describe('useChatSocket Hook', () => {
       expect(toast.success).toHaveBeenCalledWith('Achievement Unlocked: Streak!', expect.any(Object));
     });
 
+    it('gives an award the same toast id whichever hook or channel announces it', () => {
+      renderHook(() => useChatSocket());
+      renderHook(() => useChatSocket());
+
+      getSocket().trigger('achievement_unlocked', { new_awards: [{ id: 7, name: 'First Duck' }] });
+
+      const ids = toast.success.mock.calls.map(([, options]) => options.id);
+      expect(ids.length).toBe(2);
+      expect(new Set(ids).size).toBe(1);
+    });
+
     it('stays quiet when there is nothing new', () => {
       renderHook(() => useChatSocket());
 
@@ -248,6 +259,20 @@ describe('useChatSocket Hook', () => {
       getSocket().trigger('achievement_unlocked', undefined);
 
       expect(toast.success).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('user_updated', () => {
+    it('reloads the signed-in user', () => {
+      const original = useAuthStore.getState().refreshUser;
+      const refreshUser = vi.fn();
+      useAuthStore.setState({ refreshUser });
+      renderHook(() => useChatSocket());
+
+      getSocket().trigger('user_updated', { duck_balance: 12 });
+
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+      useAuthStore.setState({ refreshUser: original });
     });
   });
 

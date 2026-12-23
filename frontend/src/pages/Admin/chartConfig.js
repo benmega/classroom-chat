@@ -76,7 +76,8 @@ export const chartOptions = {
     scales: {
         y: { 
             beginAtZero: true, 
-            grid: { color: 'rgba(241, 245, 249, 0.5)', drawBorder: false },
+            border: { display: false },
+            grid: { color: 'rgba(241, 245, 249, 0.5)' },
             ticks: { font: { weight: '600' }, color: '#64748b' }
         },
         x: { 

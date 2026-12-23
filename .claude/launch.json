@@ -3,8 +3,13 @@
   "configurations": [
     {
       "name": "backend",
-      "runtimeExecutable": "backend/venv/Scripts/python.exe",
-      "runtimeArgs": ["backend/main.py"],
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "$venv = if (Test-Path backend/.venv) { 'backend/.venv' } else { 'backend/venv' }; & \"$venv/Scripts/python.exe\" backend/main.py"
+      ],
+      "env": { "FLASK_ENV": "development" },
       "port": 8000
     },
     {

@@ -218,7 +218,8 @@ def get_attempt(attempt_id):
     owner = attempt.user_id == user.id
     reviewer = _can_review(user, attempt.user)
     if not owner and not reviewer:
-        return {"error": "Access denied"}, 403
+        # Same answer as for an id that does not exist, so ids cannot be probed
+        return {"error": "Attempt not found"}, 404
 
     questions = _questions(attempt.quiz_id)
     if not attempt.is_submitted:
@@ -260,9 +261,15 @@ def _own_open_attempt(attempt_id, user):
     if not attempt:
         return None, ({"error": "Attempt not found"}, 404)
     if attempt.user_id != user.id:
-        return None, ({"error": "Access denied"}, 403)
+        # Only someone who may read the attempt learns that it exists
+        if _can_review(user, attempt.user):
+            return None, ({"error": "Access denied"}, 403)
+        return None, ({"error": "Attempt not found"}, 404)
     if attempt.is_submitted:
         return None, ({"error": "This attempt is already submitted"}, 409)
+    if not attempt.quiz.is_active:
+        # An inactive test is closed to open attempts as well; unassigning mid-attempt is not
+        return None, ({"error": "Test not found"}, 404)
     return attempt, None
 
 
@@ -509,10 +516,15 @@ def admin_results():
 
     attempts = (
         query.order_by(QuizAttempt.started_at.desc(), QuizAttempt.id.desc())
-        .limit(RESULTS_LIMIT)
+        .limit(RESULTS_LIMIT + 1)
         .all()
     )
-    return {"results": _serialize_attempts(attempts)}
+    # One extra row tells whether older attempts were left out.
+    truncated = len(attempts) > RESULTS_LIMIT
+    return {
+        "results": _serialize_attempts(attempts[:RESULTS_LIMIT]),
+        "truncated": truncated,
+    }
 
 
 @quiz_bp.route("/admin/<slug>", methods=["PATCH"])

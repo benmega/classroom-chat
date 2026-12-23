@@ -28,7 +28,7 @@ const ForgotPassword = () => {
             const res = await client.post('/api/auth/cognito/forgot-password', { email });
             if (res.data.success) {
                 toast.success('Verification code sent to your email!');
-                navigate(`/reset-password?email=${encodeURIComponent(email)}`);
+                navigate('/reset-password', { state: { email } });
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to send verification code.'));

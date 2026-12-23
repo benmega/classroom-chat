@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { FileUp, Save, Info, Database, Folder, ArrowLeft, Plus, X, GripVertical } from 'lucide-react';
+import { FileUp, Save, Info, Database, Folder, ArrowLeft, Plus, X, GripVertical, ChevronUp, ChevronDown } from 'lucide-react';
 import client from '../../api/client';
 import { showConfirm } from '../../utils/confirm';
 import toast from 'react-hot-toast';
@@ -18,6 +18,7 @@ const parseChallengeValue = (raw) => {
 const AdminChallenges = () => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [courses, setCourses] = useState([]);
+    const [coursesFailed, setCoursesFailed] = useState(false);
 
 
     const [selectedCourseId, setSelectedCourseId] = useState(null);
@@ -47,33 +48,41 @@ const AdminChallenges = () => {
 
     const dragItem = useRef(null);
     const dragOverItem = useRef(null);
+    const dropped = useRef(false);
 
+    // dragend also fires for a cancelled drag, so only a drop onto a row reorders
     const handleSort = async () => {
-        if (dragItem.current === null || dragOverItem.current === null || dragItem.current === dragOverItem.current) {
+        const wasDropped = dropped.current;
+        dropped.current = false;
+        if (!wasDropped || dragItem.current === null || dragOverItem.current === null || dragItem.current === dragOverItem.current) {
             dragItem.current = null;
             dragOverItem.current = null;
             return;
         }
         
-        let _grouped = { ...groupedChallenges };
-        let items = [..._grouped[selectedCourseId]];
-        
-        const draggedItemContent = items.splice(dragItem.current, 1)[0];
-        items.splice(dragOverItem.current, 0, draggedItemContent);
-        
-        _grouped[selectedCourseId] = items;
-        setGroupedChallenges(_grouped);
-        
-        const updates = items.map((c, index) => ({ id: c.id, sequence: index + 1 }));
-        
+        const from = dragItem.current;
+        const to = dragOverItem.current;
         dragItem.current = null;
         dragOverItem.current = null;
+        await moveChallenge(from, to);
+    };
+
+    const moveChallenge = async (from, to) => {
+        const items = [...groupedChallenges[selectedCourseId]];
+        if (to < 0 || to >= items.length) return;
+
+        const [moved] = items.splice(from, 1);
+        items.splice(to, 0, moved);
+        setGroupedChallenges({ ...groupedChallenges, [selectedCourseId]: items });
+
+        const updates = items.map((c, index) => ({ id: c.id, sequence: index + 1 }));
 
         try {
             await client.put('/api/admin/challenges/reorder', { updates });
             // We successfully saved order, no toast to avoid spam
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to save new order'));
+            fetchGroupedChallenges();
         }
     };
 
@@ -83,6 +92,7 @@ const AdminChallenges = () => {
     }, []);
 
     const fetchCourses = async () => {
+        setCoursesFailed(false);
         try {
             const res = await client.get('/api/admin/crud/courses');
             if (res.data && res.data.data) {
@@ -90,6 +100,7 @@ const AdminChallenges = () => {
             }
         } catch (err) {
             console.error("Failed to fetch courses", err);
+            setCoursesFailed(true);
         }
     };
 
@@ -120,6 +131,7 @@ const AdminChallenges = () => {
         if (!file) return;
         
         setFileName(file.name);
+        setParsedChallenges([]);
         
         Papa.parse(file, {
             header: true,
@@ -217,12 +229,14 @@ const AdminChallenges = () => {
     const handleModalSubmit = async (e) => {
         e.preventDefault();
         setIsSubmitting(true);
+        // A blank sequence is no sequence, not an empty string
+        const payload = { ...modalForm, sequence: modalForm.sequence === '' ? null : Number(modalForm.sequence) };
         try {
             if (editingChallenge) {
-                const res = await client.put(`/api/admin/challenges/edit/${editingChallenge.id}`, modalForm);
+                const res = await client.put(`/api/admin/challenges/edit/${editingChallenge.id}`, payload);
                 toast.success(res.data.message || 'Challenge updated.');
             } else {
-                const res = await client.post('/api/admin/challenges/add', modalForm);
+                const res = await client.post('/api/admin/challenges/add', payload);
                 toast.success(res.data.message || 'Challenge added.');
             }
             setIsModalOpen(false);
@@ -296,6 +310,11 @@ const AdminChallenges = () => {
             <div className="card" style={{ padding: '24px' }}>
                 {isLoadingList ? (
                     <div className="text-center text-muted py-2rem">Loading challenges...</div>
+                ) : coursesFailed && selectedCourseId === null ? (
+                    <div className="empty-state text-muted" style={{ width: '100%', textAlign: 'center', padding: '20px' }}>
+                        Failed to load courses.{' '}
+                        <button type="button" className="secondary-btn" onClick={fetchCourses}>Retry</button>
+                    </div>
                 ) : courseIds.length === 0 ? (
                     <div className="empty-state text-muted" style={{ width: '100%', textAlign: 'center', padding: '20px' }}>
                         No courses found. Try adding one!
@@ -348,6 +367,7 @@ const AdminChallenges = () => {
                         <button className="secondary-btn mb-1rem" onClick={() => setSelectedCourseId(null)} style={{ padding: '0.5rem 1rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', cursor: 'pointer' }}>
                             <ArrowLeft size={16} /> Back to Courses
                         </button>
+                        <h2 className="course-details-title">{getCourseName(selectedCourseId)}</h2>
                         
                         {!groupedChallenges[selectedCourseId]?.length && (
                             <div className="empty-state text-muted" style={{ width: '100%', textAlign: 'center', padding: '20px' }}>
@@ -357,25 +377,18 @@ const AdminChallenges = () => {
 
                         <div className="challenges-list mt-1rem">
                             {groupedChallenges[selectedCourseId]?.map((c, index) => (
+                                // The name button is the keyboard path; the row click is for the mouse
+                                // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                                 <div
                                     key={c.id}
                                     className="challenge-list-item"
                                     draggable
-                                    onDragStart={(_e) => { dragItem.current = index; }}
+                                    onDragStart={(_e) => { dragItem.current = index; dropped.current = false; }}
                                     onDragEnter={(_e) => { dragOverItem.current = index; }}
+                                    onDrop={(_e) => { dropped.current = true; }}
                                     onDragEnd={handleSort}
                                     onDragOver={(e) => e.preventDefault()}
                                     onClick={() => openModal(c)}
-                                    onKeyDown={(e) => {
-                                        // Keys pressed on the delete button bubble up here: only the row itself opens the editor
-                                        if (e.target !== e.currentTarget) return;
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            openModal(c);
-                                        }
-                                    }}
-                                    role="button"
-                                    tabIndex={0}
                                 >
                                     {/* Decorative: the whole row is what drags, and the handle does nothing on its own */}
                                     <div
@@ -389,9 +402,15 @@ const AdminChallenges = () => {
                                         <Database size={20} color="var(--purple-600)" />
                                     </div>
                                     <div className="challenge-list-content">
-                                        <div className="challenge-list-title" title={c.name}>
+                                        {/* The row click is for the mouse; keyboard users open the editor from the name */}
+                                        <button
+                                            type="button"
+                                            className="challenge-list-title"
+                                            title={c.name}
+                                            onClick={(e) => { e.stopPropagation(); openModal(c); }}
+                                        >
                                             {c.name}
-                                        </div>
+                                        </button>
                                         <div className="challenge-list-desc">
                                             <code>{c.slug}</code>
                                         </div>
@@ -399,6 +418,24 @@ const AdminChallenges = () => {
                                     <div className="challenge-list-meta">
                                         Seq: {index + 1} | Val: {c.value}🦆
                                     </div>
+                                    <button
+                                        type="button"
+                                        className="challenge-list-move-btn challenge-list-up-btn"
+                                        onClick={(e) => { e.stopPropagation(); moveChallenge(index, index - 1); }}
+                                        disabled={index === 0}
+                                        aria-label={`Move challenge ${c.name} up`}
+                                    >
+                                        <ChevronUp size={18} aria-hidden="true" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="challenge-list-move-btn challenge-list-down-btn"
+                                        onClick={(e) => { e.stopPropagation(); moveChallenge(index, index + 1); }}
+                                        disabled={index === groupedChallenges[selectedCourseId].length - 1}
+                                        aria-label={`Move challenge ${c.name} down`}
+                                    >
+                                        <ChevronDown size={18} aria-hidden="true" />
+                                    </button>
                                     <button
                                         type="button"
                                         className="challenge-list-remove-btn"

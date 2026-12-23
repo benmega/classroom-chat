@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import MultiSelectDropdown from './MultiSelectDropdown';
 
@@ -100,5 +100,40 @@ describe('MultiSelectDropdown Component', () => {
     );
 
     expect(screen.getByRole('button')).toHaveTextContent('2 selected');
+  });
+
+  it('keeps the group name in the trigger name once a value is selected', () => {
+    render(
+      <MultiSelectDropdown
+        options={options}
+        selectedValues={[1]}
+        onChange={() => {}}
+        defaultLabel="Classes"
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Classes: Class Alpha' })).toBeInTheDocument();
+  });
+
+  it('closes when keyboard focus moves outside it', () => {
+    render(
+      <div>
+        <MultiSelectDropdown
+          options={options}
+          selectedValues={[]}
+          onChange={() => {}}
+          defaultLabel="Classes"
+        />
+        <button type="button">Elsewhere</button>
+      </div>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    act(() => screen.getAllByRole('option')[1].focus());
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+    act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus());
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 });

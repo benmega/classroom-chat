@@ -82,12 +82,6 @@ describe('AdminSubmissions Component', () => {
     const input = screen.getByPlaceholderText(/optional note/i);
     fireEvent.change(input, { target: { value: 'Good job!' } });
 
-    client.post.mockResolvedValueOnce({ data: { status: 'success' } });
-    fireEvent.click(screen.getByTitle(/Mark Reviewed/i));
-
-    showConfirm.mockResolvedValue(true);
-    client.delete.mockResolvedValueOnce({ data: { status: 'success' } });
-    fireEvent.click(screen.getByTitle(/Delete/i));
   });
 
   it('initializes from admin_submissions cache immediately and fetches in background', async () => {
@@ -135,9 +129,67 @@ describe('AdminSubmissions Component', () => {
     expect(adminCache.get('admin_submissions_pending')).toBeDefined();
   });
 
+  describe('successful actions', () => {
+    beforeEach(() => {
+      client.get.mockReset();
+      client.post.mockReset();
+      client.delete.mockReset();
+    });
+
+    const pending = {
+      id: 1,
+      username: 'testuser',
+      nickname: 'Test User',
+      status: 'pending',
+      timestamp: '2023-01-01T00:00:00Z',
+      original_filename: 'test.pdf',
+      file_size: 1024,
+    };
+    const renderPending = async () => {
+      client.get.mockResolvedValueOnce({ data: { status: 'success', data: { submissions: [pending] } } });
+      render(<AdminSubmissions />);
+      await waitFor(() => expect(screen.getByText('test.pdf')).toBeInTheDocument());
+    };
+
+    it('marks a submission reviewed with the teacher note and removes it from the pending list', async () => {
+      await renderPending();
+      client.post.mockResolvedValueOnce({ data: { status: 'success' } });
+
+      fireEvent.change(screen.getByPlaceholderText(/optional note/i), { target: { value: 'Good job!' } });
+      fireEvent.click(screen.getByTitle(/Mark Reviewed/i));
+
+      await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/admin/submissions/1/mark-reviewed', { teacher_note: 'Good job!' }));
+      await waitFor(() => expect(screen.queryByText('test.pdf')).not.toBeInTheDocument());
+      expect(toast.success).toHaveBeenCalledWith('Marked as reviewed.');
+    });
+
+    it('deletes a submission after confirmation and removes the row', async () => {
+      await renderPending();
+      showConfirm.mockResolvedValue(true);
+      client.delete.mockResolvedValueOnce({ data: { status: 'success' } });
+
+      fireEvent.click(screen.getByTitle(/Delete/i));
+
+      await waitFor(() => expect(client.delete).toHaveBeenCalledWith('/api/admin/submissions/1'));
+      expect(showConfirm).toHaveBeenCalledWith(expect.stringContaining('test.pdf'), expect.objectContaining({ destructive: true }));
+      await waitFor(() => expect(screen.queryByText('test.pdf')).not.toBeInTheDocument());
+      expect(toast.success).toHaveBeenCalledWith('Submission deleted.');
+    });
+
+    it('sends no delete when the confirmation is declined', async () => {
+      await renderPending();
+      showConfirm.mockResolvedValue(false);
+
+      fireEvent.click(screen.getByTitle(/Delete/i));
+
+      await waitFor(() => expect(showConfirm).toHaveBeenCalled());
+      expect(client.delete).not.toHaveBeenCalled();
+      expect(screen.getByText('test.pdf')).toBeInTheDocument();
+    });
+  });
+
   describe('failed actions', () => {
     beforeEach(() => {
-      // The test above leaves unconsumed one-shot responses behind.
       client.get.mockReset();
       client.post.mockReset();
       client.delete.mockReset();
@@ -183,6 +235,52 @@ describe('AdminSubmissions Component', () => {
     });
   });
 
+  describe('filter switch', () => {
+    beforeEach(() => {
+      client.get.mockReset();
+    });
+
+    const item = (id, name) => ({
+      id,
+      username: 'testuser',
+      nickname: 'Test User',
+      status: 'pending',
+      timestamp: '2023-01-01T00:00:00Z',
+      original_filename: name,
+      file_size: 1024,
+    });
+    const ok = (submissions) => ({ data: { status: 'success', data: { submissions } } });
+
+    it('drops the previous tab list when the new tab fails to load', async () => {
+      client.get.mockResolvedValueOnce(ok([item(1, 'pending.pdf')]));
+      render(<AdminSubmissions />);
+      await waitFor(() => expect(screen.getByText('pending.pdf')).toBeInTheDocument());
+
+      client.get.mockRejectedValueOnce(new Error('boom'));
+      fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(screen.queryByText('pending.pdf')).not.toBeInTheDocument();
+    });
+
+    it('ignores a slow response for a tab that is no longer selected', async () => {
+      adminCache.set('admin_submissions_pending', [item(3, 'cached.pdf')]);
+      let resolvePending;
+      client.get.mockReturnValueOnce(new Promise((resolve) => { resolvePending = resolve; }));
+      render(<AdminSubmissions />);
+
+      client.get.mockResolvedValueOnce(ok([item(2, 'all.pdf')]));
+      fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+      await waitFor(() => expect(screen.getByText('all.pdf')).toBeInTheDocument());
+
+      resolvePending(ok([item(1, 'pending.pdf')]));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(screen.queryByText('pending.pdf')).not.toBeInTheDocument();
+      expect(screen.getByText('all.pdf')).toBeInTheDocument();
+    });
+  });
+
   describe('accessible names', () => {
     beforeEach(() => {
       client.get.mockReset();
@@ -206,6 +304,7 @@ describe('AdminSubmissions Component', () => {
 
       expect(await screen.findByRole('textbox', { name: 'Note back to Test User' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Download test.pdf' })).toHaveAttribute('href', expect.stringContaining('/api/admin/submissions/1/download'));
+      expect(screen.getByRole('link', { name: 'Download test.pdf' })).toHaveAttribute('target', '_blank');
       expect(screen.getByRole('button', { name: 'Mark test.pdf as reviewed' })).toHaveAttribute('type', 'button');
       expect(screen.getByRole('button', { name: 'Delete test.pdf' })).toHaveAttribute('type', 'button');
     });

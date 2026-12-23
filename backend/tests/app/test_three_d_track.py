@@ -1,5 +1,7 @@
 """Tests for the 3D modeling learning track (seeding, completion, progress)."""
 
+from unittest.mock import patch
+
 import pytest
 from application.commands.seed import generate_kebab_slug, seed_command, seed_three_d_track
 from application.commands.three_d_data import (
@@ -75,6 +77,20 @@ def test_seed_creates_expected_curriculum(seeded):
         assert t.challenge_slug == c.slug
         assert t.chapter == ("TinkerCAD 1" if c.course_id == "3d-1" else "Blender 1")
         assert t.description and t.difficulty and t.concepts and t.goals
+
+
+def test_seed_counts_only_rows_it_changed(seeded):
+    unchanged = seed_three_d_track()
+    assert [v for k, v in unchanged.items() if k.endswith("_updated")] == [0, 0, 0]
+
+    Challenge.query.filter_by(slug="the-donut").one().sequence = 99
+    db.session.commit()
+    stats = seed_three_d_track()
+    assert (stats["courses_updated"], stats["challenges_updated"], stats["templates_updated"]) == (
+        0,
+        1,
+        0,
+    )
 
 
 def test_seed_is_idempotent_and_never_deletes(seeded):
@@ -313,6 +329,37 @@ def test_approving_template_with_dangling_slug_is_safe(
     assert resp.status_code == 200
     assert resp.get_json()["challenge_completed"] is False
     assert ChallengeLog.query.filter_by(user_id=sample_user.id).count() == 0
+
+
+def test_approving_reports_a_linked_challenge_that_failed(
+    client, sample_admin, sample_user, seeded
+):
+    login_as_admin(client, sample_admin)
+    project = _make_project(sample_user, "Name Tag Model")
+
+    with patch(
+        "application.services.challenge_completion.grant_challenge_completion",
+        side_effect=RuntimeError("boom"),
+    ):
+        resp = _approve(client, project)
+
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["status"] == "success"
+    assert body["challenge_completed"] is False
+    assert body["challenge_failed"] is True
+    db.session.expire_all()
+    assert db.session.get(Project, project.id).status == "approved"
+
+
+def test_approving_without_a_failure_reports_no_failure(
+    client, sample_admin, sample_user, seeded
+):
+    login_as_admin(client, sample_admin)
+
+    body = _approve(client, _make_project(sample_user, "Name Tag Model")).get_json()
+
+    assert body["challenge_failed"] is False
 
 
 def _approval_ducks(client, project, user):

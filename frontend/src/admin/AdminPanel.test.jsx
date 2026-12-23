@@ -172,6 +172,13 @@ describe('AdminPanel', () => {
             expect(new URLSearchParams(userRequests[0].split('?')[1]).getAll('id').sort()).toEqual(['3', '4']);
         });
 
+        it('shows a date-only column without a time', async () => {
+            renderPanel('/User');
+
+            const day = new Date(2024, 4, 1).toLocaleDateString();
+            expect(await screen.findByText(day)).toBeInTheDocument();
+        });
+
         it('shows JSON columns as JSON text', async () => {
             renderPanel('/ProjectTemplate');
 
@@ -436,6 +443,16 @@ describe('AdminPanel', () => {
 
             await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
             expect(client.post.mock.calls[0][1]).toMatchObject({ name: 'T', concepts: { a: [1, 2] } });
+        });
+
+        it('keeps typed JSON as typed instead of reformatting it', async () => {
+            renderPanel('/ProjectTemplate/create');
+
+            await userEvent.type(await screen.findByLabelText(/^name/i), 'T');
+            await userEvent.click(screen.getByLabelText('Concepts'));
+            await userEvent.paste('{"a":[1,2]}');
+
+            expect(screen.getByLabelText('Concepts')).toHaveValue('{"a":[1,2]}');
         });
 
         it('does not post invalid JSON', async () => {

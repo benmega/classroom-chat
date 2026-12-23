@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { 
     Search, 
     Plus, 
@@ -58,11 +58,14 @@ const ACCOUNT_TYPE_OPTIONS = [
 
 // The row's cells are clickable for mouse users; this link is what keyboard and screen reader users reach.
 // It stops the click so the cell's own handler does not navigate a second time.
-const UserNameLink = ({ user }) => (
-    <Link to={`/admin/users/${user.id}`} className="name" onClick={(e) => e.stopPropagation()}>
-        {user.nickname || user.username}
-    </Link>
-);
+const UserNameLink = ({ user }) => {
+    const { search } = useLocation();
+    return (
+        <Link to={`/admin/users/${user.id}`} state={{ usersSearch: search }} className="name" onClick={(e) => e.stopPropagation()}>
+            {user.nickname || user.username}
+        </Link>
+    );
+};
 
 const UserRowActions = ({ u, setModalUser, setActiveModal, handleToggleChat, handleRemoveUser, fetchParentChildren, fetchConnectionCard }) => {
     const [isOpen, setIsOpen] = useState(false);
@@ -163,6 +166,8 @@ const UserRowActions = ({ u, setModalUser, setActiveModal, handleToggleChat, han
 const Users = () => {
     useDocumentTitle('Users · Admin');
     const navigate = useNavigate();
+    const { search: locationSearch } = useLocation();
+    const openUser = (id) => navigate(`/admin/users/${id}`, { state: { usersSearch: locationSearch } });
     const [searchParams, setSearchParams] = useSearchParams();
 
     const [activeRole, setActiveRole] = useState(() => {
@@ -184,6 +189,8 @@ const Users = () => {
         users,
         isLoading,
         isRefreshing,
+        loadFailed,
+        fetchUsers,
         page,
         setPage,
         totalPages,
@@ -200,6 +207,7 @@ const Users = () => {
         handleResetPassword,
         handleRemoveUser,
         parentChildren,
+        students,
         fetchParentChildren,
         handleToggleChildLink,
         connectionCode,
@@ -238,16 +246,39 @@ const Users = () => {
                         [parentId]: res.data.children || []
                     }));
                 } catch {
+                    // Not cached, and the row stays closed, so the next click tries again.
                     toast.error('Failed to load children for this parent.');
-                    setChildrenCache(prev => ({ ...prev, [parentId]: [] }));
+                    next.delete(parentId);
                 }
             }
         }
         setExpandedParents(next);
     };
 
+    // Linking in the modal changes what the row's badge and list show.
+    const handleModalToggleLink = async (parentId, studentId, isLinked) => {
+        const ok = await handleToggleChildLink(parentId, studentId, isLinked);
+        if (ok && childrenCache[parentId] !== undefined) {
+            try {
+                const res = await client.get(`/api/admin/parents/${parentId}/children`);
+                setChildrenCache(prev => ({ ...prev, [parentId]: res.data.children || [] }));
+            } catch {
+                setChildrenCache(prev => {
+                    const { [parentId]: _stale, ...rest } = prev;
+                    return rest;
+                });
+                setExpandedParents(prev => {
+                    const next = new Set(prev);
+                    next.delete(parentId);
+                    return next;
+                });
+            }
+        }
+        return ok;
+    };
+
     const handleUnlinkChild = async (parentId, childId) => {
-        await handleToggleChildLink(parentId, childId, true);
+        if (!await handleToggleChildLink(parentId, childId, true)) return;
         setChildrenCache(prev => ({
             ...prev,
             [parentId]: (prev[parentId] || []).filter(c => c.id !== childId)
@@ -423,7 +454,7 @@ const Users = () => {
                                 <React.Fragment key={u.id}>
                                     {activeRole === '' && (
                                         <tr className={u.role === 'admin' ? 'admin-row' : ''}>
-                                            <td onClick={() => navigate(`/admin/users/${u.id}`)} className="col-profile cursor-pointer">
+                                            <td onClick={() => openUser(u.id)} className="col-profile cursor-pointer">
                                                 <div className="user-profile-cell">
                                                     <SmartImage 
                                                         src={u.profile_picture ? getApiUrl(`/user/profile_pictures/${u.profile_picture}`) : ''} 
@@ -437,7 +468,7 @@ const Users = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td onClick={() => navigate(`/admin/users/${u.id}`)} className="cursor-pointer">
+                                            <td onClick={() => openUser(u.id)} className="cursor-pointer">
                                                 <div className="type-badge">
                                                     {u.role === 'admin' ? (
                                                         <span className="user-role-badge admin"><Shield size={12} /> Administrator</span>
@@ -450,7 +481,7 @@ const Users = () => {
                                                     )}
                                                 </div>
                                             </td>
-                                            <td onClick={() => navigate(`/admin/users/${u.id}`)} className="cursor-pointer">
+                                            <td onClick={() => openUser(u.id)} className="cursor-pointer">
                                                 {u.role === 'student' ? (
                                                     <div className="economy-info">
                                                         <div className="duck-count">🦆 {(u.duck_balance ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
@@ -461,7 +492,7 @@ const Users = () => {
                                                     <div className="economy-empty" style={{ color: 'var(--text-muted)', textAlign: 'center' }}>—</div>
                                                 )}
                                             </td>
-                                            <td onClick={() => navigate(`/admin/users/${u.id}`)} className="cursor-pointer">
+                                            <td onClick={() => openUser(u.id)} className="cursor-pointer">
                                                 <div className={`status-indicator ${u.is_online ? 'online' : 'offline'}`}>
                                                     <span className="dot"></span>
                                                     {u.is_online ? 'Active' : 'Offline'}
@@ -483,7 +514,7 @@ const Users = () => {
 
                                     {activeRole === 'student' && (
                                         <tr>
-                                            <td onClick={() => navigate(`/admin/users/${u.id}`)} className="col-profile cursor-pointer">
+                                            <td onClick={() => openUser(u.id)} className="col-profile cursor-pointer">
                                                 <div className="user-profile-cell">
                                                     <SmartImage 
                                                         src={u.profile_picture ? getApiUrl(`/user/profile_pictures/${u.profile_picture}`) : ''} 
@@ -497,14 +528,14 @@ const Users = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td onClick={() => navigate(`/admin/users/${u.id}`)} className="cursor-pointer">
+                                            <td onClick={() => openUser(u.id)} className="cursor-pointer">
                                                 <div className="economy-info">
                                                     <div className="duck-count">🦆 {(u.duck_balance ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
                                                     <div className="packet-count" style={{ fontSize: '0.8rem', color: (u.packets < 0 ? 'var(--error-color, #ff4444)' : 'var(--text-muted)') }}>📦 {(u.packets ?? 0).toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
                                                     <div className="level-info">Lvl: {u.total_levels || 0}</div>
                                                 </div>
                                             </td>
-                                            <td onClick={() => navigate(`/admin/users/${u.id}`)} className="cursor-pointer">
+                                            <td onClick={() => openUser(u.id)} className="cursor-pointer">
                                                 <div className={`status-indicator ${u.is_online ? 'online' : 'offline'}`}>
                                                     <span className="dot"></span>
                                                     {u.is_online ? 'Active' : 'Offline'}
@@ -527,7 +558,7 @@ const Users = () => {
                                     {activeRole === 'parent' && (
                                         <>
                                             <tr>
-                                                <td onClick={() => navigate(`/admin/users/${u.id}`)} className="col-profile cursor-pointer">
+                                                <td onClick={() => openUser(u.id)} className="col-profile cursor-pointer">
                                                     <div className="user-profile-cell">
                                                         <SmartImage 
                                                             src={u.profile_picture ? getApiUrl(`/user/profile_pictures/${u.profile_picture}`) : ''} 
@@ -561,7 +592,7 @@ const Users = () => {
                                                         </button>
                                                     </div>
                                                 </td>
-                                                <td onClick={() => navigate(`/admin/users/${u.id}`)} className="cursor-pointer">
+                                                <td onClick={() => openUser(u.id)} className="cursor-pointer">
                                                     <div className={`status-indicator ${u.is_online ? 'online' : 'offline'}`}>
                                                         <span className="dot"></span>
                                                         {u.is_online ? 'Active' : 'Offline'}
@@ -624,7 +655,14 @@ const Users = () => {
                         ) : (
                             <tr>
                                 <td colSpan={colCount} className="empty-row">
-                                    No users found matching your search.
+                                    {loadFailed ? (
+                                        <>
+                                            Failed to load users.{' '}
+                                            <button type="button" className="pagination-btn" onClick={() => fetchUsers(page)}>Retry</button>
+                                        </>
+                                    ) : (searchTerm.trim() || statusFilter?.length || accountTypeFilter?.length)
+                                        ? 'No users found matching your search.'
+                                        : 'No users yet.'}
                                 </td>
                             </tr>
                         )}
@@ -699,9 +737,9 @@ const Users = () => {
                 isOpen={activeModal === 'manage_children'} 
                 onClose={() => { setActiveModal(null); setModalUser(null); }} 
                 parent={modalUser}
-                users={users}
+                students={students}
                 parentChildren={parentChildren}
-                onToggleLink={handleToggleChildLink}
+                onToggleLink={handleModalToggleLink}
                 loading={formLoading}
             />
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Achievements from './Achievements';
 import client from '../../api/client';
@@ -70,13 +70,17 @@ describe('Achievements', () => {
             expect(screen.getByRole('heading', { name: 'First Steps' })).toBeInTheDocument();
         });
 
-        it('toasts and shows the empty page when the request fails', async () => {
-            client.get.mockRejectedValue(new Error('500'));
+        it('toasts and offers a retry, not the empty message, when the request fails', async () => {
+            serve([achievement('First Steps')]);
+            client.get.mockRejectedValueOnce(new Error('500'));
 
             await renderLoaded();
 
             expect(toast.error).toHaveBeenCalledWith('Failed to load achievements.');
-            expect(screen.getByText('No achievements found')).toBeInTheDocument();
+            expect(screen.queryByText('No achievements found')).not.toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+            expect(await screen.findByRole('heading', { name: 'First Steps' })).toBeInTheDocument();
         });
 
         it('says there is nothing to earn yet when the list is empty', async () => {
@@ -127,13 +131,14 @@ describe('Achievements', () => {
             expect(screen.getByText('25 / 10')).toBeInTheDocument();
         });
 
-        it('shows an empty bar for an achievement without a numeric target', async () => {
-            serve([achievement('Mystery', { type: 'special', source: 'x', requirement_value: null, current_progress: null })]);
+        it('shows no bar for an achievement without a numeric target', async () => {
+            serve([achievement('Mystery', { type: 'special', source: 'x', requirement_value: null, current_progress: null, reward: 7 })]);
 
             await renderLoaded();
 
-            expect(document.querySelector('.ach-progress-bar-fill')).toHaveStyle({ width: '0%' });
-            expect(screen.getByText('0 / 1')).toBeInTheDocument();
+            expect(document.querySelector('.ach-progress-bar-fill')).toBeNull();
+            expect(screen.queryByText('0 / 1')).not.toBeInTheDocument();
+            expect(screen.getByText('+7')).toBeInTheDocument();
         });
 
         it('gives each card the classes for its type and badge', async () => {
@@ -146,22 +151,27 @@ describe('Achievements', () => {
             expect(card.querySelector('.badge')).toHaveClass('badge-speedy-badge');
         });
 
-        it('shows the description as a tooltip, shortened at a word boundary when it is long', async () => {
+        it('gives the full description as the tooltip and opens it on Enter or click at any width', async () => {
             const long = `${'word '.repeat(30)}end`;
             serve([
-                achievement('Short One', { type: 'special', source: 'a', description: 'Brief.' }),
                 achievement('Long One', { type: 'special', source: 'b', description: long }),
                 achievement('No Text', { type: 'special', source: 'c', description: null }),
             ]);
 
             await renderLoaded();
 
-            expect(cardFor('Short One')).toHaveAttribute('title', 'Brief.');
-            const longTitle = cardFor('Long One').getAttribute('title');
-            expect(longTitle.endsWith('…')).toBe(true);
-            expect(longTitle.length).toBeLessThanOrEqual(78);
-            expect(longTitle.slice(0, -1).endsWith('word')).toBe(true);
+            const card = cardFor('Long One');
+            expect(card).toHaveAttribute('title', long);
+            expect(card).toHaveAttribute('aria-expanded', 'false');
+            expect(within(card).queryByText(long)).not.toBeInTheDocument();
+            fireEvent.click(card);
+            expect(card).toHaveAttribute('aria-expanded', 'true');
+            expect(within(card).getByText(long)).toBeInTheDocument();
+            fireEvent.keyDown(card, { key: 'Enter' });
+            expect(within(card).queryByText(long)).not.toBeInTheDocument();
+
             expect(cardFor('No Text')).toHaveAttribute('title', '');
+            expect(cardFor('No Text')).not.toHaveAttribute('role');
         });
     });
 
@@ -272,9 +282,8 @@ describe('Achievements', () => {
             await renderLoaded();
 
             const card = cardFor('Python1');
-            expect(within(card).getByText('0 / 1')).toBeInTheDocument();
-            expect(card.querySelector('.ach-progress-bar-fill')).toHaveStyle({ width: '0%' });
-            expect(within(card).queryByText('2 / 1')).not.toBeInTheDocument();
+            expect(card.querySelector('.ach-progress-bar-fill')).toBeNull();
+            expect(within(card).queryByText(/\d \/ \d/)).not.toBeInTheDocument();
         });
 
         it('also shows a level that was earned out of order, as a card of its own', async () => {

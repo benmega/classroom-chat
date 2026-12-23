@@ -107,6 +107,35 @@ describe('SubmitProgressModal', () => {
             await waitFor(() => expect(toast.error).toHaveBeenCalledWith('An error occurred during submission.'));
         });
 
+        it('keeps the pasted link when the connection drops or the server fails', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            client.post
+                .mockRejectedValueOnce(new Error('Network Error'))
+                .mockRejectedValueOnce({ response: { status: 502, data: {} } });
+            renderModal();
+
+            typeUrl('https://codecombat.com/play/level/x');
+            submit();
+            await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+            expect(document.getElementById('url').value).toBe('https://codecombat.com/play/level/x');
+
+            submit();
+            await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+            expect(document.getElementById('url').value).toBe('https://codecombat.com/play/level/x');
+        });
+
+        it('clears the pasted link when the server rejects it', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            client.post.mockRejectedValueOnce({ response: { status: 400, data: { success: false, error: 'Bad link.' } } });
+            renderModal();
+
+            typeUrl('https://codecombat.com/play/level/x');
+            submit();
+
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Bad link.'));
+            await waitFor(() => expect(document.getElementById('url').value).toBe(''));
+        });
+
         it('tells the user their teacher was asked when the course is not connected', async () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
             const onClose = vi.fn();
@@ -120,6 +149,23 @@ describe('SubmitProgressModal', () => {
 
             await waitFor(() => expect(toast.success).toHaveBeenCalledWith('We asked your teacher to add this course.'));
             expect(onClose).toHaveBeenCalled();
+        });
+    });
+
+    describe('field names', () => {
+        it('names the link field without relying on the placeholder', () => {
+            renderModal();
+
+            expect(screen.getByRole('textbox', { name: 'Link' })).toBe(document.getElementById('url'));
+        });
+
+        it('names the certificate file field and describes it with the note', async () => {
+            renderModal();
+            typeUrl(CERT_URL);
+
+            const file = await screen.findByLabelText('Certificate PDF');
+
+            expect(file).toHaveAccessibleDescription('Please upload the certificate PDF');
         });
     });
 
@@ -190,7 +236,7 @@ describe('SubmitProgressModal', () => {
             expect(onClose).not.toHaveBeenCalled();
         });
 
-        it('clears the url after a server failure', async () => {
+        it('keeps the url after a server failure', async () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
             client.post.mockRejectedValueOnce({ response: { status: 500, data: { success: false, error: 'Failed to generate certificate: boom' } } });
             renderModal();
@@ -200,7 +246,7 @@ describe('SubmitProgressModal', () => {
             submit();
 
             await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to generate certificate: boom'));
-            await waitFor(() => expect(document.getElementById('url').value).toBe(''));
+            expect(document.getElementById('url').value).toBe(CERT_URL);
         });
     });
 

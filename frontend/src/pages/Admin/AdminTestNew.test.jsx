@@ -7,8 +7,10 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { server } from '../../test/mocks/server';
 import AdminTestNew from './AdminTestNew';
+import { showConfirm } from '../../utils/confirm';
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('../../utils/confirm', () => ({ showConfirm: vi.fn() }));
 
 const envelope = (data) => HttpResponse.json({ status: 'success', data, error: null });
 const failure = (error, status = 400) => HttpResponse.json({ status: 'error', data: null, error }, { status });
@@ -40,6 +42,8 @@ const button = (name) => screen.getByRole('button', { name });
 const queryButton = (name) => screen.queryByRole('button', { name });
 const letters = (q) => screen.getAllByLabelText(new RegExp(`^Q${q} option [A-H]$`)).map((el) => el.getAttribute('aria-label').slice(-1));
 const optionValues = (q) => screen.getAllByLabelText(new RegExp(`^Q${q} option [A-H]$`)).map((el) => el.value);
+const noAnswer = (q) =>
+    screen.getAllByRole('radio', { name: new RegExp(`^Q${q} answer `) }).every((r) => !r.checked);
 const checkedAnswer = (q) => {
     const checked = screen.getAllByRole('radio', { name: new RegExp(`^Q${q} answer `) }).filter((r) => r.checked);
     expect(checked).toHaveLength(1);
@@ -261,22 +265,41 @@ describe('AdminTestNew', () => {
             expect(checkedAnswer(1)).toBe('B');
         });
 
-        it('resets the answer to A when the chosen option is removed', async () => {
+        it('clears the answer when the chosen option is removed', async () => {
             renderPage();
             await userEvent.click(screen.getByRole('radio', { name: 'Q1 answer C' }));
 
             await userEvent.click(button('Remove Q1 option C'));
 
             expect(letters(1)).toEqual(['A', 'B', 'C']);
-            expect(checkedAnswer(1)).toBe('A');
+            expect(noAnswer(1)).toBe(true);
         });
 
-        it('keeps the answer on A when option A is removed', async () => {
+        it('clears the answer when option A is removed while it is the answer', async () => {
             renderPage();
 
             await userEvent.click(button('Remove Q1 option A'));
 
-            expect(checkedAnswer(1)).toBe('A');
+            expect(noAnswer(1)).toBe(true);
+        });
+
+        it('does not save until the cleared answer is picked again', async () => {
+            const posts = serve();
+            renderPage();
+            await userEvent.type(field('Title'), 'Quiz');
+            await userEvent.type(field('Q1 prompt'), 'Question');
+            await fillOptions(1, ['one', 'two', 'three', 'four']);
+            await userEvent.click(button('Remove Q1 option A'));
+
+            await userEvent.click(button('Save'));
+
+            expect(toast.error).toHaveBeenCalledWith('Q1: pick the answer');
+            expect(posts).toHaveLength(0);
+
+            await userEvent.click(screen.getByRole('radio', { name: 'Q1 answer B' }));
+            await userEvent.click(button('Save'));
+            await waitFor(() => expect(posts).toHaveLength(1));
+            expect(posts[0].questions[0].answer).toBe('B');
         });
 
         it('leaves other questions alone when removing an option', async () => {
@@ -652,6 +675,40 @@ What is 2 + 2?,Math,3,4,5,4,Basic addition`;
             expect(toast.error).toHaveBeenCalledWith('Row 2: at least 2 options required');
             expect(field('Title')).toHaveValue('Existing Title');
             expect(field('Q1 prompt')).toHaveValue('Existing Prompt');
+        });
+
+        it('asks before replacing typed questions and keeps them when declined', async () => {
+            renderPage();
+            await userEvent.type(field('Q1 prompt'), 'Typed Question');
+            showConfirm.mockResolvedValueOnce(false);
+
+            const csv = `prompt,option_a,option_b,answer\nImported,True,False,A`;
+            await userEvent.upload(screen.getByLabelText('Import test file'), new File([csv], 'x.csv', { type: 'text/csv' }));
+
+            await waitFor(() => expect(showConfirm).toHaveBeenCalled());
+            expect(field('Q1 prompt')).toHaveValue('Typed Question');
+            expect(toast.success).not.toHaveBeenCalled();
+        });
+
+        it('replaces typed questions once the import is confirmed', async () => {
+            renderPage();
+            await userEvent.type(field('Q1 prompt'), 'Typed Question');
+            showConfirm.mockResolvedValueOnce(true);
+
+            const csv = `prompt,option_a,option_b,answer\nImported,True,False,A`;
+            await userEvent.upload(screen.getByLabelText('Import test file'), new File([csv], 'x.csv', { type: 'text/csv' }));
+
+            await waitFor(() => expect(field('Q1 prompt')).toHaveValue('Imported'));
+        });
+
+        it('imports without asking when nothing was typed', async () => {
+            renderPage();
+
+            const csv = `prompt,option_a,option_b,answer\nImported,True,False,A`;
+            await userEvent.upload(screen.getByLabelText('Import test file'), new File([csv], 'x.csv', { type: 'text/csv' }));
+
+            await waitFor(() => expect(field('Q1 prompt')).toHaveValue('Imported'));
+            expect(showConfirm).not.toHaveBeenCalled();
         });
 
         it('clicking the Import button triggers the hidden file input', async () => {

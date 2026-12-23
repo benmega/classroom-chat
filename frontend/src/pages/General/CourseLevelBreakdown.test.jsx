@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { Routes, Route } from 'react-router-dom';
@@ -8,7 +8,7 @@ import CourseLevelBreakdown from './CourseLevelBreakdown';
 import { ALIGNED_NODES } from '../../constants/courseProgress';
 import useAuthStore from '../../store/useAuthStore';
 
-const mockLocation = { pathname: '/course-progress/student-1/breakdown', state: null };
+const mockLocation = { pathname: '/course-progress/student-1/breakdown', state: null, key: undefined };
 const mockNavigate = vi.fn();
 
 vi.mock('react-router-dom', async () => {
@@ -45,6 +45,21 @@ const renderBreakdown = (selectedNode, pathname) => {
   mockLocation.state = { selectedNode, userObj: { id: 10, active_track: selectedNode.track } };
   return renderWithProviders(<CourseLevelBreakdown />);
 };
+
+describe('CourseLevelBreakdown - opened directly', () => {
+  afterEach(() => { mockLocation.key = undefined; });
+
+  it('goes back to the progress tree when there is no previous page', () => {
+    mockLocation.pathname = '/course-progress/student-1/breakdown';
+    mockLocation.state = null;
+    mockLocation.key = 'default';
+    renderWithProviders(<CourseLevelBreakdown />);
+
+    expect(screen.getByText('Course data not found')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/course-progress/student-1', { replace: true });
+  });
+});
 
 describe('CourseLevelBreakdown - 3D Modeling node', () => {
   beforeEach(() => {
@@ -123,6 +138,16 @@ describe('CourseLevelBreakdown - 3D Modeling node', () => {
       expect(screen.getAllByText('Projects coming soon').length).toBeGreaterThan(0);
     });
     expect(screen.queryByRole('button', { name: /Start project/ })).not.toBeInTheDocument();
+  });
+
+  it('says the projects could not be loaded when the template request fails', async () => {
+    server.use(http.get('*/api/project-templates', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    renderBreakdown({ ...baseNode('3d-2'), levels_completed: 0, levels_total: null, levels: [] });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Could not load projects').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText('Projects coming soon')).not.toBeInTheDocument();
   });
 
   it('hides project and tool actions for parents but keeps the progress view', async () => {
@@ -261,6 +286,31 @@ describe('CourseLevelBreakdown - existing game domains keep their flow', () => {
 
     expect(screen.getByRole('link', { name: /Continue/ })).toHaveAttribute('href', 'https://codecombat.com/play');
     expect(screen.getByText('Computer Science (CS)')).toBeInTheDocument();
+  });
+
+  it('says the Continue link opens a new tab', () => {
+    renderBreakdown({
+      ...baseNode('cs-1'), levels_completed: 0, levels_total: 1,
+      levels: [{ name: 'Kithgard', is_completed: false }],
+    });
+
+    expect(screen.getByRole('link', { name: 'Continue (opens in new tab)' })).toBeInTheDocument();
+  });
+
+  it('shows a neutral state, not 100% Done, for a chapter with no level data', () => {
+    renderBreakdown({ ...baseNode('cs-1'), levels_completed: 0, levels_total: null, levels: [] });
+
+    expect(screen.getByText('No levels yet')).toBeInTheDocument();
+    expect(screen.queryByText('100% Done')).not.toBeInTheDocument();
+  });
+
+  it('shows 100% Done when every level is completed', () => {
+    renderBreakdown({
+      ...baseNode('cs-1'), levels_completed: 1, levels_total: 1,
+      levels: [{ name: 'Kithgard', is_completed: true }],
+    });
+
+    expect(screen.getByText('100% Done')).toBeInTheDocument();
   });
 });
 

@@ -431,6 +431,30 @@ def test_adjust_ducks(client, sample_admin, sample_user):
     assert resp.status_code == 400
 
 
+@pytest.mark.parametrize("role", ["parent", "observer"])
+def test_adjust_ducks_refuses_accounts_that_hold_none(client, sample_admin, role):
+    login_as_admin(client, sample_admin)
+    holder = UserFactory(role=role)
+    db.session.commit()
+
+    resp = client.post(
+        "/api/admin/adjust_ducks", data={"username": holder.username, "amount": 5}
+    )
+
+    assert resp.status_code == 400
+    assert resp.get_json()["success"] is False
+    assert DuckTransaction.query.filter_by(user_id=holder.id).count() == 0
+
+
+def test_update_user_details_does_not_accept_a_teacher_role(client, sample_admin, sample_user):
+    login_as_admin(client, sample_admin)
+
+    client.put(f"/api/admin/user/{sample_user.id}", json={"role": "teacher"})
+
+    db.session.refresh(sample_user)
+    assert sample_user.role == "student"
+
+
 BAD_ADMIN_AMOUNTS = [
     "nan",
     "NaN",
@@ -731,6 +755,11 @@ def test_pass_chapter_preview_and_pass_chapter(
         user_id=sample_user.id, achievement_id=ach.id
     ).first()
     assert cert is not None
+    # The override writes the PDF, so the certificate can be viewed and downloaded
+    assert cert.stored_filename
+    view = client.get(f"/api/achievements/view_certificate/{cert.id}")
+    assert view.status_code == 200
+    assert view.data.startswith(b"%PDF")
 
     # The override credits ducks through add_ducks: balances and the log agree.
     db.session.refresh(sample_user)
@@ -879,6 +908,27 @@ def test_update_user_details(client, sample_admin, sample_user):
     # Test not found
     resp_404 = client.put("/api/admin/user/999999", json={"nickname": "nobody"})
     assert resp_404.status_code == 404
+
+
+def test_update_user_details_keeps_the_slug_when_the_nickname_is_saved_again(
+    client, sample_admin, init_db
+):
+    login_as_admin(client, sample_admin)
+    target = UserFactory(nickname="Alice")
+    assert target.slug == "alice"
+
+    for _ in range(2):
+        resp = client.put(f"/api/admin/user/{target.id}", json={"nickname": "Alice"})
+        assert resp.status_code == 200
+        assert db.session.get(User, target.id).slug == "alice"
+
+
+def test_generate_slug_ignores_the_users_own_slug_but_not_anothers(init_db):
+    first = UserFactory(nickname="Sam")
+    second = UserFactory(nickname="Sam")
+    assert (first.slug, second.slug) == ("sam", "sam-1")
+    assert first.generate_slug() == "sam"
+    assert second.generate_slug() == "sam-1"
 
 
 def test_update_user_details_rejects_taken_username(client, sample_admin, sample_user):
@@ -1039,3 +1089,100 @@ def test_regenerated_join_code_link_opens_the_join_page_on_the_frontend(
     data = resp.get_json()["data"]
     assert data["join_code"] != "JOIN1"
     assert data["join_url"] == f"https://spa.example.test/join-class?code={data['join_code']}"
+
+
+def test_reserved_classrooms_hidden_and_protected(client, sample_admin, init_db):
+    login_as_admin(client, sample_admin)
+    for cid in ("global", "archive"):
+        if not db.session.get(Classroom, cid):
+            db.session.add(Classroom(id=cid, name=cid.title(), language="python"))
+    db.session.commit()
+
+    listed = client.get("/api/admin/classrooms").get_json()["data"]["classrooms"]
+    assert not {"global", "archive"} & {c["id"] for c in listed}
+
+    for cid in ("global", "archive"):
+        assert client.delete(f"/api/admin/classrooms/{cid}").status_code == 403
+        assert client.delete(f"/api/admin/crud/classroom/{cid}").status_code == 403
+        assert client.put(f"/api/admin/classrooms/{cid}", json={"name": "x"}).status_code == 403
+        assert db.session.get(Classroom, cid).name != "x"
+
+    resp = client.post("/api/admin/crud/classroom", json={"id": "all", "name": "All", "language": "python"})
+    assert resp.status_code == 400
+    assert db.session.get(Classroom, "all") is None
+
+
+def test_manual_certificate_refuses_a_path_for_a_course(client, sample_admin, sample_user):
+    login_as_admin(client, sample_admin)
+    url = f"/api/admin/user/{sample_user.id}/generate_certificate"
+
+    with patch("application.utilities.cert_generator.generate_certificate") as generate:
+        for course_id in ("/etc/passwd", "../secret", "nope", 5, None):
+            assert client.post(url, json={"course_id": course_id}).status_code == 400
+        generate.assert_not_called()
+
+    resp = client.post(url, json={"course_id": "CS1"})
+    assert resp.status_code == 200
+    assert resp.mimetype == "application/pdf"
+
+
+def test_admin_lists_cap_per_page(client, sample_admin):
+    login_as_admin(client, sample_admin)
+
+    users = client.get("/api/admin/users?per_page=1000000").get_json()
+    assert users["per_page"] == 1000
+    assert client.get("/api/admin/users?per_page=0").get_json()["per_page"] == 1
+    tx = client.get("/api/admin/transactions?per_page=1000000").get_json()["data"]
+    assert tx["per_page"] == 1000
+
+
+def test_update_classroom_validates_name_and_language(client, sample_admin, init_db):
+    login_as_admin(client, sample_admin)
+    db.session.add(Classroom(id="valclass", name="Old", language="python"))
+    db.session.commit()
+
+    for body in ({"name": None}, {"name": "  "}, {"language": ""}, {"name": "x" * 256}, {"name": 5}):
+        assert client.put("/api/admin/classrooms/valclass", json=body).status_code == 400
+    assert client.put("/api/admin/classrooms/valclass", data="not json", content_type="text/plain").status_code == 200
+
+    resp = client.put("/api/admin/classrooms/valclass", json={"name": " New ", "language": "java"})
+    assert resp.status_code == 200
+    classroom = db.session.get(Classroom, "valclass")
+    assert (classroom.name, classroom.language) == ("New", "java")
+
+
+def test_reset_password_and_adjustments_accept_a_mixed_case_username(client, sample_admin, init_db):
+    login_as_admin(client, sample_admin)
+    student = UserFactory(username="mixedcase", is_approved=True)
+    db.session.commit()
+
+    resp = client.post("/api/admin/reset_password", json={"username": " MixedCase ", "new_password": "longenough1"})
+    assert resp.status_code == 200
+    resp = client.post("/api/admin/adjust_ducks", data={"username": "MIXEDCASE", "amount": "3"})
+    assert resp.status_code == 200
+    resp = client.post("/api/admin/adjust_packets", data={"username": "MixedCase", "amount": "2"})
+    assert resp.status_code == 200
+    db.session.refresh(student)
+    assert student.duck_balance == 3
+    assert student.packets == 2
+
+
+def test_update_user_details_takes_a_form_post(client, sample_admin, sample_user):
+    login_as_admin(client, sample_admin)
+
+    resp = client.post(f"/api/admin/user/{sample_user.id}", data={"nickname": "Formy"})
+
+    assert resp.status_code == 200
+    assert sample_user.nickname == "Formy"
+
+
+def test_create_user_reports_the_ducks_it_granted(client, sample_admin, init_db):
+    login_as_admin(client, sample_admin)
+
+    for role, granted in (("student", 5), ("observer", 0)):
+        resp = client.post(
+            "/api/admin/create_user",
+            json={"username": f"new_{role}", "password": "longenough1", "role": role, "ducks": 5},
+        )
+        assert resp.status_code == 200
+        assert f"created with {granted} ducks" in resp.get_json()["message"]

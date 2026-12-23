@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
     Coins, 
     Lock 
@@ -9,7 +9,6 @@ import './Achievements.css';
 import '../../assets/css/sprite.css'; 
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
-import useMediaQuery from '../../hooks/useMediaQuery';
 
 
 const Achievements = () => {
@@ -17,26 +16,29 @@ const Achievements = () => {
     const [achievements, setAchievements] = useState([]);
     const [userAchievements, setUserAchievements] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
-    const isPhone = useMediaQuery('(max-width: 800px)');
+    const [loadError, setLoadError] = useState(false);
     const [openId, setOpenId] = useState(null);
 
-    useEffect(() => {
-        const fetchAchievements = async () => {
-            try {
-                const response = await client.get('/api/achievements/all');
-                const { achievements, user_achievements } = response.data.data;
-                setAchievements(achievements);
-                setUserAchievements(user_achievements);
-            } catch (error) {
-                console.error('Error fetching achievements:', error);
-                toast.error('Failed to load achievements.');
-            } finally {
-                setIsLoading(false);
-            }
-        };
-
-        fetchAchievements();
+    const fetchAchievements = useCallback(async () => {
+        setIsLoading(true);
+        setLoadError(false);
+        try {
+            const response = await client.get('/api/achievements/all');
+            const { achievements, user_achievements } = response.data.data;
+            setAchievements(achievements);
+            setUserAchievements(user_achievements);
+        } catch (error) {
+            console.error('Error fetching achievements:', error);
+            toast.error('Failed to load achievements.');
+            setLoadError(true);
+        } finally {
+            setIsLoading(false);
+        }
     }, []);
+
+    useEffect(() => {
+        fetchAchievements();
+    }, [fetchAchievements]);
 
     const groupedAchievements = useMemo(() => {
         const groups = {};
@@ -116,13 +118,6 @@ const Achievements = () => {
         return result;
     }, [achievements, userAchievements]);
 
-    const shortenDescription = (desc, _type) => {
-        if (!desc) return '';
-        if (desc.length <= 80) return desc;
-        const trimmed = desc.slice(0, 77);
-        return trimmed.slice(0, trimmed.lastIndexOf(' ')) + '…';
-    };
-
     if (isLoading) {
         return (
             <div className="achievements-page">
@@ -136,6 +131,19 @@ const Achievements = () => {
                             </div>
                         </div>
                     ))}
+                </div>
+            </div>
+        );
+    }
+
+    if (loadError) {
+        return (
+            <div className="achievements-page">
+                <div className="achievements-grid">
+                    <div className="empty-achievements">
+                        <h3>Could not load achievements</h3>
+                        <button type="button" className="btn-secondary" onClick={fetchAchievements}>Try again</button>
+                    </div>
                 </div>
             </div>
         );
@@ -155,15 +163,14 @@ const Achievements = () => {
                             ? Math.min(100, (progressTarget.current_progress / progressTarget.requirement_value) * 100)
                             : 0;
                         const hasProgress = progressTarget.type !== 'certificate' && (!isEarned || showNextLevelProgress) && progressTarget.requirement_value;
-                        const tooltipText = shortenDescription(ach.description, ach.type);
                         const nextAchievement = !isEarned ? ach : (ach.isGrouped ? ach.nextLevel : null);
 
                         return (
                             <div
                                 key={ach.id}
                                 className={`achievement-card ${isEarned ? 'earned' : 'locked'} ach-type-${ach.type}`}
-                                title={tooltipText}
-                                {...(isPhone && ach.description ? {
+                                title={ach.description || ''}
+                                {...(ach.description ? {
                                     role: 'button',
                                     tabIndex: 0,
                                     'aria-expanded': openId === ach.id,
@@ -196,25 +203,18 @@ const Achievements = () => {
                                     </div>
                                 </div>
 
-                                {isPhone && openId === ach.id && ach.description && (
+                                {openId === ach.id && ach.description && (
                                     <p className="ach-desc">{ach.description}</p>
                                 )}
 
                                 {nextAchievement ? (
                                     <div className="ach-card-footer">
                                         <div className="ach-progress-container">
-                                            {hasProgress ? (
+                                            {hasProgress && (
                                                 <div className="ach-progress-bar-wrapper">
                                                     <div className="ach-progress-bar-fill" style={{ width: `${progressPct}%` }} />
                                                     <span className="ach-progress-text">
                                                         {progressTarget.current_progress || 0} / {progressTarget.requirement_value}
-                                                    </span>
-                                                </div>
-                                            ) : (
-                                                <div className="ach-progress-bar-wrapper">
-                                                    <div className="ach-progress-bar-fill" style={{ width: '0%' }} />
-                                                    <span className="ach-progress-text">
-                                                        0 / 1
                                                     </span>
                                                 </div>
                                             )}

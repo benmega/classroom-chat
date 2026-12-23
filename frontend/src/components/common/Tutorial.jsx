@@ -267,17 +267,18 @@ const Tutorial = () => {
         style={getCardStyles()}
       >
         <div className="spotlight-header">
-          <div className="spotlight-icon">{slide.icon}</div>
+          <div className="spotlight-icon" aria-hidden="true">{slide.icon}</div>
           <h3 id={titleId} className="spotlight-title">{slide.title}</h3>
         </div>
         <p className="spotlight-desc">{slide.description}</p>
         
         <div className="spotlight-footer">
-          <div className="spotlight-dots">
+          <div className="spotlight-dots" aria-hidden="true">
             {visibleSlides.map((_, i) => (
               <div key={i} className={`spotlight-dot ${i === slideIndex ? 'active' : ''}`} />
             ))}
           </div>
+          <span className="sr-only" role="status">Step {slideIndex + 1} of {visibleSlides.length}: {slide.title}</span>
           <button className="btn-premium btn-premium-sm" onClick={handleNext}>
             {slideIndex === visibleSlides.length - 1 ? 'Got it!' : 'Next'}
             <ChevronRight size={16} />

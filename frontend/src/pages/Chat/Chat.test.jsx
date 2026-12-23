@@ -144,7 +144,7 @@ describe('Chat Component', () => {
   it('renders the Post button', () => {
     renderWithProviders(<Chat />);
 
-    expect(screen.getByRole('button', { name: /post message/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^post$/i })).toBeInTheDocument();
   });
 
   it('renders the emoji toggle button', () => {
@@ -269,21 +269,21 @@ describe('Chat Component', () => {
     useFeedLogic.mockReturnValue(buildFeedLogic({ newMessage: '' }));
     renderWithProviders(<Chat />);
 
-    expect(screen.getByRole('button', { name: /post message/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^post$/i })).toBeDisabled();
   });
 
   it('Post button is enabled when newMessage has content', () => {
     useFeedLogic.mockReturnValue(buildFeedLogic({ newMessage: 'some text' }));
     renderWithProviders(<Chat />);
 
-    expect(screen.getByRole('button', { name: /post message/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /^post$/i })).not.toBeDisabled();
   });
 
   it('Post button is enabled when file is attached without message', () => {
     useFeedLogic.mockReturnValue(buildFeedLogic({ file: new File([''], 'test.png', { type: 'image/png' }), newMessage: '' }));
     renderWithProviders(<Chat />);
 
-    expect(screen.getByRole('button', { name: /post message/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /^post$/i })).not.toBeDisabled();
   });
 
   it('shows file chip when file is attached', () => {
@@ -315,7 +315,7 @@ describe('Chat Component', () => {
     useFeedLogic.mockReturnValue(buildFeedLogic({ newMessage: 'hello' }));
     renderWithProviders(<Chat />);
 
-    const postBtn = screen.getByRole('button', { name: /post message/i });
+    const postBtn = screen.getByRole('button', { name: /^post$/i });
     fireEvent.click(postBtn);
 
     expect(mockHandleSendMessage).toHaveBeenCalledTimes(1);
@@ -423,6 +423,26 @@ describe('Chat Component', () => {
     expect(screen.getByText(/classes/i)).toBeInTheDocument();
   });
 
+  it('hides the Classes dropdown when the feed is locked to one class', () => {
+    useFeedLogic.mockReturnValue(buildFeedLogic({
+      classrooms: [{ id: 1, name: 'Math 101' }],
+    }));
+    renderWithProviders(<Chat filterClassroomId="1" />);
+
+    expect(screen.queryByText(/classes/i)).not.toBeInTheDocument();
+  });
+
+  it('says the feed failed to load and retries, instead of showing the empty copy', async () => {
+    const retryFeed = vi.fn();
+    useFeedLogic.mockReturnValue(buildFeedLogic({ feedError: true, retryFeed }));
+    renderWithProviders(<Chat />);
+
+    expect(screen.queryByText(/no messages to display/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /retry/i }));
+
+    expect(retryFeed).toHaveBeenCalledTimes(1);
+  });
+
   it('does not render "global" classroom in the dropdown', () => {
     useFeedLogic.mockReturnValue(buildFeedLogic({
       classrooms: [
@@ -508,16 +528,17 @@ describe('Chat Component', () => {
 
   // ─── Cooldown / Rate Limiting ─────────────────────────────────────────────
 
-  it('disables the textarea and Post button during cooldown', () => {
+  it('keeps the textarea focusable but read-only and marks Post unavailable during cooldown', () => {
     useFeedLogic.mockReturnValue(buildFeedLogic({ cooldown: 25, newMessage: 'Hello' }));
     renderWithProviders(<Chat />);
 
     const textarea = screen.getByPlaceholderText(/please wait 25s/i);
-    expect(textarea).toBeDisabled();
+    expect(textarea).not.toBeDisabled();
+    expect(textarea).toHaveAttribute('readonly');
 
-    const postBtn = screen.getByRole('button', { name: /post message/i });
-    expect(postBtn).toBeDisabled();
-    expect(postBtn).toHaveTextContent(/wait \(25s\)/i);
+    const postBtn = screen.getByRole('button', { name: /wait \(25s\)/i });
+    expect(postBtn).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Wait to post again');
   });
 
   // ─── Sandbox Mode Tests ───────────────────────────────────────────────────
@@ -706,7 +727,7 @@ describe('Chat Component', () => {
 
       useFeedLogic.mockReturnValue(buildFeedLogic({ cooldown: 25 }));
       renderWithProviders(<Chat />);
-      expect(screen.getByRole('textbox', { name: 'Write a message' })).toBeDisabled();
+      expect(screen.getByRole('textbox', { name: 'Write a message' })).toHaveAttribute('readonly');
     });
 
     it('names the composer toolbar buttons', () => {
@@ -714,7 +735,7 @@ describe('Chat Component', () => {
 
       expect(screen.getByRole('button', { name: 'Attach file' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Add emoji' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Post message' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Post' })).toBeInTheDocument();
     });
 
     it('exposes the emoji picker state on its toggle', () => {

@@ -92,6 +92,9 @@ export const getCourseHeaderImage = (courseId, courseName = '', domain = '') => 
     
     // Check normalized course name or keywords
     const normName = (courseName || '').toLowerCase().trim();
+    if (normName.includes('sky mountain')) {
+        return COURSE_IMAGES['oz-1'];
+    }
     if (normName.includes('cs1') || normName.includes('cs 1') || normName.includes('introduction to computer science') || normName.includes('kithgard')) {
         return COURSE_IMAGES['cs-1'];
     }
@@ -143,7 +146,7 @@ export const getCourseHeaderImage = (courseId, courseName = '', domain = '') => 
     if (normName.includes('ozaria 4') || normName.includes('ozaria chapter 4') || normName.includes('chapter4') || normName.includes('chapter 4')) {
         return COURSE_IMAGES['oz-4'];
     }
-    if (normName.includes('code.org') || normName.includes('codeai') || normName.includes('express') || normName.includes('ai')) {
+    if (normName.includes('code.org') || normName.includes('codeai') || normName.includes('express') || /\bai\b/.test(normName)) {
         return COURSE_IMAGES['code-org'];
     }
 

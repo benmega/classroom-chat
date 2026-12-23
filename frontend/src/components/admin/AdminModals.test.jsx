@@ -2,7 +2,10 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import toast from 'react-hot-toast';
 import { CreateUserModal, AdjustDucksModal, AdjustPacketsModal, ResetPasswordModal, ManageChildrenModal, ConnectionCardModal, BulkConnectionCardsModal, AddCourseModal, EnrollStudentModal } from './AdminModals';
+
+vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 describe('AdminModals', () => {
   beforeEach(() => {
@@ -224,8 +227,7 @@ describe('AdminModals', () => {
   describe('ManageChildrenModal', () => {
     const users = [
       { id: 'student1', role: 'student', username: 'stud1' },
-      { id: 'student2', role: 'student', username: 'stud2' },
-      { id: 'admin1', role: 'admin', username: 'admin1' }
+      { id: 'student2', role: 'student', username: 'stud2' }
     ];
     const parentChildren = [{ id: 'student1' }];
 
@@ -238,7 +240,7 @@ describe('AdminModals', () => {
           isOpen={true} 
           onClose={vi.fn()} 
           parent={parent}
-          users={users}
+          students={users}
           parentChildren={parentChildren}
           onToggleLink={onToggleLink}
           loading={false}
@@ -248,7 +250,6 @@ describe('AdminModals', () => {
       expect(screen.getByText('Manage Children: parentuser')).toBeInTheDocument();
       expect(screen.getByText('stud1')).toBeInTheDocument();
       expect(screen.getByText('stud2')).toBeInTheDocument();
-      expect(screen.queryByText('admin1')).not.toBeInTheDocument();
 
       const unlinkBtn = screen.getByRole('button', { name: 'Unlink' });
       const linkBtn = screen.getByRole('button', { name: 'Link' });
@@ -326,7 +327,7 @@ describe('AdminModals', () => {
           isOpen
           onClose={vi.fn()}
           parent={{ id: 'p', username: 'pat' }}
-          users={[{ id: 's1', role: 'student', username: 'stud1' }]}
+          students={[{ id: 's1', role: 'student', username: 'stud1' }]}
           parentChildren={[]}
           onToggleLink={vi.fn()}
           loading={false}
@@ -389,6 +390,47 @@ describe('AdminModals', () => {
     });
   });
 
+  describe('connection QR codes', () => {
+    it('draws the card QR in the page, not through a third-party service', () => {
+      render(<ConnectionCardModal isOpen onClose={vi.fn()} student={{ username: 'kid' }} connectionCode="CODE123" />);
+
+      const src = screen.getByAltText('QR Code').getAttribute('src');
+      expect(src.startsWith('data:image/svg+xml')).toBe(true);
+      expect(src).not.toContain('CODE123');
+    });
+
+    it('draws every cohort card QR in the page', () => {
+      render(
+        <BulkConnectionCardsModal
+          isOpen
+          onClose={vi.fn()}
+          classroomCards={[{ id: 1, username: 'kid', connection_code: 'CODE123' }]}
+          isFetchingCards={false}
+        />
+      );
+
+      expect(screen.getByAltText('QR Code for kid').getAttribute('src').startsWith('data:image/svg+xml')).toBe(true);
+    });
+  });
+
+  describe('BulkConnectionCardsModal after a failed load', () => {
+    it('says the cards failed instead of calling the classroom empty', () => {
+      render(
+        <BulkConnectionCardsModal
+          isOpen={true}
+          onClose={vi.fn()}
+          classroomCards={[]}
+          isFetchingCards={false}
+          cardsFailed={true}
+          fetchClassroomCards={vi.fn()}
+        />
+      );
+
+      expect(screen.getByText('Cards failed to load.')).toBeInTheDocument();
+      expect(screen.queryByText('No students found in this classroom.')).not.toBeInTheDocument();
+    });
+  });
+
   describe('EnrollStudentModal', () => {
     afterEach(() => {
       vi.unstubAllEnvs();
@@ -405,6 +447,69 @@ describe('AdminModals', () => {
         loading={false}
       />
     );
+
+    it('does not enroll a selected student the search has filtered out', async () => {
+      const onEnroll = vi.fn();
+      render(
+        <EnrollStudentModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onEnroll={onEnroll}
+          availableStudents={[{ id: 1, username: 'sam' }, { id: 2, username: 'kim' }]}
+          joinCode="ABC123"
+          onRegenerateJoinCode={vi.fn()}
+          loading={false}
+        />
+      );
+
+      await userEvent.click(screen.getByTestId('user-row-1'));
+      expect(screen.getByRole('button', { name: 'Invite' })).toBeEnabled();
+
+      await userEvent.type(screen.getByLabelText('Search students to enroll'), 'kim');
+      expect(screen.getByRole('button', { name: 'Invite' })).toBeDisabled();
+
+      await userEvent.click(screen.getByTestId('user-row-2'));
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      expect(onEnroll).toHaveBeenCalledTimes(1);
+      expect(onEnroll).toHaveBeenCalledWith('2');
+    });
+
+    describe('copying the invite link', () => {
+      const renderLink = () => render(
+        <EnrollStudentModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onEnroll={vi.fn()}
+          availableStudents={[]}
+          joinCode="ABC123"
+          joinUrl="https://app.example.test/join-class?code=ABC123"
+          onRegenerateJoinCode={vi.fn()}
+          loading={false}
+        />
+      );
+
+      it('copies the link shown, then says so', async () => {
+        const user = userEvent.setup();
+        const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+        renderLink();
+
+        await user.click(screen.getByRole('button', { name: 'Copy Link' }));
+
+        expect(write).toHaveBeenCalledWith('https://app.example.test/join-class?code=ABC123');
+        expect(toast.success).toHaveBeenCalledWith('Invite link copied');
+      });
+
+      it('reports a refused clipboard write instead of claiming success', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+        renderLink();
+
+        await user.click(screen.getByRole('button', { name: 'Copy Link' }));
+
+        expect(toast.error).toHaveBeenCalledWith('Could not copy');
+        expect(toast.success).not.toHaveBeenCalled();
+      });
+    });
 
     it('loads each student avatar from the API host and falls back to the bundled default', () => {
       vi.stubEnv('VITE_API_URL', 'https://api.example.com');
@@ -455,7 +560,7 @@ describe('AdminModals', () => {
       });
     });
 
-    it.skip('allows entering custom course ID', async () => {
+    it('allows entering custom course ID', async () => {
       const onSubmit = vi.fn();
 
       render(
@@ -473,13 +578,14 @@ describe('AdminModals', () => {
 
       const customInput = screen.getByLabelText('Custom Course ID');
       await userEvent.type(customInput, 'Custom_Python_101');
+      await userEvent.type(screen.getByLabelText(/Instance ID/i), 'inst-9');
 
       const submitBtn = screen.getByRole('button', { name: 'Connect Course' });
       await userEvent.click(submitBtn);
 
       expect(onSubmit).toHaveBeenCalledWith({
         course_id: 'Custom_Python_101',
-        instance_id: undefined
+        instance_id: 'inst-9'
       });
     });
   });

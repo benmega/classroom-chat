@@ -71,11 +71,11 @@ test.describe('Admin keyboard-only access', () => {
     await page.goto('/admin');
     await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
 
-    const current = page.getByRole('link', { name: 'Admin Dashboard' });
+    const current = page.getByRole('link', { name: 'Dashboard', exact: true });
     await expect(current).toHaveAttribute('aria-current', 'page');
 
     const tests = page.getByRole('link', { name: 'Tests', exact: true });
-    const advanced = page.getByRole('link', { name: 'Advanced System CRUD' });
+    const advanced = page.getByRole('link', { name: 'Advanced Panel' });
     await tabTo(page, advanced);
     // Shift+Tab walks back through the same list, one link at a time.
     await page.keyboard.press('Shift+Tab');
@@ -86,7 +86,7 @@ test.describe('Admin keyboard-only access', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL('/admin/advanced');
     await expect(page.getByRole('heading', { level: 1, name: 'Database' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Advanced System CRUD' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('link', { name: 'Advanced Panel' })).toHaveAttribute('aria-current', 'page');
   });
 
   test('the dashboard stat cards are buttons: Enter and Space open the user directory', async ({ page }) => {
@@ -258,8 +258,7 @@ test.describe('Admin keyboard-only access', () => {
       await expect(close).toBeFocused();
       // Shift+Tab from the first control wraps to the last instead of leaving the dialog.
       await page.keyboard.press('Shift+Tab');
-      await expect(close).not.toBeFocused();
-      await expect(dialog.locator(':focus')).toHaveCount(1);
+      await expect(dialog.getByRole('button', { name: 'Reset Password' })).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(close).toBeFocused();
 

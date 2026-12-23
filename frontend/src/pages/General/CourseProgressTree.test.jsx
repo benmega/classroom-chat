@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { renderWithProviders } from '../../test/test-utils';
@@ -11,6 +11,14 @@ const mockLocation = {
   state: null
 };
 const mockNavigate = vi.fn();
+const mockParams = {};
+const badgeRenders = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('./CertificateBadge', async () => {
+  const actual = await vi.importActual('./CertificateBadge');
+  const Actual = actual.default;
+  return { default: (props) => { badgeRenders.count += 1; return <Actual {...props} />; } };
+});
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
@@ -18,6 +26,7 @@ vi.mock('react-router-dom', async () => {
     ...actual,
     useLocation: () => mockLocation,
     useNavigate: () => mockNavigate,
+    useParams: () => mockParams,
   };
 });
 
@@ -398,6 +407,30 @@ describe('CourseProgressTree - 3D Modeling track', () => {
     expect(labels).toEqual(['Name Plate (completed)', 'Robot Buddy', 'Castle']);
   });
 
+  it('says the projects could not be loaded, not "coming soon", when the template request fails', async () => {
+    server.use(http.get('*/api/project-templates', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => {
+      expect(within(findNode('Blender 1')).getByText('Could not load projects')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Projects coming soon')).not.toBeInTheDocument();
+  });
+
+  it('links a locked chapter to its prerequisite text for assistive tech', async () => {
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+    };
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => {
+      const cell = findNode('Blender 1');
+      const described = document.getElementById(cell.getAttribute('aria-describedby'));
+      expect(described).toHaveTextContent('Required: TinkerCAD 1');
+    });
+  });
+
   it('does not crash without any 3d-modeling progress data and shows the locked prerequisite', async () => {
     mockLocation.state = {
       course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
@@ -425,6 +458,24 @@ describe('CourseProgressTree - 3D Modeling track', () => {
       { state: expect.objectContaining({ selectedNode: expect.objectContaining({ id: '3d-1', domain: '3d-modeling', toolName: 'Tinkercad' }) }) }
     );
   });
+  it('opens the breakdown on Enter or Space on the cell, but not on a nested project button', async () => {
+    server.use(http.get('*/api/project-templates', () => HttpResponse.json({
+      data: { templates: { b: { id: 2, name: 'Robot Buddy', chapter: 'TinkerCAD 1' } } },
+    })));
+    renderWithProviders(<CourseProgressTree />);
+
+    const project = await screen.findByRole('button', { name: 'Robot Buddy' });
+    fireEvent.keyDown(project, { key: 'Enter' });
+    fireEvent.keyDown(project, { key: ' ' });
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(findNode('TinkerCAD 1'), { key: 'Enter' });
+    expect(mockNavigate).toHaveBeenCalledWith(
+      '/course-progress/student-1/breakdown',
+      { state: expect.objectContaining({ selectedNode: expect.objectContaining({ id: '3d-1' }) }) }
+    );
+  });
+
   it('renders custom icon, falls back to thumbnail, or falls back to generic symbol', async () => {
     server.use(http.get('*/api/project-templates', () => HttpResponse.json({
       data: {
@@ -490,6 +541,55 @@ describe('CourseProgressTree - chapter certificates', () => {
     expect(within(cellFor('Introduction to Computer Science')).getByText('Certificate: Earned')).toBeInTheDocument();
   });
 
+  it('shows no medallions when the target carries no certificates (report card)', async () => {
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, unlocked_achievements: [] },
+    };
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => expect(cellFor('Introduction to Computer Science')).toBeTruthy());
+    expect(screen.queryAllByTestId('cert-medallion')).toHaveLength(0);
+  });
+
+  it('fills in certificates from the profile when the target is a report card', async () => {
+    mockParams.slug = 'student-1';
+    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({
+      data: {
+        target: {
+          id: 10,
+          certificates: [],
+          achievements: [{ achievement: { slug: '560f1a9f22961295f9427742' } }],
+        },
+      },
+    })));
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, unlocked_achievements: [] },
+    };
+    renderWithProviders(<CourseProgressTree />);
+
+    await waitFor(() => expect(cellFor('Introduction to Computer Science')).toBeTruthy());
+    await waitFor(() => {
+      expect(within(cellFor('Introduction to Computer Science')).queryByTestId('cert-medallion')?.dataset.state).toBe('approved');
+    });
+    delete mockParams.slug;
+  });
+
+  it('settles after the first layout instead of re-rendering on a timer', async () => {
+    mockLocation.state = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, certificates: [], achievements: [] },
+    };
+    renderWithProviders(<CourseProgressTree />);
+    await waitFor(() => expect(cellFor('Introduction to Computer Science')).toBeTruthy());
+
+    await new Promise(r => setTimeout(r, 200));
+    const settled = badgeRenders.count;
+    await new Promise(r => setTimeout(r, 300));
+    expect(badgeRenders.count).toBe(settled);
+  });
+
   it('opens the claim popover when the chapter page sent the student here to submit', async () => {
     useAuthStore.setState({ user: { id: 10, role: 'student', username: 'student1' }, isAuthenticated: true });
     mockLocation.state = {
@@ -503,5 +603,41 @@ describe('CourseProgressTree - chapter certificates', () => {
       replace: true,
       state: expect.not.objectContaining({ openSubmit: true }),
     });
+  });
+});
+
+describe('CourseProgressTree - opened directly', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLocation.pathname = '/course-progress/student-1';
+    mockLocation.state = null;
+    mockParams.slug = 'student-1';
+    useAuthStore.setState({ user: { id: 10, role: 'student', username: 'student1' }, isAuthenticated: true });
+  });
+
+  afterEach(() => { delete mockParams.slug; });
+
+  it('shows a loading state, not the error panel or a locked tree, while the profile loads', async () => {
+    let release;
+    server.use(http.get('*/user/profile/student-1', async () => {
+      await new Promise(r => { release = r; });
+      return HttpResponse.json({ data: { target: { id: 10, certificates: [], course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } } } } });
+    }));
+    renderWithProviders(<CourseProgressTree />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading progress');
+    expect(screen.queryByText('No Progress Data')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('skill-node-cell')).toHaveLength(0);
+
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    release();
+    await waitFor(() => expect(screen.getAllByTestId('skill-node-cell').length).toBeGreaterThan(0));
+  });
+
+  it('shows the error panel when the profile cannot be loaded', async () => {
+    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    renderWithProviders(<CourseProgressTree />);
+
+    expect(await screen.findByText('No Progress Data')).toBeInTheDocument();
   });
 });

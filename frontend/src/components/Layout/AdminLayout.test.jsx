@@ -46,6 +46,19 @@ describe('AdminLayout Component', () => {
         expect(screen.getByRole('link', { name: 'Tests' })).toHaveAttribute('href', '/admin/tests');
     });
 
+    it('names each rail link by its visible label and adds the pending count', async () => {
+        client.get.mockResolvedValueOnce({
+            data: { status: 'success', data: { pending_users: 2, pending_submissions: 0, total_incomplete: 5 } },
+        });
+        renderLayout(<div>Admin Page Content</div>);
+
+        expect(await screen.findByRole('link', { name: 'To Review, 5' })).toHaveAttribute('href', '/admin/to-review');
+        expect(screen.getByRole('link', { name: 'Users, 2' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Inbox' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Back to Site' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Advanced Panel' })).toBeInTheDocument();
+    });
+
     it('shows Access Denied instead of the children for a non-admin', () => {
         useAuthStore.setState({ user: { role: 'student', username: 'student1' } });
 
@@ -126,7 +139,7 @@ describe('AdminLayout mobile menu', () => {
         await user.click(screen.getByRole('button', { name: 'Open Sidebar' }));
         expect(container.querySelector('.admin-app-container')).toHaveClass('mobile-open');
 
-        await user.click(screen.getByRole('link', { name: 'User Management' }));
+        await user.click(screen.getByRole('link', { name: 'Users' }));
 
         expect(container.querySelector('.admin-app-container')).not.toHaveClass('mobile-open');
     });
@@ -196,7 +209,7 @@ describe('AdminLayout skip link and focus', () => {
         renderLayout(<div>Admin Page Content</div>);
         const main = screen.getByRole('main');
         expect(main).toHaveAttribute('id', 'main-content');
-        expect(main).toHaveAttribute('tabindex', '-1');
+        expect(main).toHaveAttribute('tabindex', '0');
 
         await user.tab();
         const skip = screen.getByRole('link', { name: 'Skip to content' });
@@ -213,7 +226,7 @@ describe('AdminLayout skip link and focus', () => {
         const main = screen.getByRole('main');
         expect(main).not.toHaveFocus();
 
-        await user.click(screen.getByRole('link', { name: 'User Management' }));
+        await user.click(screen.getByRole('link', { name: 'Users' }));
 
         expect(main).toHaveFocus();
     });

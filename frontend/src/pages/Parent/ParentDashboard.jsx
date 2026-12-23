@@ -14,6 +14,7 @@ import './ParentDashboard.css';
 import Skeleton from '../../components/common/Skeleton';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
+import { setParentChildren } from '../../store/useParentChildrenStore';
 
 const timeAgo = (isoString) => {
     if (!isoString) return null;
@@ -38,6 +39,7 @@ const ParentDashboard = () => {
     const isPhone = useMediaQuery('(max-width: 800px)');
     const [children, setChildren] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [openMenu, setOpenMenu] = useState(null);
     const [connectCode, setConnectCode] = useState('');
     const [connectError, setConnectError] = useState(null);
@@ -55,9 +57,12 @@ const ParentDashboard = () => {
             const response = await client.get(`/api/parents/children?t=${new Date().getTime()}`);
             const list = response.data.data?.children || response.data.children || [];
             setChildren(list);
+            setParentChildren(list);
+            setLoadFailed(false);
             return list;
         } catch (err) {
             toast.error(getErrorMessage(err, 'Failed to load children'));
+            setLoadFailed(true);
             return [];
         } finally {
             setIsLoading(false);
@@ -173,13 +178,7 @@ const ParentDashboard = () => {
             });
         });
 
-        // Separate and prioritize projects over levels
-        const projects = events.filter(e => e.type === 'project');
-        const notes = events.filter(e => e.type === 'note');
-        const achievements = events.filter(e => e.type === 'achievement');
-        const challenges = events.filter(e => e.type === 'challenge');
-
-        return [...projects, ...notes, ...achievements, ...challenges]
+        return events
             .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
             .slice(0, 10);
     }, [children, childHistories]);
@@ -201,6 +200,33 @@ const ParentDashboard = () => {
                                 <Skeleton height="40px" />
                             </div>
                         </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (children.length === 0 && loadFailed) {
+        return (
+            <div className="parent-dashboard animate-page-entry">
+                <div className="parent-body parent-empty-body">
+                    <div className="glass-panel parent-empty">
+                        <section className="parent-empty__intro">
+                            <AlertCircle size={32} aria-hidden="true" />
+                            <h2 className="parent-empty__title">Failed to load children</h2>
+                            <button
+                                type="button"
+                                className="btn-premium connect-submit-btn"
+                                onClick={() => {
+                                    setIsLoading(true);
+                                    fetchChildren().then((list) => {
+                                        if (list.length > 0) fetchChildReports(list);
+                                    });
+                                }}
+                            >
+                                Retry
+                            </button>
+                        </section>
                     </div>
                 </div>
             </div>
@@ -258,7 +284,7 @@ const ParentDashboard = () => {
                                     type="text"
                                     placeholder="Enter code"
                                     value={connectCode}
-                                    onChange={(e) => setConnectCode(e.target.value)}
+                                    onChange={(e) => setConnectCode(e.target.value.toUpperCase())}
                                     maxLength={10}
                                     className="connect-input parent-empty__input"
                                     aria-label="Connection code"
@@ -360,7 +386,8 @@ const ParentDashboard = () => {
                                 <div className="d-flex flex-col gap-1-25rem">
                                     {children.map((child) => {
                                         const history = childHistories[child.id];
-                                        const hasAnyActivityEver = history?.has_any_activity_ever ?? true;
+                                        const historyUnknown = !history;
+                                        const hasAnyActivityEver = !historyUnknown && (history.has_any_activity_ever ?? true);
                                         const displayName = child.nickname || child.username;
 
                                         return (
@@ -376,15 +403,17 @@ const ParentDashboard = () => {
                                                 }}
                                             >
                                                 <div className="d-flex gap-md align-start">
-                                                    <span className="text-1-75rem">{hasAnyActivityEver ? '☕' : '👋'}</span>
+                                                    <span className="text-1-75rem">{historyUnknown ? '⚠️' : hasAnyActivityEver ? '☕' : '👋'}</span>
                                                     <div>
                                                         <h4 style={{ margin: '0 0 0.35rem 0', color: hasAnyActivityEver ? '#b45309' : 'var(--primary-color)', fontSize: '1rem' }}>
-                                                            {hasAnyActivityEver ? `${displayName} inactive` : `Welcome!`}
+                                                            {historyUnknown ? displayName : hasAnyActivityEver ? `${displayName} inactive` : `Welcome!`}
                                                         </h4>
                                                         <p className="m-0 text-xs text-secondary lh-1-5">
-                                                            {hasAnyActivityEver 
-                                                                ? `No activity in 30 days. Encourage them to play or build!` 
-                                                                : `Encourage ${displayName} to start coding and earn Ducks!`
+                                                            {historyUnknown
+                                                                ? 'Could not load activity.'
+                                                                : hasAnyActivityEver
+                                                                    ? `No activity in 30 days. Encourage them to play or build!`
+                                                                    : `Encourage ${displayName} to start coding and earn Ducks!`
                                                             }
                                                         </p>
                                                     </div>
@@ -548,7 +577,7 @@ const ParentDashboard = () => {
                                 type="text"
                                 placeholder="CODE"
                                 value={connectCode}
-                                onChange={(e) => setConnectCode(e.target.value)}
+                                onChange={(e) => setConnectCode(e.target.value.toUpperCase())}
                                 maxLength={10}
                                 className="connect-input"
                                 style={{ padding: '0.75rem', fontSize: '1.1rem', textAlign: 'center', letterSpacing: '2px', textTransform: 'uppercase' }}

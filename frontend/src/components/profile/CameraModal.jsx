@@ -7,29 +7,42 @@ const CameraModal = ({ isOpen, onClose, onCapture }) => {
     const videoRef = useRef(null);
     const canvasRef = useRef(null);
 
+    // A re-render with a new onClose must not restart the camera
+    const onCloseRef = useRef(onClose);
     useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        let cancelled = false;
         let mediaStream = null;
-        if (isOpen) {
-            navigator.mediaDevices.getUserMedia({ video: true })
-                .then(s => {
-                    mediaStream = s;
-                    if (videoRef.current) {
-                        videoRef.current.srcObject = mediaStream;
-                    }
-                })
-                .catch(err => {
-                    console.error("Camera error:", err);
-                    toast.error("Could not access camera.");
-                    onClose();
-                });
-        }
-        
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(s => {
+                // The dialog closed while the permission prompt was open
+                if (cancelled) {
+                    s.getTracks().forEach(track => track.stop());
+                    return;
+                }
+                mediaStream = s;
+                if (videoRef.current) {
+                    videoRef.current.srcObject = mediaStream;
+                }
+            })
+            .catch(err => {
+                if (cancelled) return;
+                console.error("Camera error:", err);
+                toast.error("Could not access camera.");
+                onCloseRef.current();
+            });
+
         return () => {
+            cancelled = true;
             if (mediaStream) {
                 mediaStream.getTracks().forEach(track => track.stop());
             }
         };
-    }, [isOpen, onClose]);
+    }, [isOpen]);
 
     const handleSnap = () => {
         if (!videoRef.current || !canvasRef.current) return;

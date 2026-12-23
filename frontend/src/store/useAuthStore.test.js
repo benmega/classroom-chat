@@ -5,6 +5,7 @@ import { resetSocket } from '../hooks/useChatSocket';
 import { server } from '../test/mocks/server';
 import { http, HttpResponse } from 'msw';
 import toast from 'react-hot-toast';
+import adminCache from '../utils/adminCache';
 
 vi.mock('../hooks/useChatSocket', () => ({ resetSocket: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }));
@@ -339,6 +340,30 @@ describe('useAuthStore', () => {
     expect(state.user).toBeNull();
     expect(state.isAuthenticated).toBe(false);
     expect(state.hamburgerProgress).toBe(0);
+    expect(state.unreadCount).toBe(0);
+    expect(state.lastReadMessageId).toBeNull();
+    expect(state.activityUnreadCount).toBe(0);
+  });
+
+  it('clearSession drops cached admin data', () => {
+    adminCache.set('admin_dashboard_7', { total: 1 });
+    useAuthStore.getState().clearSession();
+    expect(adminCache.get('admin_dashboard_7')).toBeNull();
+  });
+
+  it('an auth check that finds the session gone resets the unread state too', async () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: { id: 1 },
+      unreadCount: 4,
+      lastReadMessageId: 12,
+      activityUnreadCount: 2,
+    });
+    server.use(http.get('*/user/api/auth/status', () => HttpResponse.json({ data: { logged_in: false } })));
+
+    await useAuthStore.getState().checkAuth();
+
+    const state = useAuthStore.getState();
     expect(state.unreadCount).toBe(0);
     expect(state.lastReadMessageId).toBeNull();
     expect(state.activityUnreadCount).toBe(0);

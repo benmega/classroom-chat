@@ -4,8 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi } from 'vitest';
 import DesktopNavRail from './DesktopNavRail';
 
+const auth = vi.hoisted(() => ({ activityUnreadCount: 0 }));
 vi.mock('../../store/useAuthStore', () => ({
-    default: () => ({ unreadCount: 0 }),
+    default: () => ({ unreadCount: 0, activityUnreadCount: auth.activityUnreadCount }),
 }));
 
 const renderRail = (user, pathname = '/chat') =>
@@ -43,5 +44,42 @@ describe('DesktopNavRail Tests entry', () => {
         renderRail({ role: 'student' }, '/profile');
 
         expect(testsLink()).not.toHaveClass('active');
+    });
+});
+
+describe('DesktopNavRail Activity entry', () => {
+    const activityLink = () => document.querySelector('a[data-tooltip="Activity"]');
+
+    it('links to /activity only for users who have activity', () => {
+        const { unmount } = renderRail({ role: 'student' });
+        expect(activityLink()).toBeNull();
+        unmount();
+
+        renderRail({ role: 'student', has_activity: true }, '/activity');
+        expect(activityLink()).toHaveAttribute('href', '/activity');
+        expect(activityLink()).toHaveClass('active');
+    });
+
+    it('shows the unread count and names it', () => {
+        auth.activityUnreadCount = 3;
+        renderRail({ role: 'student', has_activity: true });
+        auth.activityUnreadCount = 0;
+
+        expect(activityLink()).toHaveTextContent('3');
+        expect(activityLink()).toHaveAttribute('aria-label', 'Activity, 3 unread');
+    });
+});
+
+describe('DesktopNavRail accessible names', () => {
+    it('gives every link and button the name of its tooltip', () => {
+        renderRail({ role: 'admin', slug: 's', achievement_count: 1, duck_balance: 1, packets: 1 });
+
+        const items = [...document.querySelectorAll('.desktop-nav-rail [data-tooltip]')];
+        expect(items.length).toBeGreaterThan(8);
+        items.forEach((el) => {
+            const name = el.getAttribute('aria-label') || el.querySelector('img')?.getAttribute('alt');
+            expect(name).toBeTruthy();
+        });
+        expect(document.querySelector('a[data-tooltip="Chat"]')).toHaveAttribute('aria-label', 'Chat');
     });
 });

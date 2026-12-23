@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AccessDenied from './AccessDenied';
 
 vi.mock('../../assets/you_shall_not_pass.png', () => ({
@@ -22,19 +22,31 @@ describe('AccessDenied Page', () => {
         expect(screen.getByRole('button', { name: /go back/i })).toBeInTheDocument();
     });
 
-    it('calls window.history.back when clicking Go Back button', () => {
-        const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {});
-        
+    it('goes back in history when there is a previous page', () => {
         render(
-            <MemoryRouter>
-                <AccessDenied />
+            <MemoryRouter initialEntries={['/earlier', '/denied']} initialIndex={1}>
+                <Routes>
+                    <Route path="/earlier" element={<p>Earlier page</p>} />
+                    <Route path="/denied" element={<AccessDenied />} />
+                </Routes>
             </MemoryRouter>
         );
 
-        const backButton = screen.getByRole('button', { name: /go back/i });
-        fireEvent.click(backButton);
+        fireEvent.click(screen.getByRole('button', { name: /go back/i }));
+        expect(screen.getByText('Earlier page')).toBeInTheDocument();
+    });
 
-        expect(backSpy).toHaveBeenCalled();
-        backSpy.mockRestore();
+    it('goes to chat when the page was opened directly', () => {
+        render(
+            <MemoryRouter initialEntries={['/denied']}>
+                <Routes>
+                    <Route path="/chat" element={<p>Chat page</p>} />
+                    <Route path="/denied" element={<AccessDenied />} />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /go back/i }));
+        expect(screen.getByText('Chat page')).toBeInTheDocument();
     });
 });

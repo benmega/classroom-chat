@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -27,22 +27,21 @@ test.describe('Desktop UI Audit', () => {
     await page.waitForURL('**/admin/dashboard', { timeout: 15000 });
     
     await page.waitForTimeout(2000);
-    
+    await expect(page.locator('#root')).not.toBeEmpty();
+
     const dashboardPath = path.join(screenshotsDir, 'desktop_dashboard_audit.png');
     console.log(`4. Capturing dashboard screenshot to: ${dashboardPath}`);
     await page.screenshot({ path: dashboardPath, fullPage: true });
 
     console.log('5. Clicking on the chat link...');
-    const chatLink = page.locator('a[href="/chat"], a[href="/channels"]').first();
-    if (await chatLink.count() > 0) {
-      await chatLink.click();
-      await page.waitForTimeout(3000);
-      const chatPath = path.join(screenshotsDir, 'desktop_chat_audit.png');
-      console.log(`6. Capturing chat screenshot to: ${chatPath}`);
-      await page.screenshot({ path: chatPath, fullPage: true });
-    } else {
-      console.log('WARNING: No chat link found.');
-    }
+    const chatLink = page.locator('a:visible[href="/chat"], a:visible[href="/channels"]').first();
+    await expect(chatLink).toBeVisible();
+    await chatLink.click();
+    await page.waitForURL(/\/(chat|channels)/);
+    await page.waitForTimeout(3000);
+    const chatPath = path.join(screenshotsDir, 'desktop_chat_audit.png');
+    console.log(`6. Capturing chat screenshot to: ${chatPath}`);
+    await page.screenshot({ path: chatPath, fullPage: true });
 
     console.log('7. Navigating to profile page...');
     await page.goto('http://localhost:5173/profile');
@@ -50,5 +49,6 @@ test.describe('Desktop UI Audit', () => {
     const profilePath = path.join(screenshotsDir, 'desktop_profile_audit.png');
     console.log(`8. Capturing profile screenshot to: ${profilePath}`);
     await page.screenshot({ path: profilePath, fullPage: true });
+    await expect(page).toHaveURL(/\/profile/);
   });
 });

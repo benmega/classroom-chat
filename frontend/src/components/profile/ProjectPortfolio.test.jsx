@@ -59,8 +59,8 @@ describe('ProjectPortfolio', () => {
         expect(screen.getByText('Project 2')).toBeInTheDocument();
 
         // Only the pending project gets the in-progress badge
-        expect(screen.getAllByText('In Progress')).toHaveLength(1);
-        expect(screen.getByText('Project 2').closest('.project-card')).toHaveTextContent('In Progress');
+        expect(screen.getAllByText('Awaiting review')).toHaveLength(1);
+        expect(screen.getByText('Project 2').closest('.project-card')).toHaveTextContent('Awaiting review');
 
         // Details click
         const detailsBtns = screen.getAllByText('Details');
@@ -177,24 +177,24 @@ describe('ProjectPortfolio', () => {
 
         it('badges a pending project as in progress', () => {
             renderOne({ status: 'pending' });
-            expect(screen.getByText('In Progress')).toBeInTheDocument();
+            expect(screen.getByText('Awaiting review')).toBeInTheDocument();
         });
 
         it('shows no badge on an approved project, whether or not it has a comment', () => {
             const { unmount } = renderOne({ status: 'approved', teacher_comment: null });
-            expect(screen.queryByText('In Progress')).not.toBeInTheDocument();
+            expect(screen.queryByText('Awaiting review')).not.toBeInTheDocument();
             expect(screen.queryByText('Revision Requested')).not.toBeInTheDocument();
             unmount();
 
             renderOne({ status: 'approved', teacher_comment: 'Well done' });
-            expect(screen.queryByText('In Progress')).not.toBeInTheDocument();
+            expect(screen.queryByText('Awaiting review')).not.toBeInTheDocument();
             expect(screen.queryByText('Revision Requested')).not.toBeInTheDocument();
         });
 
         it('badges a rejected project as a revision request and shows the feedback in the revision style', () => {
             renderOne({ status: 'rejected', teacher_comment: 'Add comments to the loop' });
             expect(screen.getByText('Revision Requested')).toBeInTheDocument();
-            expect(screen.queryByText('In Progress')).not.toBeInTheDocument();
+            expect(screen.queryByText('Awaiting review')).not.toBeInTheDocument();
 
             const feedback = card().querySelector('.card-teacher-feedback');
             expect(feedback).toHaveTextContent('Add comments to the loop');
@@ -212,7 +212,7 @@ describe('ProjectPortfolio', () => {
         it('does not present the old revision note of a resubmitted project as approval', () => {
             // A rejected project that was edited goes back to pending but keeps its comment
             renderOne({ status: 'pending', teacher_comment: 'Add comments to the loop' });
-            expect(screen.getByText('In Progress')).toBeInTheDocument();
+            expect(screen.getByText('Awaiting review')).toBeInTheDocument();
 
             const feedback = card().querySelector('.card-teacher-feedback');
             expect(feedback).toHaveTextContent('Add comments to the loop');
@@ -291,7 +291,7 @@ describe('ProjectPortfolio', () => {
         it('keeps the review badge beside the chips', () => {
             renderOne({ status: 'pending', files: [model] });
 
-            expect(within(thumb()).getByText('In Progress')).toBeInTheDocument();
+            expect(within(thumb()).getByText('Awaiting review')).toBeInTheDocument();
             expect(chips()).toEqual(['3D']);
         });
 

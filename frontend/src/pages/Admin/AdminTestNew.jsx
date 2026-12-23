@@ -4,6 +4,7 @@ import { Plus, Trash2, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import { getErrorMessage } from '../../utils/apiError';
+import { showConfirm } from '../../utils/confirm';
 import { createQuiz } from '../../api/quizzes';
 import { parseTestFile } from './testImportParser';
 import './AdminTests.css';
@@ -26,7 +27,7 @@ const readFileText = (file) => {
 };
 
 let nextKey = 0;
-// key: React identity only; answer: index into options
+// key: React identity only; answer: index into options, null until one is picked
 const blankQuestion = (domain = '') => ({
     key: ++nextKey,
     domain,
@@ -49,6 +50,8 @@ const toPayload =({ title, description, questions }) => ({
     })),
 });
 
+const hasContent = (q) => Boolean(q.domain || q.prompt || q.explanation || q.options.some(Boolean));
+
 const QuestionEditor = ({ question, number, onChange, onRemove, canRemove }) => {
     const update = (patch) => onChange({ ...question, ...patch });
 
@@ -58,7 +61,7 @@ const QuestionEditor = ({ question, number, onChange, onRemove, canRemove }) => 
     const removeOption = (index) => {
         const options = question.options.filter((_, i) => i !== index);
         let { answer } = question;
-        if (answer === index) answer = 0;
+        if (answer === index) answer = null;
         else if (answer > index) answer -= 1;
         update({ options, answer });
     };
@@ -181,6 +184,14 @@ const AdminTestNew = () => {
                 currentTitle: title,
             });
 
+            if (
+                parsed.questions?.length > 0
+                && questions.some(hasContent)
+                && !await showConfirm('Replace the questions you have typed with the imported ones?', { title: 'Import', destructive: true })
+            ) {
+                return;
+            }
+
             if (parsed.title !== undefined) {
                 setTitle(parsed.title);
             }
@@ -210,6 +221,11 @@ const AdminTestNew = () => {
     const handleSubmit = async (event) => {
         event.preventDefault();
         if (savingRef.current) return;
+        const unanswered = questions.findIndex((q) => q.answer === null);
+        if (unanswered !== -1) {
+            toast.error(`Q${unanswered + 1}: pick the answer`);
+            return;
+        }
         savingRef.current = true;
         setSaving(true);
         try {

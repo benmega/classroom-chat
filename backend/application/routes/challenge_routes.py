@@ -13,6 +13,7 @@ from application.config import (
     DEFAULT_DEV_CORS_ORIGINS,
     DEFAULT_PROD_CORS_ORIGINS,
     cors_origins_from_env,
+    flask_env,
 )
 from application.extensions import csrf, db, socketio
 from application.models.challenge import Challenge
@@ -34,6 +35,10 @@ _MAX_HELPER_LENGTH = 100
 _ALREADY_CLAIMED_MESSAGE = (
     "You already claimed this level for this specific course instance!"
 )
+# CourseInstanceRequest limits: its id columns are String(64), its url is free text
+_MAX_COURSE_ID_LENGTH = 64
+_MAX_REQUEST_URL_LENGTH = 2000
+_MAX_PENDING_COURSE_REQUESTS = 10
 _CLAIM_FAILED_MESSAGE = "Could not log your challenge right now. Please try again."
 
 # Hosts a claim may come from: the same sites the bookmarklet runs on
@@ -54,7 +59,7 @@ URL_PATTERN = BASE_PATTERN + r"(?P<params>\?[^ \n\r\t]*)?"
 def _frontend_origins():
     """The app-wide CORS allow-list: CORS_ORIGINS if set, else the defaults for
     this environment (localhost origins only outside production)."""
-    is_production = os.getenv("FLASK_ENV", "development").lower() == "production"
+    is_production = flask_env() == "production"
     return cors_origins_from_env(
         DEFAULT_PROD_CORS_ORIGINS if is_production else DEFAULT_DEV_CORS_ORIGINS
     )
@@ -118,6 +123,15 @@ def submit_challenge():
             return jsonify({"success": False, "message": "Unknown user"}), 401
         flash("Unknown user", "error")
         return redirect(url_for("user.login"))
+
+    if user.role in ("parent", "observer"):
+        msg = "Only students can claim levels."
+        if request.method == "GET" and request.args.get("url"):
+            return _popup_page(msg), 403
+        if _wants_json():
+            return jsonify({"success": False, "message": msg}), 403
+        flash(msg, "error")
+        return redirect(url_for("general.index"))
 
     config = Configuration.get_current()
     if not config:
@@ -195,9 +209,10 @@ def submit_challenge():
         if classroom_id:
             _enroll_user_in_classroom(user, classroom_id)
 
-        from application.services.achievement_engine import evaluate_user
+        from application.services.achievement_engine import evaluate_user_safely
 
-        new_awards = evaluate_user(user)
+        # The claim is already committed: nothing after it may turn it into an error
+        new_awards = evaluate_user_safely(user, force=True)
         awards_payload = []
         if new_awards:
             awards_payload = [
@@ -209,13 +224,18 @@ def submit_challenge():
                 }
                 for a in new_awards
             ]
-            socketio.emit(
-                "achievement_unlocked",
-                {"new_awards": awards_payload},
-                room=f"user:{user.id}",
-            )
+            try:
+                socketio.emit(
+                    "achievement_unlocked",
+                    {"new_awards": awards_payload},
+                    room=f"user:{user.id}",
+                )
+            except Exception:
+                logger.exception("Could not announce achievements to user %s", user.id)
 
         if is_get_submission:
+            # The popup is a separate window: tell the open app to reload the balance
+            socketio.emit("user_updated", {"duck_balance": user.duck_balance}, room=f"user:{user.id}")
             return _popup_page(message)
 
         return jsonify(
@@ -241,17 +261,24 @@ def submit_challenge():
         course_instance_id = details.get("course_instance_id")
         requested_course_id = details.get("requested_course_id")
 
-        if course_instance_id:
-            existing_request = CourseInstanceRequest.query.filter_by(
-                course_instance_id=course_instance_id
+        if course_instance_id and len(course_instance_id) <= _MAX_COURSE_ID_LENGTH:
+            existing_request = CourseInstanceRequest.query.filter(
+                CourseInstanceRequest.course_instance_id == course_instance_id,
+                CourseInstanceRequest.status.in_(("pending", "approved")),
             ).first()
+            pending_requests = CourseInstanceRequest.query.filter_by(
+                student_id=user.id, status="pending"
+            ).count()
 
-            if not existing_request:
+            if not existing_request and pending_requests >= _MAX_PENDING_COURSE_REQUESTS:
+                msg = "Too many course requests are waiting for your teacher."
+            elif not existing_request:
                 new_request = CourseInstanceRequest(
                     student_id=user.id,
                     course_instance_id=course_instance_id,
-                    requested_course_id=requested_course_id,
-                    url=url,
+                    requested_course_id=(requested_course_id or "")[:_MAX_COURSE_ID_LENGTH]
+                    or None,
+                    url=url[:_MAX_REQUEST_URL_LENGTH],
                     status="pending",
                 )
                 db.session.add(new_request)
@@ -432,6 +459,10 @@ def _log_challenge(details, user, helper=None):
     helper = helper[:_MAX_HELPER_LENGTH]
     if user and helper.casefold() == (user.username or "").casefold():
         helper = ""
+    if helper:
+        # Only a real username counts; anything else is dropped so it credits nobody
+        match = User.query.filter_by(_username=helper.lower()).first()
+        helper = match.username if match else ""
 
     try:
         # 1. Grab the ID from the URL. (CodeCombat often puts the instance ID in the 'course' param)
@@ -494,7 +525,7 @@ def _log_challenge(details, user, helper=None):
         # 5. Create new log with the strictly validated data
         challenge_log = ChallengeLog(
             user_id=user.id,
-            domain=details["domain"],
+            domain=challenge.domain,
             challenge_slug=challenge.slug,
             course_id=actual_course_id,  # Verified parent course ID
             course_instance=course_instance.id,  # Verified instance ID

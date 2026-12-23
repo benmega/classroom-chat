@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 from application.extensions import db
 from application.models.achievements import Achievement, UserAchievement
+from application.models.challenge import Challenge
 from application.models.challenge_log import ChallengeLog
 from application.models.duck_trade import DuckTradeLog
 from application.models.message import Message
@@ -71,13 +72,16 @@ def test_check_achievement_requirement_parsing(init_db, test_user):
     db.session.commit()
     assert check_achievement(test_user, achievement) is False
 
-    # An explicit, valid requirement still works (including an explicit 0)
+    # A valid requirement still works
     achievement.requirement_value = "5"
     db.session.commit()
     assert check_achievement(test_user, achievement) is True
-    achievement.requirement_value = "0"
-    db.session.commit()
-    assert check_achievement(test_user, achievement) is True
+
+    # 0 or less is met by every user, so it never unlocks (the routes refuse it too)
+    for unusable in ("0", "-5"):
+        achievement.requirement_value = unusable
+        db.session.commit()
+        assert check_achievement(test_user, achievement) is False
 
 
 def test_invalid_requirement_is_logged_once(init_db, test_user, caplog):
@@ -553,7 +557,8 @@ def test_value_getters_shared_by_check_and_progress(init_db, test_user):
         )
         assert _current_value(test_user, ach, stats) == expected
         assert get_achievement_progress(test_user, ach, stats) == (expected, expected)
-        assert check_achievement(test_user, ach, stats) is True
+        # A requirement of 0 is unusable, so nothing is earned on it
+        assert check_achievement(test_user, ach, stats) is (expected > 0)
         ach.requirement_value = str(expected + 1)
         assert check_achievement(test_user, ach, stats) is False
 
@@ -788,10 +793,12 @@ def test_evaluate_user_gives_up_quietly_on_persistent_integrity_error(
     assert test_user.duck_balance == 0
 
 
-def test_evaluate_user_recovers_from_a_real_concurrent_insert(init_db, test_user):
-    """The winner commits on its own connection after our snapshot.
+def test_evaluate_user_recovers_from_a_concurrent_insert_on_the_unique_key(init_db, test_user):
+    """A winner inserts the same award after our snapshot (simulated).
 
-    Our flush then hits the real UNIQUE(user_id, achievement_id) violation; the
+    The test database is one in-memory SQLite connection, so the winner shares it
+    and no second writer or lock contention runs. Our flush still hits the real
+    UNIQUE(user_id, achievement_id) violation; the
     evaluation rolls back, re-reads what is earned and returns without error or
     a duplicate reward.  The winner's insert is injected just before add_ducks,
     because add_ducks flushes the staged UserAchievement as part of its UPDATE.
@@ -945,6 +952,8 @@ def _seed_progress(user, other, ach):
     # One log counts through its domain, the other through its course id
     db.session.add_all(
         [
+            Challenge(slug="p1", name="p1", domain="codecombat.com"),
+            Challenge(slug="p2", name="p2", domain="elsewhere.com"),
             ChallengeLog(user_id=user.id, domain="codecombat.com", challenge_slug="p1"),
             ChallengeLog(
                 user_id=user.id, domain="elsewhere.com", challenge_slug="p2", course_id="codecombat.com"
@@ -1056,6 +1065,10 @@ def test_progress_value_is_read_from_the_real_user_model(init_db, test_user):
         [
             ach,
             sourceless,
+            Challenge(slug="a", name="a", domain="codecombat.com"),
+            Challenge(slug="b", name="b", domain="codecombat.com"),
+            Challenge(slug="c", name="c", domain="codecombat.com"),
+            Challenge(slug="d", name="d", domain="ozaria"),
             ChallengeLog(user_id=test_user.id, domain="codecombat.com", challenge_slug="a"),
             ChallengeLog(user_id=test_user.id, domain="codecombat.com", challenge_slug="b"),
             ChallengeLog(user_id=other.id, domain="codecombat.com", challenge_slug="c"),
@@ -1078,3 +1091,43 @@ def test_progress_value_is_read_from_the_real_user_model(init_db, test_user):
     # An achievement without a source never reads progress
     assert get_achievement_progress(test_user, sourceless) == (0, 1)
     assert check_achievement(test_user, sourceless) is False
+
+
+def test_shared_stats_keep_progress_and_certificate_queries_flat(init_db, test_user):
+    from sqlalchemy import event
+
+    achievements = [
+        Achievement(name=f"P{n}", slug=f"progress-{n}", type="progress", source="codecombat.com", requirement_value="5")
+        for n in range(6)
+    ] + [
+        Achievement(name=f"C{n}", slug=f"cert-{n}", type="certificate", requirement_value="1")
+        for n in range(6)
+    ]
+    db.session.add_all(achievements)
+    db.session.add(Challenge(slug="a", name="a", domain="codecombat.com"))
+    db.session.add(ChallengeLog(user_id=test_user.id, domain="codecombat.com", challenge_slug="a"))
+    db.session.commit()
+    db.session.add(
+        UserCertificate(
+            user_id=test_user.id, achievement_id=achievements[-1].id, url="u", status="approved"
+        )
+    )
+    db.session.commit()
+    stats = compute_user_stats(test_user)
+    # Load the rows first: only the counting queries should reach the listener
+    for a in achievements:
+        _ = (a.id, a.slug, a.type, a.source, a.requirement_value)
+    _ = test_user.id
+    statements = []
+
+    def record(conn, cursor, statement, *_):
+        statements.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", record)
+    try:
+        values = [get_achievement_progress(test_user, a, stats=stats)[0] for a in achievements]
+    finally:
+        event.remove(db.engine, "before_cursor_execute", record)
+
+    assert values == [1] * 6 + [0] * 5 + [1]
+    assert len(statements) == 2

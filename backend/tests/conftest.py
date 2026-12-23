@@ -1,6 +1,7 @@
 
 
 import base64
+import os
 import random
 import string
 import threading
@@ -10,6 +11,10 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+# An unset FLASK_ENV is production; the suite runs as testing unless told otherwise.
+os.environ.setdefault("FLASK_ENV", "testing")
+
 from application import create_app
 from application.config import Config, DevelopmentConfig, ProductionConfig, TestingConfig
 from application.extensions import db, limiter, socketio
