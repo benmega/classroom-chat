@@ -134,35 +134,6 @@ const AdminSubmissions = () => {
         }
     };
 
-    if (isLoading) return (
-        <SkeletonGroup label="Loading submissions…" className="admin-submissions-page animate-page-entry p-2rem">
-            <header className="page-header">
-                <Skeleton height="40px" width="240px" className="skeleton-title mb-2rem" />
-            </header>
-            <div className="submissions-list">
-                {[1, 2, 3].map((i) => (
-                    <div key={i} className="submission-card card" style={{ padding: '1.5rem', marginBottom: '1rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
-                        <div className="d-flex justify-between align-center mb-md">
-                            <div className="d-flex align-center gap-12">
-                                <Skeleton height="48px" width="48px" borderRadius="50%" />
-                                <div>
-                                    <Skeleton height="18px" width="120px" className="mb-4px" />
-                                    <Skeleton height="14px" width="80px" />
-                                </div>
-                            </div>
-                            <Skeleton height="24px" width="100px" borderRadius="12px" />
-                        </div>
-                        <div className="d-flex gap-sm mt-1-5rem" style={{ justifyContent: 'flex-end' }}>
-                            <Skeleton height="40px" width="40px" borderRadius="10px" />
-                            <Skeleton height="40px" width="40px" borderRadius="10px" />
-                            <Skeleton height="40px" width="40px" borderRadius="10px" />
-                        </div>
-                    </div>
-                ))}
-            </div>
-        </SkeletonGroup>
-    );
-
     return (
         <div className="admin-submissions-page">
             <AdminPageHeader title="Inbox" />
@@ -188,6 +159,29 @@ const AdminSubmissions = () => {
                 </div>
             </div>
 
+            {isLoading ? (
+            <SkeletonGroup label="Loading submissions…" className="submissions-list">
+                {[1, 2, 3].map((i) => (
+                    <div key={i} className="submission-card card" style={{ padding: '1.5rem', marginBottom: '1rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
+                        <div className="d-flex justify-between align-center mb-md">
+                            <div className="d-flex align-center gap-12">
+                                <Skeleton height="48px" width="48px" borderRadius="50%" />
+                                <div>
+                                    <Skeleton height="18px" width="120px" className="mb-4px" />
+                                    <Skeleton height="14px" width="80px" />
+                                </div>
+                            </div>
+                            <Skeleton height="24px" width="100px" borderRadius="12px" />
+                        </div>
+                        <div className="d-flex gap-sm mt-1-5rem" style={{ justifyContent: 'flex-end' }}>
+                            <Skeleton height="40px" width="40px" borderRadius="10px" />
+                            <Skeleton height="40px" width="40px" borderRadius="10px" />
+                            <Skeleton height="40px" width="40px" borderRadius="10px" />
+                        </div>
+                    </div>
+                ))}
+            </SkeletonGroup>
+            ) : (
             <div className="submissions-list">
                 {submissions.length > 0 ? (
                     submissions.map((submission) => (
@@ -291,6 +285,7 @@ const AdminSubmissions = () => {
                     </div>
                 )}
             </div>
+            )}
         </div>
     );
 };

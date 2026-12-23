@@ -281,6 +281,37 @@ describe('AdminSubmissions Component', () => {
     });
   });
 
+  describe('keyboard focus', () => {
+    beforeEach(() => {
+      client.get.mockReset();
+    });
+
+    const item = (id, name) => ({
+      id,
+      username: 'testuser',
+      nickname: 'Test User',
+      status: 'pending',
+      timestamp: '2023-01-01T00:00:00Z',
+      original_filename: name,
+      file_size: 1024,
+    });
+    const ok = (submissions) => ({ data: { status: 'success', data: { submissions } } });
+    it('keeps the filter tabs, and focus on them, while an uncached filter loads', async () => {
+      client.get.mockResolvedValueOnce(ok([item(1, 'one.pdf')]));
+      render(<AdminSubmissions />);
+      await screen.findByText('one.pdf');
+
+      client.get.mockReturnValueOnce(new Promise(() => {}));
+      const all = screen.getByRole('tab', { name: 'All' });
+      all.focus();
+      fireEvent.click(all);
+
+      expect(screen.getByRole('status')).toHaveTextContent(/Loading submissions/);
+      expect(screen.getByRole('tab', { name: 'All' })).toBe(all);
+      expect(all).toHaveFocus();
+    });
+  });
+
   describe('accessible names', () => {
     beforeEach(() => {
       client.get.mockReset();
