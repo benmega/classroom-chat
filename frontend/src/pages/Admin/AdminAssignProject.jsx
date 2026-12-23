@@ -140,6 +140,8 @@ const AdminAssignProject = () => {
         }
     };
 
+    const noMatch = searchOutcome && userSearchResults.length === 0 && searchOutcome.query === userSearchQuery;
+
     return (
         <div className="admin-projects-page h-100 d-flex-col">
             <AdminPageHeader title="Assign Project" />
@@ -209,14 +211,20 @@ const AdminAssignProject = () => {
                                                         ))}
                                                     </div>
                                                 )}
-                                                {searchOutcome && !isSearchingUsers && userSearchResults.length === 0
-                                                    && searchOutcome.query === userSearchQuery && (
-                                                    <div className="search-results-dropdown aap-dropdown" role="status">
-                                                        <div className="search-result-item">
-                                                            {searchOutcome.failed ? 'Search failed' : 'No students found'}
+                                                {/* Always mounted, so screen readers announce each change */}
+                                                <div role="status">
+                                                    {isSearchingUsers ? (
+                                                        <span className="sr-only">Searching</span>
+                                                    ) : userSearchResults.length > 0 ? (
+                                                        <span className="sr-only">{userSearchResults.length} {userSearchResults.length === 1 ? 'student' : 'students'} found</span>
+                                                    ) : noMatch && (
+                                                        <div className="search-results-dropdown aap-dropdown">
+                                                            <div className="search-result-item">
+                                                                {searchOutcome.failed ? 'Search failed' : 'No students found'}
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                )}
+                                                    )}
+                                                </div>
                                             </>
                                         ) : (
                                             <div className="selected-user-pill aap-pill">
@@ -392,7 +400,8 @@ const AdminAssignProject = () => {
                     </form>
                 </div>
 
-                <div className="preview-pane">
+                {/* A picture of the card: inert, so its mock link and button cannot be reached */}
+                <div className="preview-pane" inert>
                     <div className="preview-content">
                         <div className="project-card mock-preview">
                             <div className="project-thumb">

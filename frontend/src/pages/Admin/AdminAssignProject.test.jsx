@@ -464,4 +464,23 @@ describe('AdminAssignProject', () => {
             expect(demo).toHaveAttribute('type', 'button');
         });
     });
+
+    it('tells screen readers when a search is running and how many students it found', async () => {
+        client.get.mockImplementation((url) => Promise.resolve(url.includes('/api/admin/users')
+            ? { data: { users: [{ id: 42, username: 'testuser', nickname: 'Test User' }] } }
+            : { data: { data: { templates: {} } } }));
+        renderWithRouter(<AdminAssignProject />);
+        const status = screen.getByRole('status');
+
+        fireEvent.change(screen.getByLabelText(/Assign to Student/), { target: { value: 'test' } });
+
+        await waitFor(() => expect(status).toHaveTextContent('1 student found'));
+    });
+
+    it('keeps the mock buttons of the preview out of reach', () => {
+        client.get.mockResolvedValue({ data: { data: { templates: {} } } });
+        renderWithRouter(<AdminAssignProject />);
+
+        expect(screen.getByRole('button', { name: 'Details' }).closest('[inert]')).not.toBeNull();
+    });
 });
