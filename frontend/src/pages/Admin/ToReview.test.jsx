@@ -501,6 +501,17 @@ describe('ToReview Component', () => {
         await waitFor(() => expect(screen.getAllByRole('button', { name: /Approve Trade/ })[0]).toBeEnabled());
       });
 
+      it('drops the card of a trade that was already handled elsewhere', async () => {
+        await loadItems({ trades }, 'Duck Trades');
+        client.post.mockRejectedValueOnce(rejectionFor({ status: 'error', message: 'Trade has already been processed' }));
+
+        fireEvent.click(screen.getAllByRole('button', { name: /Approve Trade/ })[0]);
+
+        await waitFor(() => expect(screen.queryByText('@dee')).not.toBeInTheDocument());
+        expect(toast.error).toHaveBeenCalledWith('Trade has already been processed');
+        expect(screen.getByText('@eli')).toBeInTheDocument();
+      });
+
       it('falls back to a generic message when the failure carries no reason', async () => {
         await loadItems({ trades }, 'Duck Trades');
         client.post.mockRejectedValueOnce(new Error('Network Error'));
@@ -1163,6 +1174,29 @@ describe('ToReview Component', () => {
     await waitFor(() => {
       expect(screen.queryByText('Attendance inquiry')).not.toBeInTheDocument();
     });
+  });
+
+  it('says when older parent messages are not listed and loads them', async () => {
+    const message = (id, body) => ({ id, parent_name: 'Jane Doe', student_names: [], body, status: 'pending' });
+    client.get.mockImplementation((url) => {
+      if (url.includes('offset=1')) {
+        return Promise.resolve({ data: { data: { messages: [message(1, 'Older question')], total: 2 } } });
+      }
+      if (url.includes('parent-messages')) {
+        return Promise.resolve({ data: { data: { messages: [message(2, 'Newer question')], total: 2 } } });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+
+    render(<ToReview />);
+    fireEvent.click(await screen.findByText('Parent Messages'));
+
+    expect(await screen.findByText('Messages: 1 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('Older question')).toBeInTheDocument();
+    expect(screen.getByText('Newer question')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
 
   describe('parent message resolve errors', () => {

@@ -128,6 +128,17 @@
     gap: var(--spacing-lg);
 }
 
+/* Older parent messages, a page at a time */
+.review-older-messages {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-md);
+    margin-top: var(--spacing-lg);
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+
 /* Review Cards General */
 .review-card {
     background: var(--bg-primary);
@@ -1060,14 +1071,9 @@
     .review-tabs-pane {
         width: 100%;
         flex-direction: row;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
+        flex-wrap: wrap;
         padding: 8px;
         white-space: nowrap;
-        scrollbar-width: none; /* Hide scrollbar for clean mobile UX */
-    }
-    .review-tabs-pane::-webkit-scrollbar {
-        display: none;
     }
     .review-tab-item {
         width: auto;

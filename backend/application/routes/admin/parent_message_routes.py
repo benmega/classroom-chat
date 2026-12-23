@@ -29,12 +29,15 @@ def list_parent_messages():
     if status != "all":
         query = query.filter(ParentMessage.status == status)
 
+    total = query.count()
+    offset = max(request.args.get("offset", 0, type=int), 0)
     messages = (
-        query.order_by(ParentMessage.created_at.desc())
+        query.order_by(ParentMessage.created_at.desc(), ParentMessage.id.desc())
+        .offset(offset)
         .limit(MAX_LIST_RESULTS)
         .all()
     )
-    return {"messages": [m.to_dict() for m in messages]}
+    return {"messages": [m.to_dict() for m in messages], "total": total}
 
 
 @admin_bp.route("/parent-messages/<int:msg_id>/resolve", methods=["POST"])
