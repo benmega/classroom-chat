@@ -13,6 +13,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_SH = REPO_ROOT / "deploy.sh"
 DEPLOY_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy.yml"
+FRONTEND_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-frontend.yml"
 GUNICORN_UNIT = REPO_ROOT / "infrastructure" / "ec2" / "gunicorn-benmega.service"
 NGINX_DIR = REPO_ROOT / "infrastructure" / "nginx"
 NGINX_API_CONF = NGINX_DIR / "api-blossom.benmega.com.conf"
@@ -237,6 +238,21 @@ def test_nginx_proxies_exactly_the_url_prefixes_the_app_serves(app):
     served -= {"", "<path:path>", "static", "dev-login"}
 
     assert proxied == served
+
+
+@pytest.mark.skipif(not FRONTEND_WORKFLOW.exists(), reason="frontend deploy workflow is not present")
+def test_frontend_deploy_deletes_old_files_only_after_the_invalidation():
+    """A cached index.html still loads the previous build's chunks until CloudFront forgets it."""
+    workflow = _text(FRONTEND_WORKFLOW)
+
+    upload = workflow.index("aws s3 sync")
+    index = workflow.index("index.html --cache-control no-cache")
+    invalidate = workflow.index("create-invalidation")
+    wait = workflow.index("wait invalidation-completed")
+    delete = workflow.index("--delete")
+
+    assert upload < index < invalidate < wait < delete
+    assert workflow.count("--delete") == 1
 
 
 def test_the_transcriber_image_pins_what_it_downloads():

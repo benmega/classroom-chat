@@ -255,8 +255,9 @@ sudo systemctl reload nginx
 ## 6. CI/CD (GitHub Actions)
 
 - `deploy-frontend.yml`: on push to `deploy` (and manually), after the test and lint gates. Builds the
-  SPA with `VITE_API_URL` and `VITE_WAKEUP_API_URL`, runs `aws s3 sync --delete` to the S3 bucket and
-  invalidates CloudFront. The only place the production frontend is built. Runs queue behind an
+  SPA with `VITE_API_URL` and `VITE_WAKEUP_API_URL`, uploads it to the S3 bucket (`index.html` last,
+  with `Cache-Control: no-cache`), invalidates CloudFront and only then deletes the previous build's
+  files, which a not-yet-invalidated `index.html` still loads. The only place the production frontend is built. Runs queue behind an
   in-flight run (`concurrency`) instead of cancelling it.
 - `deploy.yml`: on push to `deploy`, after the test and lint gates. SSHes into EC2, writes
   `backend/.env` from GitHub Secrets, then runs `deploy.sh` (section 8). Serialised, so two deploys
