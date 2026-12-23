@@ -626,6 +626,25 @@ describe('TakeTest', () => {
             expect(clock).toHaveClass('take-test-clock-low');
         });
 
+        it.each([
+            ['fast', -600_000],
+            ['slow', 600_000],
+        ])('counts the time the server says is left when the device clock is %s', async (_, serverAhead) => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            const serverNow = Date.now() + serverAhead;
+            serve({
+                attempt: makeAttempt({
+                    deadline: new Date(serverNow + 125_000).toISOString(),
+                    server_now: new Date(serverNow).toISOString(),
+                }),
+            });
+            renderTake();
+            await screen.findByText('Prompt 1');
+
+            expect(screen.getByRole('timer', { name: 'Time left' })).toHaveTextContent(/^02:0[3-5]$/);
+            expect(submits).toHaveLength(0);
+        });
+
         it('submits by itself at zero without asking', async () => {
             vi.useFakeTimers({ shouldAdvanceTime: true });
             const deadline = new Date(Date.now() + 3000).toISOString();

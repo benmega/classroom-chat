@@ -28,6 +28,15 @@ const formatClock = (totalSeconds) => {
     return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 
+// The deadline on this device's clock: the time the server says is left, added to the local now.
+// Comparing the server's deadline with Date.now() directly would end the test early on a fast clock.
+const localDeadline = ({ deadline, server_now: serverNow }) => {
+    const end = Date.parse(deadline);
+    if (Number.isNaN(end)) return null;
+    const offset = Date.now() - Date.parse(serverNow);
+    return Number.isNaN(offset) ? end : end + offset;
+};
+
 // Counts up from the elapsed time the server already holds, or down to the deadline when there is one.
 const Clock = ({ baseMs, deadlineMs, onExpire }) => {
     const [now, setNow] = useState(() => Date.now());
@@ -198,7 +207,7 @@ const TakeTest = () => {
                 lastElapsedRef.current = state.elapsed_seconds || 0;
                 baseMsRef.current = Date.now() - lastElapsedRef.current * 1000;
                 lockedRef.current = false;
-                setAttempt(state);
+                setAttempt({ ...state, deadlineMs: localDeadline(state) });
                 setAnswers(answersRef.current);
                 setFlagged(flaggedRef.current);
                 setIndex(0);
@@ -343,8 +352,6 @@ const TakeTest = () => {
 
     const isFlagged = flagged.includes(question.number);
     const selected = answers[question.number] || null;
-    const parsedDeadline = attempt.deadline ? new Date(attempt.deadline).getTime() : null;
-    const deadlineMs = Number.isNaN(parsedDeadline) ? null : parsedDeadline;
     const promptId = `take-test-prompt-${question.number}`;
 
     const renderDots = (afterPick) =>
@@ -386,7 +393,7 @@ const TakeTest = () => {
                             {SAVE_LABELS[saveState]}
                         </span>
                     )}
-                    <Clock baseMs={baseMsRef.current} deadlineMs={deadlineMs} onExpire={autoSubmit} />
+                    <Clock baseMs={baseMsRef.current} deadlineMs={attempt.deadlineMs} onExpire={autoSubmit} />
                 </div>
             </header>
 

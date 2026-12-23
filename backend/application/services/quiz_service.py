@@ -493,6 +493,8 @@ def serialize_state(attempt, questions):
         },
         "started_at": to_utc_iso(attempt.started_at),
         "deadline": to_utc_iso(attempt.deadline),
+        # The browser counts down deadline - server_now, so a wrong device clock does not count
+        "server_now": to_utc_iso(utcnow_naive()),
         "elapsed_seconds": attempt.elapsed_seconds or 0,
         "answers": dict(attempt.answers or {}),
         "flagged": list(attempt.flagged or []),
