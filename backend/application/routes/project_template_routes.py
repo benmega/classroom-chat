@@ -33,11 +33,26 @@ def list_templates():
     return {"templates": templates_info}
 
 
+def _body_error(data):
+    """Why a template body cannot be stored, else None."""
+    if not isinstance(data, dict):
+        return "Invalid request body"
+    for key in ("concepts", "goals"):
+        if key in data:
+            value = data[key]
+            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+                return f"{key.capitalize()} must be a list of text."
+    return None
+
+
 @project_templates_bp.route("", methods=["POST"])
 @admin_only
 @api_response
 def create_template():
     data = request.get_json() or {}
+    error = _body_error(data)
+    if error:
+        return {"error": error}, 400
     name = data.get("name")
     description = data.get("description")
 
@@ -106,6 +121,9 @@ def update_template(template_id):
         return {"error": "Template not found"}, 404
 
     data = request.get_json() or {}
+    error = _body_error(data)
+    if error:
+        return {"error": error}, 400
     name = data.get("name")
     description = data.get("description")
 
@@ -117,8 +135,14 @@ def update_template(template_id):
         existing = ProjectTemplate.query.filter(
             ProjectTemplate.name == name, ProjectTemplate.id != template_id
         ).first()
-        if existing:
+        if existing and existing.is_active:
             return {"error": "A template with this name already exists"}, 400
+        if existing:
+            # No list shows a deleted template, but its name stays taken
+            return {
+                "error": "A deleted template has this name. "
+                "Create a template with that name to restore it."
+            }, 400
         template.name = name
     if description:
         template.description = description
