@@ -120,6 +120,23 @@ describe('useAdminDashboard', () => {
         expect(result.current.pendingToggle).toBe(false);
     });
 
+    it('reads the stored state back when the toggle reply is lost', async () => {
+        client.get.mockResolvedValueOnce({ data: { status: 'success', data: { message_sending_enabled: true } } });
+        client.get.mockResolvedValueOnce({ data: { status: 'success', data: { message_sending_enabled: false } } });
+        client.post.mockRejectedValueOnce(new Error('timeout'));
+        const { result } = renderHook(() => useAdminDashboard());
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 0));
+        });
+
+        await act(async () => {
+            await result.current.handleToggleMessages();
+        });
+
+        expect(result.current.dashboardData).toEqual({ message_sending_enabled: false });
+        expect(result.current.pendingToggle).toBe(false);
+    });
+
     it('shows the server reason when the toggle is rejected', async () => {
         client.get.mockResolvedValueOnce({ data: { status: 'success', data: {} } });
         client.post.mockRejectedValueOnce({ response: { status: 403, data: { error: 'Admin access required' } } });
