@@ -304,6 +304,16 @@ def test_frontend_deploy_deletes_old_files_only_after_the_invalidation():
     assert workflow.count("--delete") == 1
 
 
+def test_the_parent_user_pool_survives_a_stack_delete_or_replacement():
+    """The pool holds every parent account, and CloudFormation deletes a resource by default."""
+    template = _text(REPO_ROOT / "infrastructure" / "cognito.yml")
+    pool = template[template.index("  UserPool:\n") : template.index("  UserPoolClient:\n")]
+
+    assert "\n    DeletionPolicy: Retain\n" in pool
+    assert "\n    UpdateReplacePolicy: Retain\n" in pool
+    assert "\n      DeletionProtection: ACTIVE\n" in pool
+
+
 def test_the_transcriber_image_pins_what_it_downloads():
     """ffmpeg by digest, torch and every requirement by exact version."""
     dockerfile = _text(TRANSCRIBER_DIR / "Dockerfile")

@@ -441,6 +441,8 @@ Region `ap-southeast-1`. The AWS CLI needs credentials with rights over each res
   The outputs give `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` and `COGNITO_DOMAIN`. The client secret is not an output:
   `aws cognito-idp describe-user-pool-client --user-pool-id <pool> --client-id <client> --query UserPoolClient.ClientSecret --output text`
   gives the `COGNITO_CLIENT_SECRET` secret.
+  The pool holds the parent accounts, so it has deletion protection and outlives a deleted stack. A new
+  `EnvironmentName` renames the pool, which creates an empty one; the accounts stay in the old pool.
 - Transcriber: `infrastructure/lambda_transcriber` is a container image. Build it, push it to an ECR repository,
   then `aws lambda update-function-code --function-name <name> --image-uri <image>`. The function is triggered by an
   S3 upload event, reads `project_id` from the object metadata and needs the `WEBHOOK_URL` and `WEBHOOK_SECRET`

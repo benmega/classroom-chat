@@ -17,7 +17,11 @@ Parameters:
 Resources:
   UserPool:
     Type: AWS::Cognito::UserPool
+    # The pool holds every parent account: keep it when the stack is deleted or an update replaces it.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
+      DeletionProtection: ACTIVE
       UserPoolName: !Sub ${EnvironmentName}-classroom-chat-parents
       AutoVerifiedAttributes:
         - email
