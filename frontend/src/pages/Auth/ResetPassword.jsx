@@ -27,6 +27,21 @@ const ResetPassword = () => {
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();
     
+    const [isSending, setIsSending] = useState(false);
+
+    // A code expires: send another one without starting over
+    const sendNewCode = async () => {
+        setIsSending(true);
+        try {
+            const res = await client.post('/api/auth/cognito/forgot-password', { email });
+            if (res.data.success) toast.success('Verification code sent to your email!');
+        } catch (error) {
+            toast.error(getErrorMessage(error, 'Failed to send verification code.'));
+        } finally {
+            setIsSending(false);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         
@@ -173,6 +188,12 @@ const ResetPassword = () => {
                             </>
                         )}
                     </button>
+                    <button type="button" className="auth-link auth-link-no-margin" onClick={sendNewCode} disabled={!email || isLoading || isSending}>
+                        Send a new code
+                    </button>
+                    {knownEmail && (
+                        <Link to="/forgot-password" state={{ role: 'parent' }} className="auth-link auth-link-no-margin">Change email</Link>
+                    )}
                 </form>
                 
                 <div className="auth-footer mt-1-5rem">

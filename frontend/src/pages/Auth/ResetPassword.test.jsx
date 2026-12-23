@@ -44,6 +44,25 @@ describe('ResetPassword', () => {
         expect(screen.queryByRole('textbox', { name: 'Email address' })).not.toBeInTheDocument();
     });
 
+    it('sends a new code to the same email, and offers to change it', async () => {
+        let body;
+        server.use(http.post('*/api/auth/cognito/forgot-password', async ({ request }) => {
+            body = await request.json();
+            return HttpResponse.json({ success: true });
+        }));
+        render(
+            <MemoryRouter initialEntries={['/reset-password?email=test@example.com']}>
+                <ResetPassword />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('link', { name: 'Change email' })).toHaveAttribute('href', '/forgot-password');
+        await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Verification code sent to your email!'));
+        expect(body).toEqual({ email: 'test@example.com' });
+    });
+
     it('asks for the email when none was passed', () => {
         render(
             <MemoryRouter initialEntries={['/reset-password']}>

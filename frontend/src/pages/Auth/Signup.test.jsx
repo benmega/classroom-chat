@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils';
 import Signup from './Signup';
@@ -200,6 +200,37 @@ describe('Signup Component', () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Invalid code');
     });
+  });
+
+  it('sends a parent to log in when the code was accepted but the login failed', async () => {
+    client.post.mockResolvedValueOnce({ data: { success: true } });
+    // A memory router: this file stubs window.location, which a browser router needs to navigate
+    render(
+      <MemoryRouter initialEntries={['/signup']}>
+        <Routes>
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/login" element={<p>Log in page</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByText('Parent'));
+    fireEvent.change(screen.getByPlaceholderText(/email address/i), { target: { value: 'p@ex.com' } });
+    fireEvent.change(screen.getByPlaceholderText(/^Password/i), { target: { value: 'password123' } });
+    fireEvent.change(screen.getByPlaceholderText(/^Confirm Password/i), { target: { value: 'password123' } });
+    await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Request Access/i }));
+    });
+
+    client.post.mockResolvedValueOnce({ data: { success: true } });
+    client.post.mockRejectedValueOnce({ response: { status: 429, data: { error: 'Too many requests' } } });
+    fireEvent.change(screen.getByPlaceholderText('6-Digit Code'), { target: { value: '123456' } });
+    await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Verify Code/i }));
+    });
+
+    expect(toast.error).toHaveBeenCalledWith('Email verified, but logging in failed. Please log in.');
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Log in page')).toBeInTheDocument();
   });
 
   it('handles existing parent account login fallback', async () => {

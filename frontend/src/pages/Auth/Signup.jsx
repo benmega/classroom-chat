@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useSearchParams, useLocation } from 'react-router-dom';
+import { Link, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { User, Lock, UserPlus, CheckCircle, Mail, ShieldCheck, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import client from '../../api/client';
 import { getErrorMessage } from '../../utils/apiError';
@@ -12,6 +12,7 @@ const Signup = () => {
     useDocumentTitle('Sign up');
     const [searchParams] = useSearchParams();
     const location = useLocation();
+    const navigate = useNavigate();
     const isNarrow = useMediaQuery('(max-width: 400px)');
     const roleParam = searchParams.get('role');
     const defaultRole = roleParam === 'parent' ? 'parent' : 'student';
@@ -111,6 +112,22 @@ const Signup = () => {
         }
     };
 
+    // Apart from the verify call: once the code is accepted, a failed login is not a failed verification,
+    // and the used code must not be offered again
+    const logInVerified = async () => {
+        try {
+            const loginRes = await client.post('/api/auth/cognito/login', { email, password });
+            if (loginRes.data.success) {
+                const pendingCode = localStorage.getItem('pendingConnectionCode');
+                const fromPath = location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : null);
+                window.location.href = fromPath || '/parent/dashboard';
+            }
+        } catch {
+            toast.error('Email verified, but logging in failed. Please log in.');
+            navigate('/login', { state: location.state });
+        }
+    };
+
     const handleVerify = async (e) => {
         e.preventDefault();
         setIsLoading(true);
@@ -118,12 +135,7 @@ const Signup = () => {
             const res = await client.post('/api/auth/cognito/verify', { email, code });
             if (res.data.success) {
                 toast.success('Email verified! Logging you in...');
-                const loginRes = await client.post('/api/auth/cognito/login', { email, password });
-                if (loginRes.data.success) {
-                    const pendingCode = localStorage.getItem('pendingConnectionCode');
-                    const fromPath = location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : null);
-                    window.location.href = fromPath || '/parent/dashboard';
-                }
+                await logInVerified();
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Verification failed.'));
