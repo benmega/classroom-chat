@@ -5,7 +5,9 @@ Summary: Student-facing endpoint for submitting homework/files to the teacher.
 """
 
 import os
+import re
 import time
+import unicodedata
 import uuid
 
 from application import limiter
@@ -20,7 +22,6 @@ from application.utilities.stored_files import remove_unless_committed
 from application.utilities.upload_request import file_extension
 from flask import Blueprint, request, session
 from sqlalchemy.exc import IntegrityError
-from werkzeug.utils import secure_filename
 
 submission_bp = Blueprint("submission", __name__)
 
@@ -83,7 +84,7 @@ def submit_work():
     # Only a student in exactly one class has an unambiguous classroom
     classroom_id = user.classrooms[0].id if len(user.classrooms) == 1 else None
 
-    original_filename = secure_filename(filename)[:255]
+    original_filename = _display_filename(filename, extension)
     note = request.form.get("note", "")[:500]
 
     submission = Submission(
@@ -110,6 +111,26 @@ def submit_work():
         return {"submission": earlier.to_dict()}, 200
 
     return {"submission": submission.to_dict()}, 201
+
+
+def _display_filename(filename, extension):
+    """The student's own name for the file, in any script, to list and to download as.
+
+    The stored path is a uuid, so this only drops folders, control and
+    text-direction characters, and replaces what Windows refuses in a name.
+    """
+    name = re.split(r"[\\/]", filename)[-1]
+    name = "".join(
+        ch
+        for ch in name
+        # Zero-width (non-)joiners are format characters that some scripts need
+        if ch in "\u200c\u200d" or not unicodedata.category(ch).startswith("C")
+    )
+    stem, _, suffix = re.sub(r'[<>:"|?*]', "_", name).rpartition(".")
+    stem = stem.strip(" .")
+    if not stem:
+        return f"submission.{extension}"[:255]
+    return f"{stem[: max(254 - len(suffix), 1)]}.{suffix}"[:255]
 
 
 def _earlier_submission(user_id, client_request_id):

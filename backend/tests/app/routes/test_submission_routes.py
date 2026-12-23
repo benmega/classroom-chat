@@ -289,3 +289,29 @@ def test_submit_work_rejects_blocked_and_extensionless_names(client, init_db, fi
 
     assert response.status_code == 400
     assert Submission.query.count() == 0
+
+
+@pytest.mark.parametrize(
+    "sent, shown",
+    [
+        ("\u4f5c\u4e1a.docx", "\u4f5c\u4e1a.docx"),
+        ("\u6570\u5b66 1.PDF", "\u6570\u5b66 1.PDF"),
+        ("../../etc/notes.txt", "notes.txt"),
+        ("a\u202eb?.txt", "ab_.txt"),
+        (".docx", "submission.docx"),
+        ("x" * 300 + ".txt", "x" * 251 + ".txt"),
+    ],
+)
+def test_submission_keeps_the_name_the_student_gave_the_file(client, init_db, sent, shown):
+    student = UserFactory()
+    with client.session_transaction() as sess:
+        sess["user"] = student.id
+
+    response = client.post(
+        "/api/submissions",
+        data={"file": (BytesIO(b"hello"), sent)},
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 201
+    assert response.get_json()["data"]["submission"]["original_filename"] == shown
