@@ -6,6 +6,7 @@ import sys
 import zipfile
 from typing import Any
 
+import pymupdf
 from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
@@ -24,9 +25,7 @@ from application.utilities.spa import frontend_url
 from flask import (
     Blueprint,
     current_app,
-    flash,
     jsonify,
-    redirect,
     request,
     send_file,
     send_from_directory,
@@ -273,18 +272,33 @@ def _certificate_dir():
     )
 
 
+def _certificate_filename(user_id, achievement_id):
+    """File name of a new certificate PDF, one per row.
+
+    Built from ids: two usernames can sanitise to one name. It has no underscore,
+    so it never equals a file saved under the older username-based names.
+    """
+    return f"certificate-{user_id}-{achievement_id}.pdf"
+
+
 def _certificate_abs_path(cert):
-    """Absolute path of ``cert``'s PDF, or None when the row has no file.
+    """Absolute path of ``cert``'s PDF, or None when the row has no PDF.
 
     New rows store only the file name, which lives in the upload folder. Older
     rows hold the absolute path of the host that saved them: that path is used
-    while it still exists, otherwise the same name is looked up in the upload folder.
+    while it still exists in a certificate folder, otherwise the same name is
+    looked up in the upload folder. A path anywhere else is never followed.
     """
     name = cert.stored_filename
-    if not name:
+    if not name or not name.lower().endswith(".pdf"):
         return None
     if os.path.isabs(cert.file_path) and os.path.exists(cert.file_path):
-        return os.path.abspath(cert.file_path)
+        stored = os.path.abspath(cert.file_path)
+        folders = (_certificate_dir(), os.path.join(current_app.config["BASE_DIR"], "certificates"))
+        if os.path.normcase(os.path.dirname(stored)) in {
+            os.path.normcase(os.path.abspath(folder)) for folder in folders
+        }:
+            return stored
     return os.path.abspath(os.path.join(_certificate_dir(), name))
 
 
@@ -304,7 +318,7 @@ def ensure_certificate_file(cert, course_ref=None):
 
     cert_dir = _certificate_dir()
     os.makedirs(cert_dir, exist_ok=True)
-    filename = secure_filename(f"{cert.user.username}_{cert.achievement.slug}.pdf")
+    filename = _certificate_filename(cert.user_id, cert.achievement_id)
     full_path = os.path.abspath(os.path.join(cert_dir, filename))
     generate_certificate(
         course_ref or cert.achievement.slug,
@@ -338,6 +352,19 @@ def _may_open_certificate(cert):
         return True
     viewer = db.session.get(User, user_id)
     return viewer is not None and viewer.role == "admin"
+
+
+def _read_pdf(file):
+    """The bytes of an uploaded PDF, or None when they are not one."""
+    data = file.read()
+    if not data.startswith(b"%PDF-"):
+        return None
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            return data if doc.page_count else None
+    except Exception:  # pymupdf raises more than one type for a damaged file
+        current_app.logger.warning("An uploaded certificate could not be opened", exc_info=True)
+        return None
 
 
 def _certificate_download_name(cert, with_id=False):
@@ -612,14 +639,16 @@ def submit_certificate():
 
     cert_dir = _certificate_dir()
     os.makedirs(cert_dir, exist_ok=True)
-    filename = secure_filename(f"{current_user.username}_{achievement.slug}.pdf")
+    filename = _certificate_filename(current_user.id, achievement.id)
     filepath = os.path.join(cert_dir, filename)
 
     if file and file.filename:
-        from application.utilities.helper_functions import allowed_file
         if not allowed_file(file.filename, {'pdf'}):
             return jsonify({"success": False, "error": "Invalid file type. Only PDF is allowed."}), 400
-        file.save(filepath)
+        pdf = _read_pdf(file)
+        if pdf is None:
+            return jsonify({"success": False, "error": "The file is not a readable PDF."}), 400
+        write_bytes_atomic(filepath, pdf)
     else:
         from application.utilities.cert_generator import generate_certificate
 
@@ -674,8 +703,7 @@ def view_certificate(cert_id):
     full_path = _approved_certificate_path(cert) if _may_open_certificate(cert) else None
 
     if not full_path or not os.path.exists(full_path):
-        flash("Certificate file not found on the server.", "error")
-        return "File Not Found", 404  # Returns a 404 status code
+        return "File Not Found", 404
 
     directory = os.path.dirname(full_path)
     filename = os.path.basename(full_path)
@@ -780,9 +808,7 @@ def download_certificate(cert_id):
     full_path = _approved_certificate_path(cert) if _may_open_certificate(cert) else None
 
     if not full_path or not os.path.exists(full_path):
-        flash("Certificate file not found on the server.", "error")
-        # The achievements page is a React route (served as the SPA index)
-        return redirect(request.referrer or "/achievements")
+        return jsonify({"status": "error", "message": "Certificate file not found on the server."}), 404
 
     directory = os.path.dirname(full_path)
     filename = os.path.basename(full_path)
@@ -838,12 +864,12 @@ def download_all_certificates():
     )
 
     if not certs:
-        flash("No certificates to download.", "error")
-        return redirect(request.referrer or url_for("achievements.admin_certificates"))
+        return jsonify({"status": "error", "message": "No certificates to download."}), 404
 
     memory_file = io.BytesIO()
     with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
         used_names = set()
+        missing = []
         for cert in certs:
             full_path = _certificate_abs_path(cert)
             if full_path and os.path.exists(full_path):
@@ -853,6 +879,16 @@ def download_all_certificates():
                     filename = _certificate_download_name(cert, with_id=True)
                 used_names.add(filename)
                 zf.write(full_path, filename)
+            else:
+                missing.append(_certificate_download_name(cert, with_id=True))
+        if missing:
+            # The zip says what it lacks, so it is not taken for the whole queue
+            zf.writestr("missing.txt", "\n".join(missing) + "\n")
+
+    if not used_names:
+        return jsonify(
+            {"status": "error", "message": "No pending certificate has a file on the server."}
+        ), 404
 
     memory_file.seek(0)
     return send_file(

@@ -11,9 +11,11 @@ from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pymupdf
 import pytest
 from application.extensions import db
 from application.models.achievements import Achievement, UserAchievement
+from application.models.user import User
 from application.models.user_certificate import UserCertificate
 from application.routes import achievement_routes
 from application.routes.achievement_routes import (
@@ -1083,7 +1085,7 @@ def test_unapproved_certificate_is_only_for_its_owner_and_admins(
         assert (downloaded.status_code, downloaded.data) == (200, PDF)
     else:
         assert viewed.status_code == 404
-        assert downloaded.status_code == 302
+        assert downloaded.status_code == 404
 
 
 def test_admin_certificates(client, init_db, test_admin):
@@ -1305,7 +1307,7 @@ def test_download_certificate(
         "application.routes.achievement_routes.os.path.exists", return_value=False
     ):
         response = client.get(f"/api/achievements/download_certificate/{cert.id}")
-        assert response.status_code == 302
+        assert response.status_code == 404
 
     with (
         patch(
@@ -1367,7 +1369,7 @@ def test_download_all_certificates(
 
     # No certs
     response = client.get("/api/achievements/admin/certificates/download_all")
-    assert response.status_code == 302
+    assert response.status_code == 404
 
     cert = UserCertificate(
         user_id=test_user.id,
@@ -1683,7 +1685,7 @@ def test_review_actions_never_redirect(
     assert response.json == {"status": "success", "message": "Certificate rejected."}
 
 
-def test_download_missing_certificate_without_referrer_redirects_to_react_page(
+def test_download_missing_certificate_says_so(
     client, init_db, test_admin, test_user, test_achievement
 ):
     cert = UserCertificate(
@@ -1700,8 +1702,8 @@ def test_download_missing_certificate_without_referrer_redirects_to_react_page(
     ):
         response = client.get(f"/api/achievements/download_certificate/{cert.id}")
 
-    assert response.status_code == 302
-    assert response.headers["Location"] == "/achievements"
+    assert response.status_code == 404
+    assert response.json["message"] == "Certificate file not found on the server."
 
 
 # --- PUT /api/achievements/edit/<id> (used by the admin achievements editor) ---
@@ -1957,7 +1959,13 @@ def test_edit_achievement_sprite_rebuild_failure(
 
 # --- Certificate submission: URL anchoring, stored file names, download names ---
 
-PDF = b"%PDF-1.4 test certificate"
+def _real_pdf():
+    with pymupdf.open() as doc:
+        doc.new_page()
+        return doc.tobytes()
+
+
+PDF = _real_pdf()
 
 
 @pytest.fixture
@@ -2135,7 +2143,7 @@ def test_submit_certificate_stores_only_the_file_name(
     response = _submit_cert(client, url, certificate_file=(BytesIO(PDF), "cert.pdf"))
 
     assert response.status_code == 200
-    expected = f"{test_user.username}_{test_achievement.slug}.pdf"
+    expected = f"certificate-{test_user.id}-{test_achievement.id}.pdf"
     cert = UserCertificate.query.one()
     assert cert.file_path == expected
     assert (cert_folder / expected).read_bytes() == PDF
@@ -2163,14 +2171,18 @@ def test_resubmission_replaces_a_legacy_absolute_path(
 
     assert response.status_code == 200
     db.session.refresh(cert)
-    assert cert.file_path == f"{test_user.username}_{test_achievement.slug}.pdf"
+    assert cert.file_path == f"certificate-{test_user.id}-{test_achievement.id}.pdf"
     assert cert.status == "pending"
 
 
 def test_view_certificate_serves_a_legacy_absolute_path_that_exists(
-    client, init_db, test_user, test_achievement, cert_folder, tmp_path_factory
+    client, init_db, test_app, test_user, test_achievement, cert_folder, tmp_path_factory, monkeypatch
 ):
-    legacy = tmp_path_factory.mktemp("legacy") / "old.pdf"
+    """Rows saved by the older code point into <BASE_DIR>/certificates."""
+    base = tmp_path_factory.mktemp("base")
+    monkeypatch.setitem(test_app.config, "BASE_DIR", str(base))
+    (base / "certificates").mkdir()
+    legacy = base / "certificates" / "old.pdf"
     legacy.write_bytes(b"%PDF legacy")
     cert = _add_cert(test_user, test_achievement, str(legacy), status="approved")
 
@@ -2178,6 +2190,93 @@ def test_view_certificate_serves_a_legacy_absolute_path_that_exists(
 
     assert response.status_code == 200
     assert response.data == b"%PDF legacy"
+
+
+@pytest.mark.parametrize("name", ["elsewhere.pdf", "secrets.env"])
+def test_a_certificate_path_outside_the_certificate_folders_is_not_served(
+    client, init_db, test_user, test_achievement, cert_folder, tmp_path_factory, name
+):
+    outside = tmp_path_factory.mktemp("outside") / name
+    outside.write_bytes(b"%PDF private")
+    cert = _add_cert(test_user, test_achievement, str(outside), status="pending")
+    with client.session_transaction() as sess:
+        sess["user"] = test_user.id
+
+    for route in ("view_certificate", "download_certificate"):
+        response = client.get(f"/api/achievements/{route}/{cert.id}")
+        assert response.status_code == 404
+        assert b"private" not in response.data
+
+
+def test_certificates_of_similar_usernames_do_not_share_a_file(
+    client, init_db, test_user, test_achievement, cert_folder
+):
+    test_achievement.source = "cs-1"
+    test_user.username = "john"
+    other = User(username="jo+hn", role="student", is_approved=True)
+    other.set_password("password123")
+    db.session.add(other)
+    db.session.commit()
+    url = "https://codecombat.com/certificates/abc123?course=cs-1"
+    for user in (test_user, other):
+        with client.session_transaction() as sess:
+            sess["user"] = user.id
+        response = _submit_cert(client, url, certificate_file=(BytesIO(PDF), "cert.pdf"))
+        assert response.status_code == 200
+
+    names = {cert.file_path for cert in UserCertificate.query.all()}
+    assert len(names) == 2
+    assert {path.name for path in cert_folder.iterdir()} == names
+
+
+@pytest.mark.parametrize("content", [b"<html></html>", b"%PDF-1.4 not really", b""])
+def test_submit_certificate_refuses_content_that_is_not_a_pdf(
+    client, init_db, test_user, test_achievement, cert_folder, content
+):
+    test_achievement.source = "cs-1"
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = test_user.id
+    url = "https://codecombat.com/certificates/abc123?course=cs-1"
+
+    response = _submit_cert(client, url, certificate_file=(BytesIO(content), "cert.pdf"))
+
+    assert response.status_code == 400
+    assert response.json["error"] == "The file is not a readable PDF."
+    assert list(cert_folder.iterdir()) == []
+    assert UserCertificate.query.count() == 0
+
+
+def test_download_all_names_what_has_no_file(
+    client, init_db, test_admin, test_user, test_achievement, cert_folder
+):
+    (cert_folder / "here.pdf").write_bytes(PDF)
+    other = Achievement(name="Gone", slug="gone", type="certificate")
+    db.session.add(other)
+    db.session.commit()
+    _add_cert(test_user, test_achievement, "here.pdf")
+    gone = _add_cert(test_user, other, "gone.pdf")
+    with client.session_transaction() as sess:
+        sess["user"] = test_admin.id
+
+    response = client.get("/api/achievements/admin/certificates/download_all")
+
+    with zipfile.ZipFile(BytesIO(response.data)) as zf:
+        assert len([n for n in zf.namelist() if n.endswith(".pdf")]) == 1
+        assert f"_{gone.id}.pdf" in zf.read("missing.txt").decode()
+
+
+def test_download_all_with_no_file_at_all_is_a_404(
+    client, init_db, test_admin, test_user, test_achievement, cert_folder
+):
+    _add_cert(test_user, test_achievement, "gone.pdf")
+    with client.session_transaction() as sess:
+        sess["user"] = test_admin.id
+
+    response = client.get("/api/achievements/admin/certificates/download_all")
+
+    assert response.status_code == 404
+    assert response.json["message"] == "No pending certificate has a file on the server."
 
 
 @pytest.mark.parametrize(
@@ -2214,7 +2313,7 @@ def test_certificate_without_a_file_is_not_found(
     downloaded = client.get(f"/api/achievements/download_certificate/{cert.id}")
 
     assert viewed.status_code == 404
-    assert downloaded.status_code == 302
+    assert downloaded.status_code == 404
 
 
 def test_certificate_json_never_exposes_the_server_path(
@@ -2297,6 +2396,7 @@ def test_download_all_certificates_zip_entries_are_safe_and_unique(
 
     assert response.status_code == 200
     names = zipfile.ZipFile(BytesIO(response.data)).namelist()
+    names.remove("missing.txt")
     base = f"Sam_Lee_{test_achievement.name.replace(' ', '_')}"
     assert len(names) == len(set(names)) == 2
     assert f"{base}.pdf" in names

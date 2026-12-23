@@ -104,11 +104,11 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 | `GET /all` | login | All achievements with the user's progress; evaluates new awards |
 | `GET /check` | login | Evaluate awards and skills now |
 | `POST /add`, `PUT /edit/<id>` | admin | Create or edit an achievement and its badge |
-| `POST /submit_certificate` | login | Submit a certificate URL for review |
-| `GET /view_certificate/<id>`, `/download_certificate/<id>` | public | Certificate PDF. An approved one is public by design, so it can be shared; a pending or rejected one is only for its owner and admins |
+| `POST /submit_certificate` | login | Submit a certificate URL for review, with an optional PDF (`400` when it is not a readable one) |
+| `GET /view_certificate/<id>`, `/download_certificate/<id>` | public | Certificate PDF. An approved one is public by design, so it can be shared; a pending or rejected one is only for its owner and admins. `404` when there is no file |
 | `GET /admin/certificates` | admin | Review queue. Enveloped |
 | `POST /admin/certificates/reviewed/<id>`, `/reject/<id>`, `/reviewed/all` | admin | Review actions |
-| `GET /admin/certificates/download_all` | admin | Archive of all certificates |
+| `GET /admin/certificates/download_all` | admin | Zip of the pending certificates; `missing.txt` in it lists those without a file, `404` when none has one |
 | `GET /admin/certificate_templates`, `/admin/certificate_templates/<course_id>/view` | admin | Certificate templates per course |
 | `POST /admin/certificate_templates/<course_id>/upload`, `/test_generate` | admin | Replace a template; render a test certificate |
 
