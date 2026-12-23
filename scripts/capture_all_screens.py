@@ -1,13 +1,44 @@
 # Needs Python Playwright: pip install -r backend/requirements-tools.txt && playwright install chromium
 import asyncio
 import os
+import re
+import sys
 
 from playwright.async_api import async_playwright
 
 OUTPUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "docs", "screenshots"))
 MOBILE_OUTPUT_DIR = os.path.join(OUTPUT_DIR, "mobile")
 
+async def capture(page, url, path, failed, open_first=None):
+    """Save one screenshot, after open_first(page) has opened what it is of.
+
+    A failure is added to failed instead of raised, so that the other captures still run.
+    """
+    name = os.path.basename(path)
+    try:
+        await page.goto(url, wait_until="networkidle")
+        await page.wait_for_timeout(1500)
+        if open_first:
+            await open_first(page)
+            await page.wait_for_timeout(1000)
+        await page.screenshot(path=path)
+        print(f"  Captured -> {name}")
+    except Exception as e:
+        failed.append(name)
+        print(f"  Failed {name}: {e}")
+
+def click_button(name):
+    async def click(page):
+        await page.get_by_role("button", name=name).first.click()
+    return click
+
+async def open_adjust_ducks(page):
+    await page.get_by_test_id("kebab-trigger").first.click()
+    await page.get_by_role("button", name="Adjust Ducks").click()
+
 async def capture_screenshots():
+    """Capture every screen and return the names of the screenshots that failed."""
+    failed = []
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     os.makedirs(MOBILE_OUTPUT_DIR, exist_ok=True)
     print(f"Saving desktop screenshots to: {OUTPUT_DIR}")
@@ -39,48 +70,16 @@ async def capture_screenshots():
         ]
 
         for url, filename in admin_routes:
-            try:
-                await admin_page.goto(url, wait_until="networkidle")
-                await admin_page.wait_for_timeout(1500)
-                await admin_page.screenshot(path=os.path.join(OUTPUT_DIR, filename))
-                print(f"  Captured Desktop -> {filename}")
-            except Exception as e:
-                print(f"  Failed {filename}: {e}")
+            await capture(admin_page, url, os.path.join(OUTPUT_DIR, filename), failed)
 
         # --- ADMIN MODALS ---
         print("\n--- Capturing Admin Modals ---")
-        try:
-            # 1. Create User Modal
-            await admin_page.goto("http://localhost:5173/admin/users", wait_until="networkidle")
-            await admin_page.wait_for_timeout(1500)
-            create_user_btn = admin_page.get_by_role("button", name=lambda n: "create" in n.lower() or "user" in n.lower()).first
-            if await create_user_btn.is_visible():
-                await create_user_btn.click()
-                await admin_page.wait_for_timeout(1000)
-                await admin_page.screenshot(path=os.path.join(OUTPUT_DIR, "modal_create_user.png"))
-                print("  Captured -> modal_create_user.png")
-
-            # 2. Adjust Ducks Modal
-            await admin_page.goto("http://localhost:5173/admin/users", wait_until="networkidle")
-            await admin_page.wait_for_timeout(1500)
-            duck_btn = admin_page.locator("button:has-text('Duck'), button:has-text('Adjust')").first
-            if await duck_btn.is_visible():
-                await duck_btn.click()
-                await admin_page.wait_for_timeout(1000)
-                await admin_page.screenshot(path=os.path.join(OUTPUT_DIR, "modal_adjust_ducks.png"))
-                print("  Captured -> modal_adjust_ducks.png")
-
-            # 3. Create Class Modal
-            await admin_page.goto("http://localhost:5173/admin/classes", wait_until="networkidle")
-            await admin_page.wait_for_timeout(1500)
-            create_class_btn = admin_page.get_by_role("button", name=lambda n: "class" in n.lower()).first
-            if await create_class_btn.is_visible():
-                await create_class_btn.click()
-                await admin_page.wait_for_timeout(1000)
-                await admin_page.screenshot(path=os.path.join(OUTPUT_DIR, "modal_create_class.png"))
-                print("  Captured -> modal_create_class.png")
-        except Exception as e:
-            print(f"  Modal capture notice: {e}")
+        for url, filename, open_first in [
+            ("http://localhost:5173/admin/users", "modal_create_user.png", click_button(re.compile(r"^\s*Add (Student|Parent|User)$"))),
+            ("http://localhost:5173/admin/users?role=student", "modal_adjust_ducks.png", open_adjust_ducks),
+            ("http://localhost:5173/admin/classes", "modal_create_class.png", click_button("Add new classroom")),
+        ]:
+            await capture(admin_page, url, os.path.join(OUTPUT_DIR, filename), failed, open_first)
 
         await admin_context.close()
 
@@ -105,37 +104,7 @@ async def capture_screenshots():
         ]
 
         for url, filename in student_routes:
-            try:
-                await student_page.goto(url, wait_until="networkidle")
-                await student_page.wait_for_timeout(1500)
-                await student_page.screenshot(path=os.path.join(OUTPUT_DIR, filename))
-                print(f"  Captured Desktop -> {filename}")
-            except Exception as e:
-                print(f"  Failed {filename}: {e}")
-
-        # Student Modals & Dropdowns
-        try:
-            # User Profile Dropdown
-            await student_page.goto("http://localhost:5173/chat", wait_until="networkidle")
-            await student_page.wait_for_timeout(1500)
-            user_menu_btn = student_page.locator(".avatar, .user-menu, button:has(.avatar)").first
-            if await user_menu_btn.is_visible():
-                await user_menu_btn.click()
-                await student_page.wait_for_timeout(800)
-                await student_page.screenshot(path=os.path.join(OUTPUT_DIR, "dropdown_user_profile.png"))
-                print("  Captured -> dropdown_user_profile.png")
-
-            # Shop Purchase Modal
-            await student_page.goto("http://localhost:5173/shop", wait_until="networkidle")
-            await student_page.wait_for_timeout(1500)
-            buy_btn = student_page.locator("button:has-text('Buy'), button:has-text('Purchase'), button:has-text('Get')").first
-            if await buy_btn.is_visible():
-                await buy_btn.click()
-                await student_page.wait_for_timeout(800)
-                await student_page.screenshot(path=os.path.join(OUTPUT_DIR, "modal_shop_purchase.png"))
-                print("  Captured -> modal_shop_purchase.png")
-        except Exception as e:
-            print(f"  Student interaction notice: {e}")
+            await capture(student_page, url, os.path.join(OUTPUT_DIR, filename), failed)
 
         await student_context.close()
 
@@ -148,10 +117,7 @@ async def capture_screenshots():
         await parent_page.wait_for_timeout(1000)
 
         for url, filename in [("http://localhost:5173/parent/dashboard", "parent_dashboard.png"), ("http://localhost:5173/parent/connect", "parent_connect_child.png")]:
-            await parent_page.goto(url, wait_until="networkidle")
-            await parent_page.wait_for_timeout(1500)
-            await parent_page.screenshot(path=os.path.join(OUTPUT_DIR, filename))
-            print(f"  Captured Desktop -> {filename}")
+            await capture(parent_page, url, os.path.join(OUTPUT_DIR, filename), failed)
 
         await parent_context.close()
 
@@ -159,10 +125,7 @@ async def capture_screenshots():
         guest_page = await guest_context.new_page()
 
         for url, filename in [("http://localhost:5173/", "public_landing.png"), ("http://localhost:5173/login", "public_login.png"), ("http://localhost:5173/signup", "public_signup.png"), ("http://localhost:5173/forgot-password", "public_forgot_password.png")]:
-            await guest_page.goto(url, wait_until="networkidle")
-            await guest_page.wait_for_timeout(1500)
-            await guest_page.screenshot(path=os.path.join(OUTPUT_DIR, filename))
-            print(f"  Captured Desktop -> {filename}")
+            await capture(guest_page, url, os.path.join(OUTPUT_DIR, filename), failed)
 
         await guest_context.close()
 
@@ -184,13 +147,7 @@ async def capture_screenshots():
             ("http://localhost:5173/signup", "mobile_signup.png"),
             ("http://localhost:5173/forgot-password", "mobile_forgot_password.png"),
         ]:
-            try:
-                await mobile_page.goto(url, wait_until="networkidle")
-                await mobile_page.wait_for_timeout(1500)
-                await mobile_page.screenshot(path=os.path.join(MOBILE_OUTPUT_DIR, filename))
-                print(f"  Captured Mobile -> {filename}")
-            except Exception as e:
-                print(f"  Failed Mobile {filename}: {e}")
+            await capture(mobile_page, url, os.path.join(MOBILE_OUTPUT_DIR, filename), failed)
 
         # Mobile Student Pages & Sidebar Drawer
         print("\nAuthenticating Mobile Student...")
@@ -210,26 +167,10 @@ async def capture_screenshots():
         ]
 
         for url, filename in mobile_student_routes:
-            try:
-                await mobile_page.goto(url, wait_until="networkidle")
-                await mobile_page.wait_for_timeout(1500)
-                await mobile_page.screenshot(path=os.path.join(MOBILE_OUTPUT_DIR, filename))
-                print(f"  Captured Mobile -> {filename}")
-            except Exception as e:
-                print(f"  Failed Mobile {filename}: {e}")
+            await capture(mobile_page, url, os.path.join(MOBILE_OUTPUT_DIR, filename), failed)
 
         # Mobile Sidebar Drawer Capture
-        try:
-            await mobile_page.goto("http://localhost:5173/chat", wait_until="networkidle")
-            await mobile_page.wait_for_timeout(1500)
-            hamburger_btn = mobile_page.locator(".hamburger-icon, button:has(svg), .menu-toggle, header button").first
-            if await hamburger_btn.is_visible():
-                await hamburger_btn.click()
-                await mobile_page.wait_for_timeout(800)
-                await mobile_page.screenshot(path=os.path.join(OUTPUT_DIR, "drawer_mobile_sidebar.png"))
-                print("  Captured -> drawer_mobile_sidebar.png")
-        except Exception as e:
-            print(f"  Mobile drawer notice: {e}")
+        await capture(mobile_page, "http://localhost:5173/chat", os.path.join(OUTPUT_DIR, "drawer_mobile_sidebar.png"), failed, click_button("Toggle Sidebar"))
 
         # Mobile Admin Pages
         print("\nAuthenticating Mobile Admin...")
@@ -244,17 +185,19 @@ async def capture_screenshots():
         ]
 
         for url, filename in mobile_admin_routes:
-            try:
-                await mobile_page.goto(url, wait_until="networkidle")
-                await mobile_page.wait_for_timeout(1500)
-                await mobile_page.screenshot(path=os.path.join(MOBILE_OUTPUT_DIR, filename))
-                print(f"  Captured Mobile -> {filename}")
-            except Exception as e:
-                print(f"  Failed Mobile {filename}: {e}")
+            await capture(mobile_page, url, os.path.join(MOBILE_OUTPUT_DIR, filename), failed)
 
         await mobile_context.close()
         await browser.close()
-        print("\nAll Desktop, Mobile, and Modal screenshots captured successfully!")
+    return failed
+
+def main():
+    failed = asyncio.run(capture_screenshots())
+    if failed:
+        print(f"\n{len(failed)} screenshot(s) failed: {', '.join(failed)}")
+        return 1
+    print("\nAll Desktop, Mobile, and Modal screenshots captured successfully!")
+    return 0
 
 if __name__ == "__main__":
-    asyncio.run(capture_screenshots())
+    sys.exit(main())
