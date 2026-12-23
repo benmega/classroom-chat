@@ -12,13 +12,13 @@ const DESKTOP_QUERY = '(min-width: 801px)';
 
 const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setSidebarOpen, handleLogout, onContactTeacher }) => {
     const { unreadCount, activityUnreadCount } = useAuthStore();
-    const { children } = useParentChildren(isParent && !isObserver);
+    const { children, error: childrenError, retry: retryChildren } = useParentChildren(isParent && !isObserver);
 
     const close = () => setSidebarOpen(false);
 
     // While open: Escape closes, Tab stays inside, focus moves in and returns to the hamburger on close.
     const asideRef = useRef(null);
-    useModalA11y({ isOpen: isSidebarOpen, onClose: close, containerRef: asideRef });
+    useModalA11y({ isOpen: isSidebarOpen, onClose: close, containerRef: asideRef, inertSiblings: true });
 
     // Widening the window past the breakpoint hides the sidebar for good; close it so a trapped Tab cannot
     // outlive the drawer it belonged to.
@@ -38,13 +38,14 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
         <>
             {/* A real button so assistive tech can find "Close menu". Out of the tab order on purpose: the close
                 button inside the sidebar and Escape do the same for a keyboard user. */}
-            <button type="button" tabIndex={-1} aria-label="Close menu" inert={!isSidebarOpen}
+            <button type="button" tabIndex={-1} aria-label="Close menu" inert={!isSidebarOpen} data-modal-backdrop
                 className={`mobile-overlay ${isSidebarOpen ? 'show' : ''}`}
                 onClick={close}
             ></button>
 
             {/* inert while closed: the links are slid off-screen, not removed, so without it Tab walks through them */}
             <aside id={MOBILE_SIDEBAR_ID} ref={asideRef} tabIndex={-1} inert={!isSidebarOpen}
+                role={isSidebarOpen ? 'dialog' : undefined} aria-modal={isSidebarOpen ? true : undefined}
                 className={`mobile-sidebar ${isSidebarOpen ? 'open' : ''}`} aria-label="Navigation">
                 <div className="sidebar-header">
                     <div className="sidebar-logo">
@@ -78,6 +79,15 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
                                 </li>
 
 
+                                {childrenError && children.length === 0 && (
+                                    <li>
+                                        <p className="sidebar-nav-section-label" role="alert">Children not loaded</p>
+                                        <button type="button" className="sidebar-link-btn" onClick={retryChildren}>
+                                            <RefreshCw size={18} /> Retry
+                                        </button>
+                                    </li>
+                                )}
+
                                 {children.length > 0 && (
                                     <>
                                         <li className="sidebar-nav-section-label">My Children</li>
@@ -89,11 +99,11 @@ const MobileSidebar = ({ user, isParent, isObserver = false, isSidebarOpen, setS
                                                         {child.profile_picture_url && !child.profile_picture_url.includes('Default_pfp.jpg') ? (
                                                             <img
                                                                 src={getApiUrl(child.profile_picture_url)}
-                                                                alt={displayName}
+                                                                alt=""
                                                                 className="sidebar-child-avatar"
                                                             />
                                                         ) : (
-                                                            <div className="sidebar-child-avatar-fallback">
+                                                            <div className="sidebar-child-avatar-fallback" aria-hidden="true">
                                                                 {displayName.slice(0, 2).toUpperCase()}
                                                             </div>
                                                         )}

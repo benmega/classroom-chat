@@ -83,3 +83,20 @@ describe('DesktopNavRail accessible names', () => {
         expect(document.querySelector('a[data-tooltip="Chat"]')).toHaveAttribute('aria-label', 'Chat');
     });
 });
+
+describe('DesktopNavRail current page', () => {
+    const link = (name) => document.querySelector(`a[data-tooltip="${name}"]`);
+
+    it('marks the link of this page as current, and no other', () => {
+        renderRail({ role: 'student' }, '/profile');
+
+        expect(link('Profile')).toHaveAttribute('aria-current', 'page');
+        expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
+    });
+
+    it('marks a section link as holding the current page', () => {
+        renderRail({ role: 'student' }, '/tests/results/4');
+
+        expect(link('Tests')).toHaveAttribute('aria-current', 'true');
+    });
+});

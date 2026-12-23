@@ -88,7 +88,8 @@ const AdminLayout = ({ children }) => {
     const isDrawer = useMediaQuery(DRAWER_QUERY);
     const sidebarRef = useRef(null);
     const closeSidebar = () => setSidebarOpen(false);
-    useModalA11y({ isOpen: isDrawer && Boolean(isSidebarOpen), onClose: closeSidebar, containerRef: sidebarRef });
+    const drawerOpen = isDrawer && Boolean(isSidebarOpen);
+    useModalA11y({ isOpen: drawerOpen, onClose: closeSidebar, containerRef: sidebarRef, inertSiblings: true });
 
     // Resizing up to the desktop layout leaves no drawer to be open; close it so it does not reappear half-open
     // when the window shrinks again.
@@ -137,12 +138,15 @@ const AdminLayout = ({ children }) => {
             {/* Mobile Overlay: a real button so assistive tech can find "Close menu". Out of the tab order on
                 purpose: the close button in the sidebar and Escape do the same for a keyboard user. */}
             <button type="button" tabIndex={-1} aria-label="Close menu" className="admin-mobile-overlay"
+                data-modal-backdrop
                 onClick={closeSidebar}></button>
 
             {/* Sidebar. inert while it is a closed drawer: it is slid off-screen, not removed, so Tab would
                 otherwise walk through its links. */}
             <aside id={ADMIN_SIDEBAR_ID} ref={sidebarRef} tabIndex={-1} className="admin-sidebar"
-                inert={isDrawer && !isSidebarOpen}>
+                inert={isDrawer && !isSidebarOpen}
+                role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen ? true : undefined}
+                aria-label="Navigation">
                 {/* Logo */}
                 <Link
                     className="admin-rail-logo"

@@ -726,9 +726,10 @@ footer {
         display: none !important;
     }
 
-    /* Desktop header: hide logo, hamburger toggle, and profile menu (rail covers all nav) */
-    .main-layout-content #logo-container,
-    .main-layout-content .header-logo-wrap {
+    /* Desktop header: hide logo, hamburger toggle, and profile menu (rail covers all nav). The logo only where
+       there is a rail: signed-out visitors to a public page have no other way home. */
+    .desktop-nav-rail ~ .main-layout-content #logo-container,
+    .desktop-nav-rail ~ .main-layout-content .header-logo-wrap {
         display: none !important;
     }
     .main-layout-content .hamburger-toggle {

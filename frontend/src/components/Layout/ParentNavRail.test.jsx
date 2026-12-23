@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ParentNavRail from './ParentNavRail';
@@ -40,6 +40,18 @@ describe('ParentNavRail', () => {
 
         act(() => setParentChildren([bob]));
         await waitFor(() => expect(screen.queryByRole('link', { name: "Alice's Report" })).not.toBeInTheDocument());
+    });
+
+    it('says the children did not load and fetches them again on Retry', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        client.get.mockRejectedValueOnce(new Error('Network Error'));
+        renderRail();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Children not loaded. Retry' }));
+
+        expect(await screen.findByRole('link', { name: "Alice's Report" })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Children not loaded. Retry' })).not.toBeInTheDocument();
+        console.error.mockRestore();
     });
 
     it('loads no children for an observer', () => {

@@ -200,6 +200,23 @@ describe('MobileSidebar keyboard and screen-reader behaviour', () => {
         expect(container.querySelector('.mobile-overlay')).not.toHaveAttribute('inert');
     });
 
+    it('is a modal dialog while open, with the page behind it inert', async () => {
+        const { container } = render(<div><main>Page</main><Harness /></div>);
+        const page = container.querySelector('main');
+
+        await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+
+        const drawer = screen.getByRole('dialog', { name: 'Navigation' });
+        expect(drawer).toHaveAttribute('aria-modal', 'true');
+        expect(page).toHaveAttribute('inert');
+        expect(screen.getByRole('button', { name: 'Close menu' })).not.toHaveAttribute('inert');
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(page).not.toHaveAttribute('inert');
+        expect(container.querySelector('aside')).not.toHaveAttribute('role');
+    });
+
     it('keeps the id the hamburger button points at with aria-controls', () => {
         const { container } = render(<Harness />);
 

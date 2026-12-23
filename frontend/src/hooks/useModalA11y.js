@@ -36,8 +36,11 @@ export const getFocusable = (container) => (
  * and it returns to the element that opened it on close. `lockScroll` also stops the page behind from scrolling.
  *
  * The container needs tabIndex={-1} so it can take focus when it holds nothing focusable.
+ *
+ * `inertSiblings` is for a drawer that shares its parent with the page: while open, the other children of that
+ * parent are inert, so a screen reader cannot wander behind it. One marked `data-modal-backdrop` stays live.
  */
-const useModalA11y = ({ isOpen, onClose, containerRef, lockScroll = false }) => {
+const useModalA11y = ({ isOpen, onClose, containerRef, lockScroll = false, inertSiblings = false }) => {
     // The key handler must always call the latest onClose without re-running the effect (and re-grabbing focus).
     const onCloseRef = useRef(onClose);
     useEffect(() => {
@@ -97,6 +100,14 @@ const useModalA11y = ({ isOpen, onClose, containerRef, lockScroll = false }) => 
             (preferred || focusable[0] || container).focus();
         }
 
+        // Set after the opener is read, and lifted before focus returns to it (it may be one of these)
+        const behind = inertSiblings && container?.parentElement
+            ? Array.from(container.parentElement.children).filter((el) => (
+                el !== container && !el.hasAttribute('inert') && !el.hasAttribute('data-modal-backdrop')
+            ))
+            : [];
+        behind.forEach((el) => el.setAttribute('inert', ''));
+
         let originalOverflow;
         if (lockScroll) {
             // The inline value, not the computed one: inside the signed-in shell a stylesheet rule already
@@ -109,11 +120,12 @@ const useModalA11y = ({ isOpen, onClose, containerRef, lockScroll = false }) => 
             document.removeEventListener('keydown', handleKeyDown);
             openModals.splice(openModals.indexOf(token), 1);
             if (lockScroll) document.body.style.overflow = originalOverflow;
+            behind.forEach((el) => el.removeAttribute('inert'));
             if (opener && opener !== document.body && opener.isConnected && typeof opener.focus === 'function') {
                 opener.focus();
             }
         };
-    }, [isOpen, lockScroll, containerRef]);
+    }, [isOpen, lockScroll, containerRef, inertSiblings]);
 };
 
 export default useModalA11y;
