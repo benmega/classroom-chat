@@ -443,7 +443,9 @@ Region `ap-southeast-1`. The AWS CLI needs credentials with rights over each res
 - Transcriber: `infrastructure/lambda_transcriber` is a container image. Build it, push it to an ECR repository,
   then `aws lambda update-function-code --function-name <name> --image-uri <image>`. The function is triggered by an
   S3 upload event, reads `project_id` from the object metadata and needs the `WEBHOOK_URL` and `WEBHOOK_SECRET`
-  environment values (the secret matches the app's `WEBHOOK_SECRET`).
+  environment values (the secret matches the app's `WEBHOOK_SECRET`). It sends the object's key and ETag with the
+  transcript, so that the app drops the transcript of a video that has since been replaced; an image built
+  without them has every transcript accepted.
 - Mail forwarder: `infrastructure/ses_forwarder/lambda_function.py`. The SES receipt rule is not in `ses.yml`:
   create a rule in the receipt rule set (`inbound-benmega`, rule `forward`) for the addresses to forward, with one
   action, store in an S3 bucket that expires objects after one day. The bucket's object-created event triggers the

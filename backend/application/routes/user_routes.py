@@ -656,6 +656,9 @@ def edit_project(project_id):
         project.description = data.get("description")
         project.link = data.get("link")
         project.github_link = data.get("github_link")
+        # A transcript belongs to the video it was made from
+        if (data.get("video_url") or "") != (project.video_url or ""):
+            project.video_transcript = None
         project.video_url = data.get("video_url")
         project.code_snippet = data.get("code_snippet")
         if template_id is not _TEMPLATE_ID_ABSENT:
@@ -1274,6 +1277,8 @@ def _do_s3_upload(app, file_or_path, filename, content_type, project_name, proje
                 project = db.session.get(Project, project_id)
                 if project:
                     project.video_url = video_url
+                    # The previous video's; the transcriber sends this one's later
+                    project.video_transcript = None
                     project.video_status = None
                     db.session.commit()
                     app.logger.info(

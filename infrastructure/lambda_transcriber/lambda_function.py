@@ -48,7 +48,13 @@ def lambda_handler(event, context):
     url = os.environ["WEBHOOK_URL"]
     secret = os.environ["WEBHOOK_SECRET"]
 
-    payload = {"project_id": project_id, "transcript": transcript}
+    # The key and ETag let the app drop the transcript of a video that was replaced meanwhile
+    payload = {
+        "project_id": project_id,
+        "transcript": transcript,
+        "video_key": key,
+        "video_etag": meta.get("ETag"),
+    }
 
     headers = {"X-API-KEY": secret, "User-Agent": "AWS-Lambda/VideoTranscriber"}
 

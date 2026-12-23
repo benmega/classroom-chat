@@ -110,6 +110,41 @@ def test_webhook_transcribe_success(client, mock_webhook_secret, sample_user):
     assert p.video_transcript == "hello world transcript"
 
 
+UPLOADS = "https://youtube-upload-source-classroom-chat.s3.ap-southeast-1.amazonaws.com/"
+
+
+@pytest.mark.parametrize(
+    "video_url, sent, saved",
+    [
+        # the same upload, another upload under another name, and one under the same name
+        (UPLOADS + "projects/1/demo.mp4", {"video_key": "projects/1/demo.mp4", "video_etag": '"new"'}, True),
+        (UPLOADS + "projects/1/demo.mp4", {"video_key": "projects/1/old.mp4", "video_etag": '"new"'}, False),
+        (UPLOADS + "projects/1/demo.mp4", {"video_key": "projects/1/demo.mp4", "video_etag": '"old"'}, False),
+        # nothing to compare: an older transcriber image, or a video now linked from elsewhere
+        (UPLOADS + "projects/1/demo.mp4", {}, True),
+        ("https://youtu.be/abc", {"video_key": "projects/1/demo.mp4", "video_etag": '"old"'}, True),
+    ],
+)
+def test_webhook_transcribe_drops_the_transcript_of_a_replaced_video(
+    client, mock_webhook_secret, sample_user, video_url, sent, saved
+):
+    p = Project(name="Test Proj", user_id=sample_user.id, video_url=video_url)
+    db.session.add(p)
+    db.session.commit()
+
+    with patch("application.routes.api_webhooks.get_s3_client") as mock_get_s3:
+        mock_get_s3.return_value.head_object.return_value = {"ETag": '"new"'}
+        resp = client.post(
+            "/api/webhooks/transcribe",
+            json={"project_id": p.id, "transcript": "words", **sent},
+            headers={"X-API-KEY": mock_webhook_secret},
+        )
+
+    assert resp.status_code == 200
+    db.session.refresh(p)
+    assert p.video_transcript == ("words" if saved else None)
+
+
 @pytest.mark.parametrize("path", ["youtube", "transcribe"])
 @pytest.mark.parametrize(
     "kwargs",
