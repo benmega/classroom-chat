@@ -32,4 +32,4 @@ This workflow automates the process of analyzing a project's theme and current r
 
 5.  **Reporting**:
     -   Inform the user once `assets-src/asset_wishlist.csv` has been updated.
-    -   Highlight a few of the most important (High priority) missing assets.
+    -   Highlight a few of the most important missing assets.
