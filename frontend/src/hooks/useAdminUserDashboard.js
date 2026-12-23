@@ -364,7 +364,7 @@ export const useAdminUserDashboard = (userId, usersPath = '/admin/users') => {
             toast.success("Certificate generated successfully!");
         } catch (error) {
             console.error(error);
-            toast.error("Failed to generate certificate.");
+            toast.error(getErrorMessage(error, 'Failed to generate certificate.'));
         } finally {
             setFormLoading(false);
         }

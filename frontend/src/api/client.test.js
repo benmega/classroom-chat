@@ -208,6 +208,29 @@ describe('api client', () => {
       expect(toast.error).not.toHaveBeenCalled();
     });
 
+    it('reads a blob error body, so a failed download keeps the reason the server gave', async () => {
+      server.use(
+        http.post('*/some/download', () => HttpResponse.json({ error: 'No such course' }, { status: 500 }))
+      );
+
+      await expect(client.post('/some/download', {}, { responseType: 'blob' })).rejects.toMatchObject({
+        response: { data: { error: 'No such course' } },
+      });
+    });
+
+    it('recognises an expired token behind a blob request', async () => {
+      server.use(http.post('*/some/download', () => csrfPage('The CSRF token has expired.')));
+
+      await expect(client.post('/some/download', {}, { responseType: 'blob' })).rejects.toMatchObject({
+        response: { status: 400 },
+      });
+
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('reload the page'),
+        expect.objectContaining({ id: 'csrf-expired' })
+      );
+    });
+
     it('ignores a 400 with no readable body, such as a blob download', async () => {
       server.use(http.get('*/some/export', () => new HttpResponse(null, { status: 400 })));
 
