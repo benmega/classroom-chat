@@ -659,7 +659,10 @@ def edit_project(project_id):
         project.description = data.get("description")
         project.link = data.get("link")
         project.github_link = data.get("github_link")
-        project.video_url = data.get("video_url")
+        # The upload thread writes this column too: an editor that did not change
+        # the link leaves it out, so a finished upload is not overwritten
+        if "video_url" in data:
+            project.video_url = data.get("video_url")
         project.code_snippet = data.get("code_snippet")
         if template_id is not _TEMPLATE_ID_ABSENT:
             project.template_id = template_id

@@ -380,6 +380,25 @@ describe('useProjectManagement', () => {
         expect(result.current.isSaving).toBe(false);
     });
 
+    it('only sends a video link the student changed, so a finished upload is kept', async () => {
+        serveProject({ project: { name: 'Proj 1', user_id: '2', video_url: '' } });
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+        const { result } = await mountProject();
+
+        await act(async () => {
+            await result.current.handleSubmit({ preventDefault: vi.fn() });
+        });
+        expect(client.post.mock.calls[0][1].has('video_url')).toBe(false);
+
+        act(() => {
+            result.current.handleInputChange({ target: { name: 'video_url', value: 'https://youtu.be/abc' } });
+        });
+        await act(async () => {
+            await result.current.handleSubmit({ preventDefault: vi.fn() });
+        });
+        expect(client.post.mock.calls[1][1].get('video_url')).toBe('https://youtu.be/abc');
+    });
+
     it('tells a student their rejected project was resubmitted for review', async () => {
         mockUser = { id: 2, role: 'student' };
         serveProject({ project: { name: 'Proj 1', user_id: '2', status: 'rejected', teacher_comment: 'Add comments to the loop' } });

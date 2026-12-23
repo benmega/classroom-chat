@@ -2645,3 +2645,23 @@ def test_profile_save_records_the_peer_address_not_the_forwarded_header(client, 
 
     db.session.refresh(user)
     assert user.ip_address == "9.9.9.9"
+
+
+def test_saving_a_project_without_a_video_link_keeps_the_uploaded_one(client, init_db):
+    """A stale editor leaves the field out, so a finished upload is not overwritten."""
+    user = UserFactory()
+    project = Project(name="Video", user_id=user.id, video_url="https://example.com/uploaded.mp4")
+    db.session.add(project)
+    db.session.commit()
+    _login(client, user)
+    url = f"/user/project/edit/{project.id}"
+
+    kept = client.post(url, data={"name": "Video", "description": "edited"})
+    db.session.refresh(project)
+    assert kept.status_code == 200
+    assert (project.description, project.video_url) == ("edited", "https://example.com/uploaded.mp4")
+
+    cleared = client.post(url, data={"name": "Video", "video_url": ""})
+    db.session.refresh(project)
+    assert cleared.status_code == 200
+    assert project.video_url == ""
