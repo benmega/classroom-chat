@@ -60,8 +60,12 @@ const AdminUserDashboard = () => {
     const isPhone = useMediaQuery('(max-width: 800px)');
     const { userId } = useParams();
     const navigate = useNavigate();
-    // The list the user was opened from; its query string holds the role tab.
-    const usersPath = `/admin/users${useLocation().state?.usersSearch || ''}`;
+    // The list the user was opened from: its query string holds the role tab, and usersList
+    // the search, filters, sort and page.
+    const { usersSearch, usersList } = useLocation().state || {};
+    const usersPath = `/admin/users${usersSearch || ''}`;
+    const usersOptions = usersList ? { state: { usersList } } : undefined;
+    const goToUsers = () => (usersOptions ? navigate(usersPath, usersOptions) : navigate(usersPath));
 
     const {
         user, isLoading, formLoading, parentChildren, connectionCode, allUsers, allUsersFailed,
@@ -73,7 +77,7 @@ const AdminUserDashboard = () => {
         handleAdjustPackets, handleResetPassword, handleRemoveUser,
         handleApproveUser, handleRejectUser, handleToggleChildLink, handleToggleParentLink,
         handleAssignProjectSubmit, handleUpdateUser, handleTogglePerk, handleGenerateManualCertificate
-    } = useAdminUserDashboard(userId, usersPath);
+    } = useAdminUserDashboard(userId, usersPath, usersOptions);
 
     const [editForm, setEditForm] = useState({
         username: '',
@@ -214,7 +218,7 @@ const AdminUserDashboard = () => {
             )}
 
             <div className="user-hero-bar">
-                <button type="button" className="btn-icon small hero-back" onClick={() => navigate(usersPath)} title="Back to Users" aria-label="Back to users">
+                <button type="button" className="btn-icon small hero-back" onClick={goToUsers} title="Back to Users" aria-label="Back to users">
                     <ChevronLeft size={18} aria-hidden="true" />
                 </button>
                 <SmartImage

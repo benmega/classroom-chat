@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { 
     Search, 
@@ -59,9 +59,9 @@ const ACCOUNT_TYPE_OPTIONS = [
 // The row's cells are clickable for mouse users; this link is what keyboard and screen reader users reach.
 // It stops the click so the cell's own handler does not navigate a second time.
 const UserNameLink = ({ user }) => {
-    const { search } = useLocation();
+    const { search, state } = useLocation();
     return (
-        <Link to={`/admin/users/${user.id}`} state={{ usersSearch: search }} className="name" onClick={(e) => e.stopPropagation()}>
+        <Link to={`/admin/users/${user.id}`} state={{ usersSearch: search, usersList: state?.usersList }} className="name" onClick={(e) => e.stopPropagation()}>
             {user.nickname || user.username}
         </Link>
     );
@@ -166,8 +166,8 @@ const UserRowActions = ({ u, setModalUser, setActiveModal, handleToggleChat, han
 const Users = () => {
     useDocumentTitle('Users · Admin');
     const navigate = useNavigate();
-    const { search: locationSearch } = useLocation();
-    const openUser = (id) => navigate(`/admin/users/${id}`, { state: { usersSearch: locationSearch } });
+    const { search: locationSearch, state: locationState } = useLocation();
+    const openUser = (id) => navigate(`/admin/users/${id}`, { state: { usersSearch: locationSearch, usersList: locationState?.usersList } });
     const [searchParams, setSearchParams] = useSearchParams();
 
     const [activeRole, setActiveRole] = useState(() => {
@@ -175,7 +175,12 @@ const Users = () => {
         return ['', 'student', 'parent'].includes(roleParam) ? roleParam : '';
     });
 
+    // The list view (search, filters, sort, page) is kept in history state, not in the URL, because a
+    // search is often a pupil's name. The detail page gets it too and hands it back.
+    const [initialView] = useState(() => locationState?.usersList || {});
+
     const [initialStatusFilter] = useState(() => {
+        if (initialView.status) return initialView.status;
         const filterParam = searchParams.get('filter');
         return filterParam === 'online' ? ['active'] : [];
     });
@@ -224,7 +229,21 @@ const Users = () => {
         setSortBy,
         sortDir,
         setSortDir
-    } = useUsersManagement(activeRole, initialStatusFilter);
+    } = useUsersManagement(activeRole, initialStatusFilter, initialView);
+
+    const listView = JSON.stringify({
+        search: searchTerm,
+        page,
+        status: statusFilter,
+        accountTypes: accountTypeFilter,
+        sortBy,
+        sortDir
+    });
+    const storedListView = JSON.stringify(locationState?.usersList);
+    useEffect(() => {
+        if (listView === storedListView) return;
+        navigate({ search: locationSearch }, { replace: true, state: { usersList: JSON.parse(listView) } });
+    }, [listView, storedListView, locationSearch, navigate]);
 
     const activeSort = { sortBy, sortDir };
     const handleSort = (key, dir) => { setSortBy(key); setSortDir(dir); };

@@ -97,6 +97,19 @@ describe('AdminUserDashboard Component Redesign', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/admin/users?role=parent');
     });
 
+    it('hands the list its search, filters and page back', async () => {
+        const usersList = { search: 'sam', page: 2, status: ['active'] };
+        render(
+            <MemoryRouter initialEntries={[{ pathname: '/admin/users/1', state: { usersSearch: '', usersList } }]}>
+                <AdminUserDashboard />
+            </MemoryRouter>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Back to users' }));
+
+        expect(mockNavigate).toHaveBeenCalledWith('/admin/users', { state: { usersList } });
+    });
+
     it('goes back to the plain list when opened without one', async () => {
         render(<BrowserRouter><AdminUserDashboard /></BrowserRouter>);
 

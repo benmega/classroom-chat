@@ -13,8 +13,16 @@ export const buildUsersCacheKey = (role, page, search, status, accountTypes, sor
 
 export const USERS_PER_PAGE = 50;
 
-export const useUsersManagement = (role = '', initialStatusFilter = []) => {
-    const initialKey = buildUsersCacheKey(role, 1, '', initialStatusFilter, [], '', 'asc');
+// initialView restores a list the user is coming back to: search, page, filters and sort.
+export const useUsersManagement = (role = '', initialStatusFilter = [], initialView = {}) => {
+    const {
+        search: initialSearch = '',
+        page: initialPage = 1,
+        accountTypes: initialAccountTypes = [],
+        sortBy: initialSortBy = '',
+        sortDir: initialSortDir = 'asc',
+    } = initialView;
+    const initialKey = buildUsersCacheKey(role, initialPage, initialSearch, initialStatusFilter, initialAccountTypes, initialSortBy, initialSortDir);
     const initialCached = adminCache.get(initialKey);
     const initialUsers = initialCached?.users || (Array.isArray(initialCached) ? initialCached : []);
     const initialTotalUsers = initialCached?.total !== undefined ? initialCached.total : (Array.isArray(initialCached) ? initialCached.length : 0);
@@ -25,7 +33,7 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
     const [isLoading, setIsLoading] = useState(!initialCached);
     const [isRefreshing, setIsRefreshing] = useState(!!initialCached);
     const [loadFailed, setLoadFailed] = useState(false);
-    const [page, setPage] = useState(1);
+    const [page, setPage] = useState(initialPage);
     const [totalPages, setTotalPages] = useState(initialTotalPages);
     const [totalUsers, setTotalUsers] = useState(initialTotalUsers);
     const [activeModal, setActiveModalState] = useState(null);
@@ -39,14 +47,14 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
     }, []);
     const [stats, setStats] = useState(initialStats);
     const [connectionCode, setConnectionCode] = useState(null);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+    const [searchTerm, setSearchTerm] = useState(initialSearch);
+    const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(initialSearch);
 
     // Excel-style column filters & sorting
     const [statusFilter, setStatusFilter] = useState(initialStatusFilter); // subset of ['active', 'offline']
-    const [accountTypeFilter, setAccountTypeFilter] = useState([]); // subset of ['admin', 'parent', 'student']
-    const [sortBy, setSortBy] = useState('');
-    const [sortDir, setSortDir] = useState('asc');
+    const [accountTypeFilter, setAccountTypeFilter] = useState(initialAccountTypes); // subset of ['admin', 'parent', 'student']
+    const [sortBy, setSortBy] = useState(initialSortBy);
+    const [sortDir, setSortDir] = useState(initialSortDir);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -55,14 +63,12 @@ export const useUsersManagement = (role = '', initialStatusFilter = []) => {
         return () => clearTimeout(timer);
     }, [searchTerm]);
 
-    useEffect(() => {
-        setPage(1);
-    }, [debouncedSearchTerm, statusFilter, accountTypeFilter, sortBy, sortDir]);
-
-    // A new role starts on page 1 in the same render, so no request goes out for the old page number.
-    const [pagedRole, setPagedRole] = useState(role);
-    if (pagedRole !== role) {
-        setPagedRole(role);
+    // A new role, search, filter or sort starts on page 1 in the same render, so no request goes out for
+    // the old page number. The first render keeps the restored page.
+    const listKey = JSON.stringify([role, debouncedSearchTerm, statusFilter, accountTypeFilter, sortBy, sortDir]);
+    const [pagedList, setPagedList] = useState(listKey);
+    if (pagedList !== listKey) {
+        setPagedList(listKey);
         setPage(1);
     }
 
