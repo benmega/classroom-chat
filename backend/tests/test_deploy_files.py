@@ -350,6 +350,28 @@ def test_the_parent_user_pool_survives_a_stack_delete_or_replacement():
     assert "\n      DeletionProtection: ACTIVE\n" in pool
 
 
+@pytest.mark.parametrize("folder_exists", [False, True])
+def test_preflight_image_check_fails_when_the_image_folder_is_missing(tmp_path, folder_exists):
+    powershell = shutil.which("pwsh") or shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("PowerShell is needed to run the preflight's image check")
+    script = _text(REPO_ROOT / "scripts" / "preflight.ps1")
+    check = script[script.index("$imageSizeIsFatal") : script.index("# END-TO-END TESTS")]
+    if folder_exists:
+        (tmp_path / "public" / "images").mkdir(parents=True)
+
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", f'$ErrorActionPreference = "Stop"\n{check}'],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (result.returncode == 0) == folder_exists
+    assert ("No image over 1 MB" in result.stdout) == folder_exists
+
+
 def test_the_transcriber_image_pins_what_it_downloads():
     """ffmpeg by digest, torch and every requirement by exact version."""
     dockerfile = _text(TRANSCRIBER_DIR / "Dockerfile")
