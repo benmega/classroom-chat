@@ -6,6 +6,7 @@ import pytest
 from application.extensions import db
 from application.models.note import Note
 from application.models.user import User
+from sqlalchemy.exc import OperationalError
 from tests.image_helpers import animated_gif_bytes, jpeg_bytes, png_bytes
 
 ROUTE_MODULE_PATH = "application.routes.notes_routes"
@@ -698,3 +699,29 @@ def test_delete_note_signed_out_answers_the_same_for_every_id(client, init_db, s
     missing = client.post("/notes/delete/999999")
 
     assert existing.status_code == missing.status_code == 401
+
+
+@pytest.mark.parametrize("use_s3", [False, True])
+def test_upload_note_removes_the_file_when_the_row_is_not_saved(
+    logged_in_client, test_app, sample_user, notes_upload_dir, monkeypatch, use_s3
+):
+    monkeypatch.setitem(test_app.config, "USE_S3", use_s3)
+
+    def fail():
+        raise OperationalError("INSERT", {}, Exception("database is locked"))
+
+    with patch("application.routes.notes_routes.get_s3_client") as get_client:
+        monkeypatch.setattr(db.session, "commit", fail)
+        response = logged_in_client.post(
+            "/notes/upload",
+            data={"note": (io.BytesIO(png_bytes()), "n.png")},
+            content_type="multipart/form-data",
+        )
+
+    assert response.status_code == 500
+    assert response.get_json() == {"status": "error", "error": "Upload failed"}
+    if use_s3:
+        s3 = get_client.return_value
+        assert s3.delete_object.call_args.kwargs["Key"] == s3.upload_fileobj.call_args.args[2]
+    else:
+        assert [path for path in notes_upload_dir.rglob("*") if path.is_file()] == []
