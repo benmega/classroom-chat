@@ -392,7 +392,7 @@ describe('Users Page', () => {
     client.default.get.mockResolvedValueOnce({
       data: { children: [{ id: 2, username: 'student1', nickname: 'Student One' }] }
     });
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Link' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Link Student One (@student1)' }));
 
     await waitFor(() => expect(toggle).toHaveBeenCalledWith(1, 2, false));
     expect(await screen.findByText('1 Child')).toBeInTheDocument();
