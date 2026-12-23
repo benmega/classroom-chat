@@ -4,7 +4,11 @@ from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.challenge import Challenge
-from application.services.challenge_slug import SlugRenameError, rename_challenge_slug
+from application.services.challenge_slug import (
+    SlugRenameError,
+    rename_challenge_slug,
+    slug_taken,
+)
 from flask import current_app, request
 from sqlalchemy.exc import IntegrityError
 
@@ -65,8 +69,7 @@ def bulk_add_challenges():
             errors.append(f"Invalid value for challenge: {name}")
             continue
 
-        existing = Challenge.query.filter_by(slug=slug).first()
-        if existing:
+        if slug_taken(slug):
             skipped_count += 1
             continue
 
@@ -192,7 +195,7 @@ def add_challenge():
     if not name or not slug or not course_id:
         return "name, slug, and course_id are required", 400
 
-    if Challenge.query.filter_by(slug=slug).first():
+    if slug_taken(slug):
         return "Challenge with this slug already exists", 400
 
     try:
@@ -237,9 +240,9 @@ def edit_challenge(id):
     slug = data.get("slug")
     renamed = bool(slug) and slug != c.slug
     logs_moved = 0
-    if slug:
-        existing = Challenge.query.filter(Challenge.slug == slug, Challenge.id != id).first()
-        if existing:
+    # An unchanged slug is not re-checked: rows that already clash stay editable
+    if renamed:
+        if slug_taken(slug, exclude_id=id):
             return "Challenge with this slug already exists", 400
         # Logs, project templates and level games refer to a challenge by its slug
         # as text, so they move with it in this transaction (or the rename is refused).

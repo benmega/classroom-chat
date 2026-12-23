@@ -605,3 +605,42 @@ def test_every_admin_module_registers_on_the_one_admin_blueprint(test_app):
     assert all(module.admin_bp is admin_bp for module in modules)
 
 
+@pytest.mark.parametrize("variant", ["Old-Slug", "old slug", "OLD SLUG"])
+def test_a_slug_that_differs_only_by_case_or_dashes_is_taken(client, sample_admin, variant):
+    login_as_admin(client, sample_admin)
+    _challenge_with_references()
+    other = _challenge_with_references("other")
+
+    add = client.post(
+        "/api/admin/challenges/add",
+        json={"name": "Copy", "slug": variant, "course_id": "CS1"},
+    )
+    bulk = client.post(
+        "/api/admin/challenges/bulk_add",
+        json={
+            "course_id": "CS1",
+            "domain": "domain",
+            "challenges": [{"name": "Copy", "slug": variant}],
+        },
+    )
+    create = client.post(
+        "/api/admin/crud/challenge",
+        json={"name": "Copy", "slug": variant, "domain": "domain", "difficulty": "easy"},
+    )
+    edit = _rename(client, other, variant)
+
+    assert add.status_code == 400
+    assert bulk.json["data"]["added"] == 0
+    assert create.status_code == 409
+    assert edit.status_code == 400
+    assert Challenge.query.count() == 2
+
+
+def test_a_challenge_can_change_the_case_of_its_own_slug(client, sample_admin):
+    login_as_admin(client, sample_admin)
+    challenge = _challenge_with_references()
+
+    resp = _rename(client, challenge, "Old-Slug")
+
+    assert resp.status_code == 200
+    assert db.session.get(Challenge, challenge.id).slug == "Old-Slug"

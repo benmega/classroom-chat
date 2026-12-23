@@ -9,7 +9,11 @@ from application.models.challenge import Challenge
 from application.models.classroom import Classroom
 from application.models.user import User
 from application.services import moderation_service
-from application.services.challenge_slug import SlugRenameError, rename_challenge_slug
+from application.services.challenge_slug import (
+    SlugRenameError,
+    rename_challenge_slug,
+    slug_taken,
+)
 from application.utilities.db_helpers import (
     banned_word_exists,
     log_user_removal,
@@ -380,6 +384,8 @@ def create(resource):
         raise _ApiError("Reserved classroom id", 400)
     if isinstance(item, BannedWords) and banned_word_exists(item.word):
         raise _ApiError("Word already banned", 409)
+    if isinstance(item, Challenge) and item.slug and slug_taken(item.slug):
+        raise _ApiError("Challenge with this slug already exists", 409)
     db.session.add(item)
     _commit()
     _banned_words_changed(item)
