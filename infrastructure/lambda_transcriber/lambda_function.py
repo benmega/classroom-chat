@@ -1,9 +1,14 @@
 import os
+import shutil
+import tempfile
 from urllib.parse import unquote_plus
 
 import boto3
 import requests
 import whisper
+
+# Videos are downloaded here. A warm container keeps /tmp between invocations.
+WORK_DIR = os.path.join(tempfile.gettempdir(), "transcriber")
 
 
 def transcribe_video(video_path: str, model_name: str = "base") -> str:
@@ -35,14 +40,20 @@ def lambda_handler(event, context):
     project_id = s3_meta.get("project_id") or s3_meta.get("project-id")
     print(f"DEBUG: Found Project ID: {project_id}")
 
-    # 2. Download to /tmp
-    download_path = f"/tmp/{os.path.basename(key)}"
-    s3.download_file(bucket, key, download_path)
+    # 2. Download to /tmp. Clearing first removes the video of an invocation that
+    # timed out, which never reached the cleanup below.
+    shutil.rmtree(WORK_DIR, ignore_errors=True)
+    os.makedirs(WORK_DIR)
+    try:
+        download_path = os.path.join(WORK_DIR, os.path.basename(key))
+        s3.download_file(bucket, key, download_path)
 
-    # 3. Transcribe
-    print("DEBUG: Starting transcription...")
-    transcript = transcribe_video(download_path, model_name="base")
-    print(f"DEBUG: Transcription complete. Length: {len(transcript)}")
+        # 3. Transcribe
+        print("DEBUG: Starting transcription...")
+        transcript = transcribe_video(download_path, model_name="base")
+        print(f"DEBUG: Transcription complete. Length: {len(transcript)}")
+    finally:
+        shutil.rmtree(WORK_DIR, ignore_errors=True)
 
     # 4. Send to Flask Webhook using requests
     url = os.environ["WEBHOOK_URL"]
