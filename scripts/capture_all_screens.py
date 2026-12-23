@@ -29,18 +29,9 @@ async def capture_screenshots():
         admin_routes = [
             ("http://localhost:5173/admin/dashboard", "admin_dashboard.png"),
             ("http://localhost:5173/admin/to-review", "admin_to_review.png"),
-            ("http://localhost:5173/admin/projects", "admin_projects.png"),
             ("http://localhost:5173/admin/assign-project", "admin_assign_project.png"),
-            ("http://localhost:5173/admin/standard-projects", "admin_standard_projects.png"),
-            ("http://localhost:5173/admin/certificates", "admin_certificates.png"),
             ("http://localhost:5173/admin/users", "admin_users.png"),
             ("http://localhost:5173/admin/classes", "admin_classes.png"),
-            ("http://localhost:5173/admin/analytics", "admin_analytics.png"),
-            ("http://localhost:5173/admin/add-achievement", "admin_achievements.png"),
-            ("http://localhost:5173/admin/add-challenges", "admin_challenges.png"),
-            ("http://localhost:5173/admin/documents", "admin_documents.png"),
-            ("http://localhost:5173/admin/pending-trades", "admin_pending_trades.png"),
-            ("http://localhost:5173/admin/pending-users", "admin_pending_users.png"),
             ("http://localhost:5173/admin/advanced", "admin_advanced.png"),
             ("http://localhost:5173/admin/transactions", "admin_duck_transactions.png"),
             ("http://localhost:5173/admin/student-activity", "admin_student_activity.png"),
@@ -109,7 +100,6 @@ async def capture_screenshots():
             ("http://localhost:5173/achievements", "student_achievements.png"),
             ("http://localhost:5173/bit-shift", "student_bit_shift.png"),
             ("http://localhost:5173/shop", "student_shop.png"),
-            ("http://localhost:5173/submit-work", "student_submit_work.png"),
             ("http://localhost:5173/settings", "student_settings.png"),
             ("http://localhost:5173/project/new", "student_create_project.png"),
         ]
@@ -215,7 +205,6 @@ async def capture_screenshots():
             ("http://localhost:5173/achievements", "mobile_achievements.png"),
             ("http://localhost:5173/bit-shift", "mobile_bit_shift.png"),
             ("http://localhost:5173/shop", "mobile_shop.png"),
-            ("http://localhost:5173/submit-work", "mobile_submit_work.png"),
             ("http://localhost:5173/settings", "mobile_settings.png"),
             ("http://localhost:5173/project/new", "mobile_create_project.png"),
         ]
@@ -250,10 +239,8 @@ async def capture_screenshots():
         mobile_admin_routes = [
             ("http://localhost:5173/admin/dashboard", "mobile_admin_dashboard.png"),
             ("http://localhost:5173/admin/to-review", "mobile_admin_to_review.png"),
-            ("http://localhost:5173/admin/projects", "mobile_admin_projects.png"),
             ("http://localhost:5173/admin/users", "mobile_admin_users.png"),
             ("http://localhost:5173/admin/classes", "mobile_admin_classes.png"),
-            ("http://localhost:5173/admin/analytics", "mobile_admin_analytics.png"),
         ]
 
         for url, filename in mobile_admin_routes:
