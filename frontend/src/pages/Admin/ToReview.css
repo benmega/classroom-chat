@@ -98,7 +98,7 @@
 }
 
 .tab-badge-count {
-    background: var(--border-rich);
+    background: var(--text-muted);
     color: var(--text-on-primary);
     font-size: 0.75rem;
     font-weight: 700;
