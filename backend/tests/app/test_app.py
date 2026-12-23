@@ -568,11 +568,13 @@ def _run_seed(
     courses_csv=_COURSE_CSV_HEADER,
     achievements_csv=_ACHIEVEMENT_CSV_HEADER,
     overwrite=False,
+    exit_code=0,
 ):
     """Run `flask seed` with its seed files replaced by the given CSV text.
 
     The default for each file is a header with no rows. A file given as None is
     read from the repository as it is. ``overwrite`` passes ``--overwrite``.
+    ``exit_code`` is the status the command must end with.
     """
     from io import StringIO
 
@@ -594,7 +596,7 @@ def _run_seed(
         result = test_app.test_cli_runner().invoke(
             seed_command, ["--overwrite"] if overwrite else []
         )
-    assert result.exit_code == 0
+    assert result.exit_code == exit_code, result.output
     return result.output
 
 
@@ -1130,8 +1132,10 @@ def test_a_definition_file_that_cannot_be_used_does_not_stop_the_rest(test_app):
         achievements_csv=_ACHIEVEMENT_CSV_HEADER
         + "fine,Fine,,ducks,1,1,\n"
         + "broken,Broken,,ducks,1,many,\n",
+        exit_code=1,
     )
 
+    assert "Seeding failed: achievements." in output
     assert "Successfully inserted 1 new courses" in output
     assert "Error seeding achievements: invalid literal for int()" in output
     assert "Successfully inserted 1 and updated 0 challenges (0 unchanged)." in output
@@ -1206,8 +1210,9 @@ def test_seed_command_csv_exception(test_app):
     runner = test_app.test_cli_runner()
     with patch("os.path.exists", return_value=True), patch("builtins.open", side_effect=IOError("Disk read error")):
         result = runner.invoke(seed_command)
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "Error seeding" in result.output
+        assert "Seeding failed: " in result.output
 
     with test_app.app_context():
         db.session.rollback()

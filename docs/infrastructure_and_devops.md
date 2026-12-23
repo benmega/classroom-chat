@@ -341,7 +341,8 @@ on a schema that does not match the code.
 5. `flask db upgrade`, then `flask db check`, which exits non-zero when Alembic still finds a
    difference between the models and the migrated database. That triggers the rollback before the
    service restarts, so a model change without its migration never reaches the running service.
-6. `flask seed`: data backed by files in the repo.
+6. `flask seed`: data backed by files in the repo. A section that fails is rolled back and reported,
+   the others still run, and the command then exits non-zero, which rolls the deploy back.
    - Courses and achievements (`backend/instance/migration/courses_seed.csv`, `achievements_seed.csv`):
      insert-only.
    - Course instances (`course_instances_seed.csv`): rows whose classroom or course does not exist are
