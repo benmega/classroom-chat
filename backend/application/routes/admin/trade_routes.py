@@ -36,6 +36,18 @@ def pending_trades():
     return {"trades": trades_list}
 
 
+def _ledger_reason(trade):
+    """The trade as the admin card shows it: binary, highest place first."""
+
+    def binary(places):
+        return "".join(str(v) for v in reversed(places or []))
+
+    reason = f"Trade Approval: {trade.digital_ducks} ducks (bits {binary(trade.bit_ducks)}"
+    if any(trade.byte_ducks or []):
+        reason += f", bytes {binary(trade.byte_ducks)}"
+    return f"{reason})"
+
+
 def _already_processed():
     return jsonify(
         {"status": "error", "message": "Trade has already been processed"}
@@ -70,7 +82,7 @@ def trade_action():
 
         deducted = user.add_ducks(
             -trade.digital_ducks,
-            reason=f"Trade Approval: {trade.bit_ducks} Bits, {trade.byte_ducks} Bytes",
+            reason=_ledger_reason(trade),
             min_balance=0,
         )
         if not deducted:

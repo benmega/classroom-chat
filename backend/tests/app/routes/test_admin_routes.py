@@ -1603,3 +1603,37 @@ def test_generate_project_comment_unknown_project_and_non_admin(
     with client.session_transaction() as sess:
         sess.clear()
     assert client.post("/api/admin/generate-project-comment/1").status_code in (401, 403)
+
+
+@pytest.mark.parametrize(
+    ("bits", "bytes_", "amount", "reason"),
+    [
+        ([0, 1, 1, 0, 0, 0, 0, 0], [0] * 8, 6, "Trade Approval: 6 ducks (bits 00000110)"),
+        (
+            [1, 0, 0, 0, 0, 0, 0, 0],
+            [1, 0, 0, 0, 0, 0, 0, 0],
+            129,
+            "Trade Approval: 129 ducks (bits 00000001, bytes 00000001)",
+        ),
+    ],
+)
+def test_trade_approval_logs_a_readable_reason(
+    client, sample_admin, sample_user, init_db, bits, bytes_, amount, reason
+):
+    login_as_admin(client, sample_admin)
+    sample_user.duck_balance = 200
+    trade = DuckTradeLog(
+        user_id=sample_user.id,
+        digital_ducks=amount,
+        bit_ducks=bits,
+        byte_ducks=bytes_,
+        status="pending",
+    )
+    db.session.add(trade)
+    db.session.commit()
+    user_id = sample_user.id
+
+    response = client.post("/api/admin/trade_action", data={"trade_id": trade.id, "action": "approve"})
+
+    assert response.status_code == 200
+    assert DuckTransaction.query.filter_by(user_id=user_id).one().reason == reason

@@ -64,7 +64,11 @@ def submit_trade():
             return jsonify({"status": "error", "message": msg}), 400
 
         try:
-            d_ducks = int(data.get("digital_ducks", 0))
+            raw = data.get("digital_ducks", 0)
+            # int() would quietly cut 2.9 to 2 and read true as 1
+            if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
+                raise ValueError
+            d_ducks = int(raw)
             if d_ducks < 1:
                 return (
                     jsonify(
