@@ -5,6 +5,7 @@ from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.challenge import Challenge
 from application.services.challenge_slug import SlugRenameError, rename_challenge_slug
+from application.utilities.db_helpers import challenge_course_id
 from flask import current_app, request
 from sqlalchemy.exc import IntegrityError
 
@@ -68,6 +69,13 @@ def bulk_add_challenges():
         existing = Challenge.query.filter_by(slug=slug).first()
         if existing:
             skipped_count += 1
+            continue
+
+        try:
+            course_id = challenge_course_id(course_id)
+        except ValueError as e:
+            skipped_count += 1
+            errors.append(f"{e} (challenge: {name})")
             continue
 
         new_challenge = Challenge(
@@ -200,6 +208,11 @@ def add_challenge():
     except ValueError:
         return "value must be a number", 400
 
+    try:
+        course_id = challenge_course_id(course_id)
+    except ValueError as e:
+        return str(e), 400
+
     c = Challenge(
         name=name,
         slug=slug,
@@ -234,6 +247,12 @@ def edit_challenge(id):
         except ValueError:
             return "value must be a number", 400
 
+    if "course_id" in data:
+        try:
+            course_id = challenge_course_id(data["course_id"], stored=c.course_id)
+        except ValueError as e:
+            return str(e), 400
+
     slug = data.get("slug")
     renamed = bool(slug) and slug != c.slug
     logs_moved = 0
@@ -250,7 +269,7 @@ def edit_challenge(id):
             return e.message, e.status
 
     if "name" in data: c.name = data["name"]
-    if "course_id" in data: c.course_id = data["course_id"]
+    if "course_id" in data: c.course_id = course_id
     if "domain" in data: c.domain = data["domain"]
     if "difficulty" in data: c.difficulty = data["difficulty"]
     if "value" in data: c.value = value

@@ -266,6 +266,18 @@ describe('AdminChallenges', () => {
             expect(client.post).toHaveBeenCalledWith('/api/admin/challenges/add', expect.objectContaining({ slug: 'half-way', value: '1.5' }));
         });
 
+        it('shows why the server turned down a row of an imported CSV', async () => {
+            client.post.mockResolvedValueOnce({ data: { status: 'success', data: { message: 'Skipped 1.', errors: ['Unknown course: cs9 (challenge: Lost)'] } } });
+            await openCourse();
+            fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
+
+            fireEvent.change(document.getElementById('csv-upload'), { target: { files: [new File(['name,slug,course_id\nLost,lost,cs9\n'], 'levels.csv', { type: 'text/csv' })] } });
+            fireEvent.click(await screen.findByRole('button', { name: 'Import 1 Challenges' }));
+
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Unknown course: cs9 (challenge: Lost)'));
+            expect(toast.success).toHaveBeenCalledWith('Skipped 1.');
+        });
+
         it('keeps the fractional part of values in an imported CSV', async () => {
             client.post.mockResolvedValueOnce({ data: { message: 'Challenges imported.' } });
             await openCourse();

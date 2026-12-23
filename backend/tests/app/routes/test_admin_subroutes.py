@@ -5,6 +5,7 @@ from application.extensions import db
 from application.models.challenge import Challenge
 from application.models.challenge_log import ChallengeLog
 from application.models.classroom import Classroom
+from application.models.course import Course
 from application.models.level_game import LevelGame
 from application.models.message import Message, message_classrooms, message_users
 from application.models.project_template import ProjectTemplate
@@ -19,6 +20,15 @@ def login_as_admin(client, admin_user):
         sess["_user_id"] = str(admin_user.id)
         sess["_fresh"] = True
         sess["user"] = admin_user.id
+
+
+CS1_ID = "560f1a9f22961295f9427742"
+
+
+@pytest.fixture
+def cs1_course(init_db):
+    db.session.add(Course(id=CS1_ID, name="CS1", domain="codecombat.com"))
+    db.session.commit()
 
 
 def test_crud_schema(client, sample_admin):
@@ -112,6 +122,7 @@ def test_crud_classroom(client, sample_admin):
     assert del_resp.status_code == 200
 
 
+@pytest.mark.usefixtures("cs1_course")
 def test_bulk_add_challenges(client, sample_admin):
     login_as_admin(client, sample_admin)
 
@@ -150,6 +161,7 @@ def test_bulk_add_challenges(client, sample_admin):
 
 
 
+@pytest.mark.usefixtures("cs1_course")
 def test_bulk_add_challenges_keeps_fractional_values(client, sample_admin):
     login_as_admin(client, sample_admin)
 
@@ -183,6 +195,7 @@ def test_bulk_add_challenges_keeps_fractional_values(client, sample_admin):
     assert values == {"bulk-half": 1.5, "bulk-text": 2.5, "bulk-default": 1}
 
 
+@pytest.mark.usefixtures("cs1_course")
 def test_add_and_edit_challenge_keep_fractional_values(client, sample_admin):
     login_as_admin(client, sample_admin)
 
@@ -231,6 +244,74 @@ def test_add_and_edit_challenge_reject_a_value_that_is_not_a_number(
     db.session.expire_all()
     kept = db.session.get(Challenge, existing.id)
     assert (kept.name, kept.value) == ("Kept", 2)
+
+
+# ---------------------------------------------------------------- course ids
+# A claim compares the challenge's course_id with the course instance's course id.
+
+
+def _write_course(client, path, slug, course_id, challenge=None):
+    """Save a challenge's course through one of the four write paths."""
+    fields = {"name": slug, "slug": slug, "domain": "domain", "course_id": course_id}
+    if path == "add":
+        return client.post("/api/admin/challenges/add", json=fields)
+    if path == "bulk":
+        return client.post("/api/admin/challenges/bulk_add", json={"challenges": [fields]})
+    if path == "crud_create":
+        return client.post("/api/admin/crud/challenge", json=fields)
+    url = "/api/admin/challenges/edit/" if path == "edit" else "/api/admin/crud/challenge/"
+    return client.put(f"{url}{challenge.id}", json={"course_id": course_id})
+
+
+def _challenge_in(course_id):
+    challenge = Challenge(name="Old", slug="old", domain="domain", course_id=course_id)
+    db.session.add(challenge)
+    db.session.commit()
+    return challenge
+
+
+@pytest.mark.usefixtures("cs1_course")
+@pytest.mark.parametrize("course_id", ["cs1", " CS-1 ", CS1_ID])
+@pytest.mark.parametrize("path", ["add", "bulk", "edit", "crud_create", "crud_update"])
+def test_challenge_writes_store_the_course_id(client, sample_admin, path, course_id):
+    login_as_admin(client, sample_admin)
+    existing = _challenge_in("cs-1")
+
+    resp = _write_course(client, path, "typed", course_id, existing)
+
+    assert resp.status_code == 200
+    db.session.expire_all()
+    slug = "old" if path in ("edit", "crud_update") else "typed"
+    assert Challenge.query.filter_by(slug=slug).one().course_id == CS1_ID
+
+
+@pytest.mark.parametrize("path", ["add", "bulk", "edit", "crud_create", "crud_update"])
+def test_challenge_writes_refuse_an_unknown_course(client, sample_admin, path):
+    login_as_admin(client, sample_admin)
+    existing = _challenge_in(None)
+
+    resp = _write_course(client, path, "typed", "nowhere", existing)
+
+    if path == "bulk":
+        assert resp.json["data"]["added"] == 0
+        assert resp.json["data"]["errors"] == ["Unknown course: nowhere (challenge: typed)"]
+    else:
+        assert resp.status_code == 400
+        assert resp.json["error"] == "Unknown course: nowhere"
+    db.session.expire_all()
+    assert [(c.slug, c.course_id) for c in Challenge.query.all()] == [("old", None)]
+
+
+@pytest.mark.parametrize("path", ["edit", "crud_update"])
+def test_challenge_edit_keeps_a_stored_course_that_has_no_row(client, sample_admin, path):
+    login_as_admin(client, sample_admin)
+    existing = _challenge_in("retired")
+
+    resp = _write_course(client, path, "old", "retired", existing)
+
+    assert resp.status_code == 200
+    db.session.expire_all()
+    assert existing.course_id == "retired"
 
 
 # ---------------------------------------------------------------- slug renames

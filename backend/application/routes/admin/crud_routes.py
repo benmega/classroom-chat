@@ -12,6 +12,7 @@ from application.services import moderation_service
 from application.services.challenge_slug import SlugRenameError, rename_challenge_slug
 from application.utilities.db_helpers import (
     banned_word_exists,
+    challenge_course_id,
     log_user_removal,
     other_admin_exists,
     user_removal_refusal,
@@ -205,6 +206,15 @@ def _check_reward(model, values):
         raise _ApiError("'value' must not be negative")
 
 
+def _set_challenge_course(model, values, stored=None):
+    """A challenge keeps the id of a real course, or no claim of it can match."""
+    if model is Challenge and "course_id" in values:
+        try:
+            values["course_id"] = challenge_course_id(values["course_id"], stored=stored)
+        except ValueError as e:
+            raise _ApiError(str(e)) from e
+
+
 def _int_arg(name, default):
     raw = request.args.get(name)
     if raw in (None, ""):
@@ -375,6 +385,7 @@ def create(resource):
 
     coerced = _coerce_values(columns, filtered_params)
     _check_reward(model, coerced)
+    _set_challenge_course(model, coerced)
     item = model(**coerced)
     if isinstance(item, Classroom) and item.id in RESERVED_CLASSROOM_IDS:
         raise _ApiError("Reserved classroom id", 400)
@@ -416,6 +427,7 @@ def update(resource, id):
     previous_word = item.word if isinstance(item, BannedWords) else None
     coerced = _coerce_values(columns, values)
     _check_reward(model, coerced)
+    _set_challenge_course(model, coerced, stored=getattr(item, "course_id", None))
     if isinstance(item, Challenge) and "slug" in coerced and coerced["slug"] != item.slug:
         new_slug = coerced.pop("slug")
         if not isinstance(new_slug, str) or not new_slug.strip():

@@ -192,7 +192,9 @@ const AdminChallenges = () => {
         try {
             const response = await client.post('/api/admin/challenges/bulk_add', payload);
             if (response.data) {
-                toast.success(response.data.message || 'Challenges imported.');
+                const result = response.data.data || response.data;
+                toast.success(result.message || 'Challenges imported.');
+                if (result.errors?.length) toast.error(result.errors[0]);
                 setParsedChallenges([]);
                 setFileName('');
                 setIsBulkModalOpen(false);
