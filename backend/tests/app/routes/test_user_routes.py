@@ -335,6 +335,33 @@ def test_edit_profile_without_skills_key_keeps_skills(client, init_db, sample_us
     assert sample_user.bio == "new bio"
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [{"bio": "x" * 501}, {"bio": 5}, {"bio": ["a"]}, {"bio": {"a": 1}}, {"nickname": 42}, {"nickname": ["a"]}],
+)
+def test_edit_profile_rejects_a_bad_bio_or_nickname(client, init_db, payload):
+    teacher = UserFactory(role="admin", nickname="Before", bio="old")
+    _login(client, teacher)
+
+    response = client.post("/user/edit_profile", json=payload)
+
+    assert response.status_code == 400
+    db.session.refresh(teacher)
+    assert (teacher.nickname, teacher.bio) == ("Before", "old")
+
+
+def test_edit_profile_keeps_a_bio_of_the_maximum_length(client, init_db, sample_user):
+    _login(client, sample_user)
+
+    as_json = client.post("/user/edit_profile", json={"bio": "x" * 500, "nickname": 42})
+    # A form post's CRLF counts as the one character the editor typed
+    as_form = client.post("/user/edit_profile", data={"bio": "x\r\n" * 250})
+
+    assert (as_json.status_code, as_form.status_code) == (200, 200)
+    db.session.refresh(sample_user)
+    assert sample_user.bio == "x\n" * 250
+
+
 def test_edit_profile_nickname_does_not_change_slug(client, init_db, sample_user):
     # Students cannot change their own nickname, so use a non-student account.
     sample_user.role = "parent"

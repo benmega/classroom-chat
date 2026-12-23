@@ -375,6 +375,9 @@ def edit_profile():
         skills = _submitted_skills(data)
         if skills is _INVALID_SKILLS:
             return "Skills must be a list of names.", 400
+        text_error = _profile_text_error(user_obj, data)
+        if text_error:
+            return text_error, 400
         try:
             old_picture = user_obj.profile_picture
             # 1. Update Basic Info (Password, IP)
@@ -992,6 +995,29 @@ def search_users():
     }
 
 
+BIO_MAX_CHARS = User.bio.type.length  # SQLite does not enforce it
+
+
+def _bio_text(value):
+    """A form post sends line breaks as CRLF, which the editor counts as one character."""
+    return None if value is None else value.replace("\r\n", "\n")
+
+
+def _profile_text_error(user_obj, data):
+    """Why the bio or nickname of a profile edit cannot be stored, else None."""
+    bio = data.get("bio")
+    if bio is not None:
+        if not isinstance(bio, str):
+            return "Bio must be text."
+        if len(_bio_text(bio)) > BIO_MAX_CHARS:
+            return f"Bio must be {BIO_MAX_CHARS} characters or fewer."
+    # A student's nickname is ignored, so whatever they send for it is too
+    nickname = data.get("nickname")
+    if user_obj.role != "student" and nickname is not None and not isinstance(nickname, str):
+        return "Nickname must be text."
+    return None
+
+
 def update_basic_user_info(user_obj, data):
     """Updates basic user settings (IP, Password, Bio, Nickname)."""
     # remote_addr is the proxy-corrected address; X-Forwarded-For is whatever the client sent
@@ -999,7 +1025,7 @@ def update_basic_user_info(user_obj, data):
         user_obj.ip_address = request.remote_addr[:45]
     # Update bio if provided
     if "bio" in data:
-        user_obj.bio = data.get("bio")
+        user_obj.bio = _bio_text(data.get("bio"))
 
     # Update nickname if provided (students cannot change their own nickname;
     # the existing profile slug is left unchanged)
