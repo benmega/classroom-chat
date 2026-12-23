@@ -294,4 +294,14 @@ describe('AdvancedPanel', () => {
       expect(close).toHaveFocus();
     });
   });
+
+  it('says how many messages a purge deleted', async () => {
+    client.post.mockResolvedValue({ data: { status: 'success', data: { deleted_messages: 4 } } });
+    render(<AdvancedPanel />);
+    fireEvent.click(screen.getByText('Purge History'));
+
+    fireEvent.click(screen.getByText('Yes, Delete All History'));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('History purged: 4 messages deleted.'));
+  });
 });

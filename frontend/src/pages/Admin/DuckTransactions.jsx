@@ -29,6 +29,13 @@ const EARNED_SPENT_LABELS = {
 };
 const UNIT_NAMES = { ducks: 'ducks', packets: 'packets', all: 'ducks and packets' };
 
+// A date from the URL counts only if it names a real day; anything else is dropped, so no label claims a filter
+const isRealDate = (value) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+};
+
 // Packets come in fractions of a packet; ducks are shown as stored
 const formatAmount = (amount, currency) => {
     const shown = currency === 'packets' ? Number(amount.toFixed(4)) : amount;
@@ -40,9 +47,9 @@ const DuckTransactions = () => {
     const isPhone = useMediaQuery('(max-width: 800px)');
 
     const typeParam = searchParams.get('type') || 'all';
-    const pageParam = parseInt(searchParams.get('page') || '1', 10);
+    const pageParam = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
     const searchParam = searchParams.get('search') || '';
-    const dateParam = searchParams.get('date') || '';
+    const dateParam = isRealDate(searchParams.get('date') || '') ? searchParams.get('date') : '';
     const currencyParam = CURRENCIES.includes(searchParams.get('currency')) ? searchParams.get('currency') : 'ducks';
     const [earnedLabel, spentLabel] = EARNED_SPENT_LABELS[currencyParam];
     useDocumentTitle(`${TITLES[currencyParam]} · Admin`);
@@ -74,6 +81,12 @@ const DuckTransactions = () => {
             });
             if (!isLatest()) return;
             if (response.data.status === 'success') {
+                // A page past the end has no rows and no pager, so go to the last one
+                const lastPage = Math.max(1, response.data.data.pages || 1);
+                if (pageVal > lastPage) {
+                    updateParams({ page: String(lastPage) }, { replace: true });
+                    return;
+                }
                 setTransactions(response.data.data.transactions);
                 setTotal(response.data.data.total);
                 setPages(response.data.data.pages);
@@ -97,7 +110,7 @@ const DuckTransactions = () => {
     }, [pageParam, typeParam, searchParam, dateParam, currencyParam]);
 
     // A filter change keeps the others and returns to page 1; ducks, the default, stays out of the URL
-    const updateParams = (changes) => {
+    const updateParams = (changes, options) => {
         const next = {
             type: typeParam,
             page: '1',
@@ -108,7 +121,7 @@ const DuckTransactions = () => {
         };
         setSearchParams(Object.fromEntries(
             Object.entries(next).filter(([key, value]) => value && !(key === 'currency' && value === 'ducks'))
-        ));
+        ), options);
     };
 
     const handleSearchSubmit = (e) => {
@@ -153,6 +166,7 @@ const DuckTransactions = () => {
             document.body.appendChild(link);
             link.click();
             link.remove();
+            window.URL.revokeObjectURL(url);
             toast.success('Transaction history exported.');
         } catch (error) {
             console.error('Export failed:', error);

@@ -99,6 +99,7 @@ const AdminDashboard = () => {
             document.body.appendChild(link);
             link.click();
             link.remove();
+            window.URL.revokeObjectURL(url);
             toast.success('Transaction history exported.');
         } catch (error) {
             console.error('Export failed:', error);

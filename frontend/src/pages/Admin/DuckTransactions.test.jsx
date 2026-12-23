@@ -447,4 +447,50 @@ describe('DuckTransactions', () => {
       expect(await screen.findByRole('textbox', { name: 'Search transactions' })).toBeInTheDocument();
     });
   });
+
+  describe('a hand-edited or stale address', () => {
+    const params = () => client.get.mock.calls.at(-1)[1].params;
+
+    it('reads a page that is not a number as the first', async () => {
+      client.get.mockResolvedValue(successResponse);
+      renderComponent('/admin/transactions?page=abc');
+
+      expect(await screen.findByText('Alice')).toBeInTheDocument();
+      expect(params().page).toBe(1);
+      expect(document.querySelector('.pagination-info')).toHaveTextContent('Showing 1-2 of 2');
+    });
+
+    it('goes to the last page from one past the end', async () => {
+      client.get.mockImplementation((_url, { params: sent }) => Promise.resolve(
+        { data: { status: 'success', data: { transactions: sent.page > 2 ? [] : mockTransactions, total: 22, pages: 2 } } }
+      ));
+      renderComponent('/admin/transactions?page=9');
+
+      expect(await screen.findByText('Alice')).toBeInTheDocument();
+      expect(params().page).toBe(2);
+    });
+
+    it.each(['2026-02-30', 'yesterday'])('ignores the date %s', async (date) => {
+      client.get.mockResolvedValue(successResponse);
+      renderComponent(`/admin/transactions?date=${date}`);
+
+      expect(await screen.findByText('Alice')).toBeInTheDocument();
+      expect(params().date).toBe('');
+      expect(screen.queryByRole('button', { name: 'Clear date' })).not.toBeInTheDocument();
+    });
+
+    it('releases the file address after an export', async () => {
+      client.get.mockResolvedValue(successResponse);
+      renderComponent();
+      await screen.findByText('Alice');
+      window.URL.createObjectURL = vi.fn(() => 'blob:x');
+      window.URL.revokeObjectURL = vi.fn();
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+      fireEvent.click(screen.getByText(/Export CSV/i));
+
+      await waitFor(() => expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:x'));
+      click.mockRestore();
+    });
+  });
 });

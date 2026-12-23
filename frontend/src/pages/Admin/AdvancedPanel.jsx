@@ -75,7 +75,10 @@ const AdvancedPanel = () => {
         try {
             const response = await client.post('/api/admin/advanced/purge-history');
             if (response.data.status === 'success') {
-
+                const count = response.data.data?.deleted_messages;
+                toast.success(count === undefined
+                    ? 'History purged.'
+                    : `History purged: ${count} ${count === 1 ? 'message' : 'messages'} deleted.`);
                 setShowPurgeModal(false);
             }
         } catch (err) {
