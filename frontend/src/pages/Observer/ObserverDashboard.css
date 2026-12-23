@@ -238,9 +238,9 @@
 }
 
 .observer-activity-text {
-    white-space: nowrap;
+    min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
 }
 
 .observer-stats-box {
@@ -376,7 +376,7 @@
     cursor: pointer;
 }
 
-.observer-page-btn:disabled {
+.observer-page-btn[aria-disabled="true"] {
     opacity: 0.5;
     cursor: not-allowed;
 }
@@ -483,7 +483,6 @@
     }
 
     .observer-dashboard .observer-activity-text {
-        white-space: normal;
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;

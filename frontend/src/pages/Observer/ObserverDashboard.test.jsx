@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { mockMatchMedia } from '../../test/mockMatchMedia';
 import { renderWithProviders } from '../../test/test-utils';
 import ObserverDashboard from './ObserverDashboard';
 import client from '../../api/client';
@@ -159,5 +160,58 @@ describe('ObserverDashboard', () => {
         client.get.mockRejectedValueOnce({ response: { data: { error: 'Forbidden' } } });
         renderWithProviders(<ObserverDashboard />);
         expect(await screen.findByRole('alert')).toHaveTextContent('Forbidden');
+    });
+
+    it('names each card link after its student', async () => {
+        renderWithProviders(<ObserverDashboard />);
+
+        expect(await screen.findByRole('link', { name: 'Progress Report for Alice' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Learning Path for Bob' })).toBeInTheDocument();
+    });
+
+    const pageOfTwoHundred = () => client.get.mockResolvedValue({
+        data: { data: { students: sampleStudents, total: 200, pages: 9 } },
+    });
+    const askedFor = () => client.get.mock.lastCall[1].params;
+
+    it('keeps focus on Next while the next page loads', async () => {
+        pageOfTwoHundred();
+        renderWithProviders(<ObserverDashboard />);
+        await screen.findByText('Showing 1-24 of 200 students');
+        const next = screen.getByRole('button', { name: /Next/i });
+        next.focus();
+
+        let release;
+        client.get.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+        fireEvent.click(next);
+
+        expect(next).toHaveFocus();
+        expect(next).not.toBeDisabled();
+        expect(next).toHaveAttribute('aria-disabled', 'true');
+        const calls = client.get.mock.calls.length;
+        fireEvent.click(next);
+        expect(client.get).toHaveBeenCalledTimes(calls);
+
+        await act(async () => release({ data: { data: { students: sampleStudents, total: 200, pages: 9 } } }));
+        expect(next).toHaveAttribute('aria-disabled', 'false');
+    });
+
+    it('stays with the same students when the page size changes at the phone breakpoint', async () => {
+        const media = mockMatchMedia();
+        try {
+            pageOfTwoHundred();
+            renderWithProviders(<ObserverDashboard />);
+            await screen.findByText('Showing 1-24 of 200 students');
+            fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+            await screen.findByText('Showing 25-48 of 200 students');
+
+            media.set('(max-width: 800px)', true);
+            await waitFor(() => expect(askedFor()).toMatchObject({ page: 3, per_page: 12 }));
+
+            media.set('(max-width: 800px)', false);
+            await waitFor(() => expect(askedFor()).toMatchObject({ page: 2, per_page: 24 }));
+        } finally {
+            media.restore();
+        }
     });
 });
