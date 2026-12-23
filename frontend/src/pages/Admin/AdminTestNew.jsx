@@ -166,6 +166,15 @@ const AdminTestNew = () => {
     const savingRef = useRef(false);
     const fileInputRef = useRef(null);
 
+    const handleCancel = async (event) => {
+        const typed = title || description || questions.length > 1 || questions.some(hasContent);
+        // A modified click opens the list elsewhere and leaves this form alone
+        if (!typed || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        const discard = await showConfirm('Discard this test?', { title: 'Cancel', confirmText: 'Discard', destructive: true });
+        if (discard) navigate('/admin/tests');
+    };
+
     const updateQuestion = (key, next) =>
         setQuestions((prev) => prev.map((q) => (q.key === key ? next : q)));
 
@@ -257,7 +266,7 @@ const AdminTestNew = () => {
                 >
                     <Upload size={16} aria-hidden="true" /> Import
                 </button>
-                <Link className="admin-tests-btn" to="/admin/tests">Cancel</Link>
+                <Link className="admin-tests-btn" to="/admin/tests" onClick={handleCancel}>Cancel</Link>
                 <button type="submit" className="btn-primary" disabled={saving}>Save</button>
             </AdminPageHeader>
 
