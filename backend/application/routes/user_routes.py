@@ -85,12 +85,15 @@ class LoginForm(FlaskForm):
     "10 per minute; 100 per hour", methods=["POST"], key_func=get_remote_address
 )
 def login():
-    form = LoginForm()
     if request.is_json:
-        data = request.get_json(silent=True) or {}
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            data = {}
         username = str(data.get("username") or "").lower()
         password = str(data.get("password") or "")
     else:
+        # Not built for JSON: the form reads a JSON body too, and fails on a non-object one
+        form = LoginForm()
         if form.validate_on_submit():
             username = form.username.data.lower()
             password = form.password.data
@@ -172,7 +175,9 @@ def _two_factor_limit_key():
 @limiter.limit("10 per 10 minutes; 30 per hour", key_func=_two_factor_limit_key)
 def login_two_factor():
     """The code step of an admin's login: a code from their authenticator app."""
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
     try:
         user_obj, base_ducks = two_factor.finish(data.get("code"))
     except two_factor.TwoFactorError as error:
