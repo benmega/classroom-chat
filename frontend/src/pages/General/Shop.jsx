@@ -29,6 +29,8 @@ const rgbToHex = (r, g, b) => {
     return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 };
 
+const WALLPAPER_SOURCE_MAX_BYTES = 25 * 1024 * 1024;
+
 const Shop = () => {
     useDocumentTitle('Reward shop');
     const { user, refreshUser } = useAuthStore();
@@ -159,10 +161,18 @@ const Shop = () => {
 
     const handleWallpaperUpload = async (e) => {
         const file = e.target.files[0];
+        // Clear the input so picking the same file again still fires change.
+        e.target.value = '';
         if (!file) return;
 
         if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
             toast.error('Please select a valid image file (JPG, PNG, WebP).');
+            return;
+        }
+
+        // The whole source is read into memory for the cropper
+        if (file.size > WALLPAPER_SOURCE_MAX_BYTES) {
+            toast.error('That image is too large. The maximum size is 25MB.');
             return;
         }
 
@@ -171,11 +181,8 @@ const Shop = () => {
             setCropImage(reader.result);
             setIsCropping(true);
         };
+        reader.onerror = () => toast.error('Could not read that image. Please try again.');
         reader.readAsDataURL(file);
-        
-        if (wallpaperInputRef.current) {
-            wallpaperInputRef.current.value = '';
-        }
     };
 
     const handleSaveCrop = async () => {
@@ -529,7 +536,7 @@ const Shop = () => {
                                         disabled={!isAffordable || purchasingId !== null}
                                         onClick={() => handlePurchase(item.id, item.name)}
                                     >
-                                        {purchasingId === item.id ? <Loader2 className="spinner" size={16} /> : `${Number(item.base_price.toFixed(3))} Packets`}
+                                        {purchasingId === item.id ? <Loader2 className="spinner" size={16} /> : `${Number(item.base_price.toPrecision(12))} Packets`}
                                     </button>
                                 )}
                             </div>

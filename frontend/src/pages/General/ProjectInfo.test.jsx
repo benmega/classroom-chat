@@ -389,4 +389,23 @@ describe('ProjectInfo', () => {
 
         expect(client.post).toHaveBeenCalledTimes(1);
     });
+
+    it('leaves out the learning goals and concepts a template does not have', async () => {
+        const serveTemplate = (extra) => client.get.mockImplementation((url) => Promise.resolve(
+            url === '/api/project-templates'
+                ? { data: { data: { templates: { '1': { id: '1', name: 'Test Project', ...extra } } } } }
+                : { data: { data: { target: { projects: [] } } } }
+        ));
+        serveTemplate({ goals: [], concepts: [] });
+        const { unmount } = renderWithRouter(<ProjectInfo />);
+        await screen.findByText('Test Project');
+        expect(screen.queryByText('What You Will Learn')).not.toBeInTheDocument();
+        expect(screen.queryByText('Concepts Covered')).not.toBeInTheDocument();
+        unmount();
+
+        serveTemplate({ goals: ['Use a loop'], concepts: ['Loops'] });
+        renderWithRouter(<ProjectInfo />);
+        expect(await screen.findByText('Use a loop')).toBeInTheDocument();
+        expect(screen.getByText('Concepts Covered')).toBeInTheDocument();
+    });
 });
