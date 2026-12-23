@@ -5,7 +5,11 @@ or in GitHub Actions, so CI cannot execute them. These checks read them as text
 and pin the properties that have gone wrong before.
 """
 
+import os
 import re
+import shutil
+import subprocess
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -196,6 +200,51 @@ def test_deploy_workflow_restricts_the_env_file_before_writing_secrets():
 
     assert restrict < write
     assert '> "$APP_DIR/backend/.env"' not in workflow
+
+
+def _ssh_script():
+    """The shell script deploy.yml runs on the server."""
+    block = _text(DEPLOY_WORKFLOW).split("          script: |\n", 1)[1]
+    return textwrap.dedent(block)
+
+
+@pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
+def test_deploy_workflow_never_splices_a_secret_into_the_script():
+    """A quote in a spliced secret breaks the script or silently changes the value."""
+    workflow = _text(DEPLOY_WORKFLOW)
+    passed = re.search(r"^          envs: (\S+)$", workflow, re.M).group(1).split(",")
+    declared = re.findall(r"^          (DEPLOY_SHA|DOTENV_\w+): \$\{\{", workflow, re.M)
+
+    assert "${{" not in _ssh_script()
+    assert passed == declared
+
+
+@pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
+def test_deploy_workflow_deploys_only_the_tested_commit():
+    script = _ssh_script()
+
+    check = script.index('"$(git rev-parse origin/deploy)" != "$DEPLOY_SHA"')
+    assert script.index("git fetch origin") < check < script.index("git reset --hard origin/deploy")
+    assert "DEPLOY_SHA: ${{ github.sha }}" in _text(DEPLOY_WORKFLOW)
+
+
+@pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
+def test_deploy_workflow_writes_secrets_verbatim_and_leaves_empty_ones_out(tmp_path):
+    bash = shutil.which("bash")
+    # Windows' System32 bash.exe starts WSL, which does not take these variables.
+    if bash is None or "system32" in bash.lower():
+        pytest.skip("a POSIX bash is needed to run the workflow's shell")
+    script = _ssh_script()
+    block = script[script.index('ENV_FILE="$APP_DIR/backend/.env"') : script.index("# Execute the deployment script")]
+    (tmp_path / "backend").mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DOTENV_")}
+    env.update(DOTENV_SECRET_KEY="a'b'c $(x) `y` \"z\"", DOTENV_ADMIN_PASSWORD="it's", DOTENV_SES_SENDER_EMAIL="")
+
+    subprocess.run([bash, "-e", "-c", f"APP_DIR=.\n{block}"], cwd=tmp_path, env=env, check=True)
+
+    written = (tmp_path / "backend" / ".env").read_text(encoding="utf-8").splitlines()
+    assert written[0] == "FLASK_ENV=production"
+    assert written[2:] == ["SECRET_KEY=a'b'c $(x) `y` \"z\"", "ADMIN_PASSWORD=it's"]
 
 
 @pytest.mark.skipif(not NGINX_API_CONF.exists(), reason="nginx config is not present")

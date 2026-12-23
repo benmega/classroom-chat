@@ -79,8 +79,10 @@ The two hosts are subdomains of `benmega.com`, so SPA requests are same-site and
 ## 2. Environment Variables
 
 `backend/.env` must exist on the server. It is never committed; `deploy.yml` rewrites it from GitHub
-Secrets on every deploy and sets mode 600 (the gunicorn unit runs as the same account). `deploy.sh`
-aborts when it is missing. `backend/.env.example` is the template for development.
+Secrets on every deploy and sets mode 600 (the gunicorn unit runs as the same account). A secret that
+is unset or empty is left out, so the code default applies; an empty `SECRET_KEY` stops the deploy
+before anything changes. `deploy.sh`
+aborts when the file is missing. `backend/.env.example` is the template for development.
 
 | Variable | Used by | Notes |
 | :--- | :--- | :--- |
@@ -261,7 +263,8 @@ sudo systemctl reload nginx
   in-flight run (`concurrency`) instead of cancelling it.
 - `deploy.yml`: on push to `deploy`, after the test and lint gates. SSHes into EC2, writes
   `backend/.env` from GitHub Secrets, then runs `deploy.sh` (section 8). Serialised, so two deploys
-  never run `deploy.sh` at once.
+  never run `deploy.sh` at once. It deploys the commit its gates tested, and stops if `deploy` has
+  moved on since.
 - `lint.yml`: Ruff (pinned in `backend/requirements-lint.txt`), ESLint, and an npm audit gate
   (`scripts/npm_audit_gate.mjs`, fails on high or critical advisories not allow-listed there). Runs on
   every PR and on pushes to `main`/`working`; the lint gate for both deploy workflows.
