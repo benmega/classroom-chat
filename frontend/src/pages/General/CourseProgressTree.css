@@ -1084,17 +1084,17 @@
     font-size: 0; /* hide any stray text */
 }
 
-.nav-pad-btn:hover:not(:disabled) {
+.nav-pad-btn:hover:not([aria-disabled="true"]) {
     background: var(--bg-tertiary, rgba(255,255,255,0.08));
     border-color: var(--primary-color);
     transform: scale(1.08);
 }
 
-.nav-pad-btn:active:not(:disabled) {
+.nav-pad-btn:active:not([aria-disabled="true"]) {
     transform: scale(0.93);
 }
 
-.nav-pad-btn:disabled {
+.nav-pad-btn[aria-disabled="true"] {
     opacity: 0.35;
     cursor: not-allowed;
 }
@@ -1104,7 +1104,7 @@
     border-style: dashed;
 }
 
-.nav-pad-btn.nav-pad-reset:hover:not(:disabled) {
+.nav-pad-btn.nav-pad-reset:hover:not([aria-disabled="true"]) {
     border-style: solid;
 }
 
@@ -1753,3 +1753,8 @@
     outline: 3px solid var(--primary-accessible);
     outline-offset: 2px;
 }
+
+/* The breakdown page's heading levels follow its outline; these keep the panels' type sizes.
+   :where() so the .text-* classes still win. */
+:where(.breakdown-page-wrapper) h2 { font-size: var(--font-2xl); }
+:where(.breakdown-page-wrapper) h3 { font-size: var(--font-xl); }

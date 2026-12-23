@@ -33,6 +33,7 @@ Routes decorated with `@api_response` return `{"status": "success" | "error", "d
 | Method and path | Access | Notes |
 | :--- | :--- | :--- |
 | `GET /user/profile`, `/user/profile/<slug>` | login, public | Own profile (401 when signed out); public profile by slug |
+| `GET /user/profile/<slug>/course-progress` | public | Only what the learning-path pages read: course progress, projects, certificates, achievements |
 | `GET`, `POST /user/edit_profile` | login | Profile fields and skills |
 | `GET /user/api/parent-code` | login | The student's connect code for parents |
 | `GET`, `POST /user/project/new`, `/user/project/edit/<id>` | login | Multipart project form, below. Edit: owner or admin |

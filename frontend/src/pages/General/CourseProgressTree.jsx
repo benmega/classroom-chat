@@ -72,6 +72,8 @@ const CourseProgressTree = () => {
     const [panX, setPanX] = useState(0);
     const [panY, setPanY] = useState(0);
     const PAN_STEP = 120; // pixels to pan per button press
+    const ZOOM_MIN = 0.35;
+    const ZOOM_MAX = 1.4;
     const [chapterProjects, setChapterProjects] = useState({});
     const [projectsFailed, setProjectsFailed] = useState(false);
     // The chapter page's "Submit certificate" comes back here with the claim popover open.
@@ -96,7 +98,7 @@ const CourseProgressTree = () => {
     useEffect(() => {
         if ((!stateProgressData || !location.state?.target || !Array.isArray(location.state.target.certificates)) && slug) {
             setIsFetching(true);
-            client.get(`/user/profile/${slug}`)
+            client.get(`/user/profile/${slug}/course-progress`)
                 .then(res => {
                     const target = res.data?.data?.target;
                     if (target) {
@@ -385,6 +387,11 @@ const CourseProgressTree = () => {
         );
     }
 
+    // At a limit the buttons are aria-disabled, not disabled: a disabled button drops the focus it holds
+    const atMaxZoom = zoom >= ZOOM_MAX;
+    const atMinZoom = zoom <= ZOOM_MIN;
+    const atStartView = zoom === ZOOM_BASELINE && panX === 0 && panY === 0;
+
     const treeContent = (
         <div className="skill-tree-container">
             <div 
@@ -649,8 +656,8 @@ const CourseProgressTree = () => {
                 <button
                     className="nav-pad-btn"
                     title="Zoom In"
-                    onClick={() => setZoom(z => Math.min(1.4, z + ZOOM_BASELINE * 0.1))}
-                    disabled={zoom >= 1.4}
+                    onClick={() => setZoom(z => Math.min(ZOOM_MAX, z + ZOOM_BASELINE * 0.1))}
+                    aria-disabled={atMaxZoom}
                     style={{ gridColumn: 3, gridRow: 1 }}
                 >
                     <ZoomIn size={18} />
@@ -669,7 +676,7 @@ const CourseProgressTree = () => {
                     className="nav-pad-btn nav-pad-reset"
                     title="Reset View"
                     onClick={() => { setZoom(ZOOM_BASELINE); setPanX(0); setPanY(0); }}
-                    disabled={zoom === ZOOM_BASELINE && panX === 0 && panY === 0}
+                    aria-disabled={atStartView}
                     style={{ gridColumn: 2, gridRow: 2 }}
                 >
                     <RotateCcw size={16} />
@@ -695,8 +702,8 @@ const CourseProgressTree = () => {
                 <button
                     className="nav-pad-btn"
                     title="Zoom Out"
-                    onClick={() => setZoom(z => Math.max(0.35, z - ZOOM_BASELINE * 0.1))}
-                    disabled={zoom <= 0.35}
+                    onClick={() => setZoom(z => Math.max(ZOOM_MIN, z - ZOOM_BASELINE * 0.1))}
+                    aria-disabled={atMinZoom}
                     style={{ gridColumn: 3, gridRow: 3 }}
                 >
                     <ZoomOut size={18} />

@@ -555,7 +555,7 @@ describe('CourseProgressTree - chapter certificates', () => {
 
   it('fills in certificates from the profile when the target is a report card', async () => {
     mockParams.slug = 'student-1';
-    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({
+    server.use(http.get('*/user/profile/student-1/course-progress', () => HttpResponse.json({
       data: {
         target: {
           id: 10,
@@ -646,7 +646,7 @@ describe('CourseProgressTree - opened directly', () => {
 
   it('shows a loading state, not the error panel or a locked tree, while the profile loads', async () => {
     let release;
-    server.use(http.get('*/user/profile/student-1', async () => {
+    server.use(http.get('*/user/profile/student-1/course-progress', async () => {
       await new Promise(r => { release = r; });
       return HttpResponse.json({ data: { target: { id: 10, certificates: [], course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } } } } });
     }));
@@ -662,9 +662,38 @@ describe('CourseProgressTree - opened directly', () => {
   });
 
   it('shows the error panel when the profile cannot be loaded', async () => {
-    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    server.use(http.get('*/user/profile/student-1/course-progress', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
     renderWithProviders(<CourseProgressTree />);
 
     expect(await screen.findByText('No Progress Data')).toBeInTheDocument();
+  });
+});
+
+describe('CourseProgressTree - map buttons at their limits', () => {
+  beforeEach(() => {
+    mockLocation.pathname = '/';
+    mockLocation.state = { course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } } };
+    useAuthStore.setState({ user: null, isAuthenticated: false });
+  });
+
+  it('stay focusable instead of dropping the keyboard', () => {
+    const { container } = renderWithProviders(<CourseProgressTree />);
+    const map = () => container.querySelector('.zoomable-map-wrapper').style.transform;
+
+    for (const name of ['Zoom In', 'Zoom Out']) {
+      const button = screen.getByTitle(name);
+      button.focus();
+      for (let i = 0; i < 20; i++) fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveFocus();
+    }
+    expect(map()).toContain('scale(0.35)');
+
+    const reset = screen.getByTitle('Reset View');
+    reset.focus();
+    fireEvent.click(reset);
+    expect(reset).toHaveAttribute('aria-disabled', 'true');
+    expect(reset).toHaveFocus();
   });
 });

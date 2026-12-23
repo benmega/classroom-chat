@@ -231,6 +231,29 @@ def test_view_user_profile_by_slug_is_public(client, init_db):
     assert response.json["data"]["target"]["username"] == sample_user.username
 
 
+def test_view_course_progress_is_the_public_profile_cut_down(client, init_db):
+    sample_user = UserFactory()
+    profile = client.get(
+        f"/user/profile/{sample_user.slug}", headers={"Accept": "application/json"}
+    ).json["data"]["target"]
+
+    response = client.get(f"/user/profile/{sample_user.slug}/course-progress")
+
+    assert response.status_code == 200
+    target = response.json["data"]["target"]
+    assert set(target) == {
+        "id",
+        "slug",
+        "active_track",
+        "projects",
+        "certificates",
+        "achievements",
+        "course_progress",
+    }
+    assert target == {key: profile[key] for key in target}
+    assert client.get("/user/profile/no-such-slug/course-progress").status_code == 404
+
+
 def test_edit_profile_get(client, init_db):
     sample_user = UserFactory()
     """Test GET request to edit profile page."""

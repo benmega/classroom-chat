@@ -359,6 +359,33 @@ def view_user_profile(slug):
     return redirect(f"/profile/{slug}")
 
 
+@user.route("/profile/<slug>/course-progress", methods=["GET"])
+@api_response
+def view_course_progress(slug):
+    # Public like the profile it is cut from: what the learning-path pages read,
+    # without the skills, notes and contribution grid of the whole profile
+    target = (
+        User.query.options(
+            selectinload(User.projects),
+            selectinload(User.certificates).selectinload(UserCertificate.achievement),
+            selectinload(User.achievements).selectinload(UserAchievement.achievement),
+        )
+        .filter_by(slug=slug)
+        .first_or_404()
+    )
+    return {
+        "target": {
+            "id": target.id,
+            "slug": target.slug,
+            "active_track": target.active_track,
+            "projects": [p.to_dict() for p in target.projects],
+            "certificates": [c.to_dict() for c in target.certificates],
+            "achievements": [a.to_dict() for a in target.achievements],
+            "course_progress": target.get_course_progress_data(),
+        }
+    }
+
+
 @user.route("/edit_profile", methods=["GET", "POST"])
 @require_login
 @api_response
