@@ -164,12 +164,14 @@ export const parseJsonTest = ({ content, filename = '', currentTitle = '' }) => 
         let optionKeys = null;
 
         if (Array.isArray(q.options)) {
-            for (const opt of q.options) {
-                const str = cleanText(opt);
-                if (str !== '') {
-                    options.push(str);
-                }
+            const cells = q.options.map(cleanText);
+            while (cells.length > 0 && cells[cells.length - 1] === '') cells.pop();
+            // Skipping a blank would move every later option, so a letter or number would name the wrong one
+            const blank = cells.indexOf('');
+            if (blank !== -1) {
+                throw new Error(`${prefix}: option ${blank + 1} is blank`);
             }
+            options.push(...cells);
         } else if (q.options && typeof q.options === 'object') {
             optionKeys = [];
             const entries = Object.entries(q.options)

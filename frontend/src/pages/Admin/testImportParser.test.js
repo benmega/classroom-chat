@@ -69,6 +69,16 @@ describe('testImportParser', () => {
     });
 
     describe('parseJsonTest', () => {
+        it('rejects a blank array option that would shift the ones after it', () => {
+            const content = JSON.stringify([{ prompt: 'Capital?', options: ['', 'Paris', 'Rome'], answer: 'B' }]);
+            expect(() => parseJsonTest({ content })).toThrow('Question 1: option 1 is blank');
+        });
+
+        it('ignores blank entries at the end of an array', () => {
+            const content = JSON.stringify([{ prompt: 'Capital?', options: ['Paris', 'Rome', '', null], answer: 'B' }]);
+            expect(parseJsonTest({ content }).questions[0]).toMatchObject({ options: ['Paris', 'Rome'], answer: 1 });
+        });
+
         it('parses valid object format with title, description, and questions object options', () => {
             const json = JSON.stringify({
                 title: 'Computer Science Quiz',
