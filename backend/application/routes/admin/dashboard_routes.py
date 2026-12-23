@@ -372,7 +372,7 @@ def export_transactions():
                             tx.user.username if tx.user else "System",
                             tx.amount,
                             tx.reason,
-                            tx.timestamp.isoformat() if tx.timestamp else "",
+                            to_utc_iso(tx.timestamp),
                         ]
                         + ([currency] if with_currency else [])
                     )

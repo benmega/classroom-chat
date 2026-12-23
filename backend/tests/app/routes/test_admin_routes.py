@@ -1305,6 +1305,8 @@ def test_export_transactions_pages_through_every_row_newest_first(
     reasons = [row[3] for row in rows[1:]]
     assert reasons == ["Row 5", "Row 4", "Row 3", "Row 2", "Row 1"]
     assert {row[1] for row in rows[1:]} == {sample_user.username}
+    # Marked as UTC, as on the transactions page, or a spreadsheet reads it as local time
+    assert all(row[4].endswith("Z") for row in rows[1:])
     ids = [int(row[0]) for row in rows[1:]]
     assert ids == sorted(ids, reverse=True)
     # Pages of 2, 2 and 1 rows: the users come with each page (joinedload), none one by one
