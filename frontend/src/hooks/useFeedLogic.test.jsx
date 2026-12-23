@@ -940,6 +940,27 @@ describe('useFeedLogic', () => {
         expect(second).toBe(first);
       });
 
+      it('keeps a file, note and reply started while the upload was running', async () => {
+        let finishUpload;
+        client.post.mockReturnValue(new Promise((resolve) => { finishUpload = resolve; }));
+        const next = new File(['pdf'], 'more.pdf', { type: 'application/pdf' });
+        const { result } = await mountFeed();
+        typeMessage(result, 'first one');
+        act(() => result.current.setFile(file));
+        let upload;
+        act(() => { upload = result.current.handleSendMessage(); });
+
+        act(() => result.current.setFile(next));
+        typeMessage(result, 'and this one');
+        act(() => result.current.startReply(msg(7)));
+        await act(async () => { finishUpload({ data: {} }); await upload; });
+
+        expect(result.current.file).toBe(next);
+        expect(result.current.newMessage).toBe('and this one');
+        expect(result.current.replyTo).toEqual(msg(7));
+        expect(result.current.isSending).toBe(false);
+      });
+
       it('keeps the file and the note when the upload fails', async () => {
         client.post.mockRejectedValueOnce(new Error('413'));
         const { result } = await mountFeed();

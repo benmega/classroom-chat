@@ -306,16 +306,21 @@ export const useFeedLogic = (filterClassroomId = null) => {
 
       isSendingRef.current = true;
       setIsSending(true);
+      const replyToId = replyTo?.id;
       try {
         await client.post('/api/submissions', formData);
         pendingSendRef.current = null;
         toast.success('File submitted successfully');
-        setReplyTo(null);
-        setFile(null);
-        setNewMessage('');
+        // The box stays usable during the upload: clear only what was sent, never a file, note or reply
+        // the user has started on since
+        setReplyTo(current => (current?.id === replyToId ? null : current));
+        setFile(current => (current === file ? null : current));
         setShowEmojiPicker(false);
-        if (textareaRef.current) {
-          textareaRef.current.style.height = 'auto';
+        if (draftRef.current.trim() === note) {
+          setNewMessage('');
+          if (textareaRef.current) {
+            textareaRef.current.style.height = 'auto';
+          }
         }
       } catch (err) {
         const errorMsg = getErrorMessage(err, 'Failed to submit file');
