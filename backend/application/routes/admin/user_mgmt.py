@@ -100,6 +100,10 @@ def reject_user(user_id):
     db.session.delete(user_obj)
     db.session.commit()
     log_user_removal("reject_user", user_id, username, role)
+    # An open socket would go on receiving the chat of their classes
+    from application.socket_events import disconnect_user_sockets
+
+    disconnect_user_sockets(user_id)
     return {"message": f"User {username} rejected and removed."}
 
 
@@ -370,6 +374,10 @@ def remove_user():
         db.session.delete(user)
         db.session.commit()
         log_user_removal("remove_user", user_id, username, role)
+        # As in reject_user
+        from application.socket_events import disconnect_user_sockets
+
+        disconnect_user_sockets(user_id)
         return jsonify(success=True, message=f"User '{username}' removed successfully")
     except IntegrityError:
         db.session.rollback()

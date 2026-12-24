@@ -6,12 +6,14 @@ Summary: Tests for the message-sending rules enforced by the Socket.IO
 """
 
 import pytest
+from application.constants import GLOBAL_CLASSROOM_ID
 from application.extensions import db, socketio
 from application.models.banned_words import BannedWords
 from application.models.classroom import Classroom
 from application.models.configuration import Configuration
 from application.models.message import Message
 from application.services import moderation_service
+from tests.factories import UserFactory
 
 
 @pytest.fixture(autouse=True)
@@ -209,6 +211,31 @@ def test_student_in_no_class_is_told_to_join_one(connect, sample_user):
     assert ack == {"success": False, "error": "Join a class before posting."}
     assert Message.query.filter_by(user_id=sample_user.id).count() == 0
     assert not any(e["name"] == "message_received" for e in socket_client.get_received())
+
+
+@pytest.mark.parametrize("targets", [[GLOBAL_CLASSROOM_ID], []])
+def test_the_global_classroom_is_not_a_class_a_student_can_post_to(connect, sample_user, targets):
+    _set_sending(True)
+    _classroom(GLOBAL_CLASSROOM_ID, sample_user)
+    bystander = connect(UserFactory())
+
+    ack = _send(connect(sample_user), {"content": "hi", "target_classrooms": targets})
+
+    assert ack == {"success": False, "error": "Join a class before posting."}
+    assert Message.query.filter_by(user_id=sample_user.id).count() == 0
+    assert not any(e["name"] == "message_received" for e in bystander.get_received())
+
+
+def test_a_post_without_a_target_goes_to_the_students_own_classes_only(connect, sample_user):
+    _set_sending(True)
+    _classroom(GLOBAL_CLASSROOM_ID, sample_user)
+    own = _classroom("cs_101", sample_user)
+
+    ack = _send(connect(sample_user), {"content": "hi"})
+
+    assert ack["success"] is True
+    msg = Message.query.filter_by(user_id=sample_user.id).one()
+    assert [c.id for c in msg.target_classrooms] == [own.id]
 
 
 def test_student_in_no_class_can_still_post_live(connect, sample_user):

@@ -6,6 +6,7 @@ from application.extensions import db
 from application.models.message import Message
 from application.models.user import User
 from application.services.reply_service import quotes_for
+from application.utilities.db_helpers import live_recipients
 from application.utilities.helper_functions import to_utc_iso, utcnow_naive
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy import select, union
@@ -262,7 +263,7 @@ def _audience_rooms(msg):
     rooms.add(f"user:{msg.user_id}")
     rooms.update(f"user:{u.id}" for u in msg.target_users)
     if msg.target_live:
-        online_ids = db.session.scalars(select(User.id).where(User.is_online.is_(True))).all()
+        online_ids = db.session.scalars(select(User.id).where(live_recipients())).all()
         rooms.update(f"user:{uid}" for uid in online_ids)
     return sorted(rooms)
 
