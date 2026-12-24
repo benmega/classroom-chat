@@ -319,10 +319,9 @@ checks, answering `200` with the checks or `503` naming the failed ones:
 | `database` | `SELECT 1` succeeds | the connection or query fails (the error goes to the log, not the response) |
 | `migrations` | the revision in `alembic_version` is the head of `backend/migrations` (head read once per process) | the revision differs, the table is empty, or the scripts cannot be read. A database with no `alembic_version` table (one `create_all` built: development, tests) passes outside production and fails in production, where `deploy.sh` always stamps the schema. |
 
-**The deploy gate does not see those answers.** `deploy.sh` asks over plain HTTP without
-`X-Forwarded-Proto`, so in production Flask-Talisman answers `302` to HTTPS and `curl -f` counts that
-as success. The gate catches an app that does not answer, not a failed check. To see the checks on
-the server:
+`deploy.sh` asks over plain HTTP, so it sends the `X-Forwarded-Proto: https` that nginx adds to an HTTPS
+request. Without that header Flask-Talisman answers `302` to HTTPS in production before any check runs,
+and `curl -f` counts a redirect as success. To see the checks on the server:
 
 ```bash
 curl -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/server/health
