@@ -69,6 +69,16 @@ describe('testImportParser', () => {
     });
 
     describe('parseJsonTest', () => {
+        it('rejects a blank array option that would shift the ones after it', () => {
+            const content = JSON.stringify([{ prompt: 'Capital?', options: ['', 'Paris', 'Rome'], answer: 'B' }]);
+            expect(() => parseJsonTest({ content })).toThrow('Question 1: option 1 is blank');
+        });
+
+        it('ignores blank entries at the end of an array', () => {
+            const content = JSON.stringify([{ prompt: 'Capital?', options: ['Paris', 'Rome', '', null], answer: 'B' }]);
+            expect(parseJsonTest({ content }).questions[0]).toMatchObject({ options: ['Paris', 'Rome'], answer: 1 });
+        });
+
         it('parses valid object format with title, description, and questions object options', () => {
             const json = JSON.stringify({
                 title: 'Computer Science Quiz',
@@ -350,6 +360,60 @@ Q1,Opt1,A`;
             const badAnswer = `prompt,option_a,option_b,answer
 Q1,Opt1,Opt2,Z`;
             expect(() => parseCsvTest({ content: badAnswer })).toThrow('Row 2: answer must be one of the options');
+        });
+
+        it('rejects a row whose unquoted comma adds a cell, even when other rows are fine', () => {
+            const lastColumn = `prompt,option_a,option_b,answer,explanation
+Q1,Lyon,Paris,B,Fine
+Q2,Lyon,Paris,B,Paris is the capital, not Lyon`;
+            expect(() => parseCsvTest({ content: lastColumn })).toThrow('Row 3: more cells than the header');
+
+            const shifted = `prompt,option_a,option_b,answer
+Pick one, please,x,please,y`;
+            expect(() => parseCsvTest({ content: shifted })).toThrow('Row 2: more cells than the header');
+        });
+
+        it('rejects a row that is short of a column other than a trailing optional one', () => {
+            const csv = `prompt,option_a,option_b,option_c,answer
+Q1,x,y,A`;
+            expect(() => parseCsvTest({ content: csv })).toThrow('Row 2: fewer cells than the header');
+        });
+
+        it('rejects broken quoting and names the row', () => {
+            const unclosed = `prompt,option_a,option_b,answer
+Q1,x,y,A
+"Q2,x,y,A
+Q3,x,y,A`;
+            expect(() => parseCsvTest({ content: unclosed })).toThrow('Row 3: a double quote is unclosed or misplaced');
+
+            const stray = `prompt,option_a,option_b,answer
+"Say "hi" now",x,y,A`;
+            expect(() => parseCsvTest({ content: stray })).toThrow('Row 2: a double quote is unclosed or misplaced');
+        });
+
+        it('accepts a quoted comma and a row that leaves off its trailing explanation', () => {
+            const csv = `prompt,option_a,option_b,answer,explanation
+"Pick one, please",x,y,A`;
+            const [question] = parseCsvTest({ content: csv }).questions;
+            expect(question.prompt).toBe('Pick one, please');
+            expect(question.explanation).toBe('');
+        });
+    });
+
+    describe('row numbers around blank lines', () => {
+        it('numbers a bad row as it is in the file, wherever the blank lines are', () => {
+            const content = `\n\nprompt,option_a,option_b,answer\n\nQ1,x,y,A\n,,,\n,x,y,A\n`;
+            expect(() => parseTestFile({ content, filename: 'q.csv' })).toThrow('Row 7: prompt is required');
+        });
+
+        it('counts them for a row with the wrong number of cells too', () => {
+            const content = `prompt,option_a,option_b,answer\n\nQ1,x,y,A\nQ2,x,y,A,extra\n`;
+            expect(() => parseCsvTest({ content })).toThrow('Row 4: more cells than the header');
+        });
+
+        it('imports a file with blank lines and Windows line endings', () => {
+            const content = `prompt,option_a,option_b,answer\r\n\r\nQ1,x,y,A\r\n\r\n`;
+            expect(parseTestFile({ content, filename: 'q.csv' }).questions).toHaveLength(1);
         });
     });
 

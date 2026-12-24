@@ -83,7 +83,7 @@ const AdminStudentActivity = () => {
                 ) : students.length === 0 ? (
                     <div className="admin-empty">
                         <User size={48} />
-                        <p>No students found.</p>
+                        <p>{showOnlineOnly ? 'No students online.' : 'No students found.'}</p>
                     </div>
                 ) : (
                     <div className="activity-grid">

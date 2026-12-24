@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import client from '../../api/client';
 import { showConfirm } from '../../utils/confirm';
 import toast from 'react-hot-toast';
@@ -9,6 +9,7 @@ import { cssUrl, formatStaticUrl } from '../../utils/formatters';
 import Modal from '../../components/common/Modal';
 import ImageUpload from '../../components/common/ImageUpload';
 import { ALIGNED_NODES } from '../../constants/courseProgress';
+import useFocusAfterRemoval from '../../hooks/useFocusAfterRemoval';
 import './AdminStandardProjects.css';
 
 const BLANK_FORM = {
@@ -30,17 +31,17 @@ const AdminStandardProjects = () => {
     // What the form held when the modal opened, to tell whether closing would drop edits
     const [openedForm, setOpenedForm] = useState(BLANK_FORM);
 
+    // A deleted card is removed along with the button that had focus
+    const gridRef = useRef(null);
+    const addButtonRef = useRef(null);
+    const keepFocus = useFocusAfterRemoval(gridRef, () => addButtonRef.current);
+
     useEffect(() => {
         fetchProjects();
     }, []);
 
+    // Refreshes the grid in place; only the first load and a retry show the loading line
     const fetchProjects = async () => {
-        const cached = adminCache.get('admin_standard_projects');
-        if (cached) {
-            setIsLoading(false);
-        } else {
-            setIsLoading(true);
-        }
         setLoadFailed(false);
 
         try {
@@ -95,6 +96,8 @@ const AdminStandardProjects = () => {
     };
 
     const requestClose = async () => {
+        // A save in flight still needs the form: it closes the modal itself, or leaves the edits to retry
+        if (isSubmitting) return;
         const dirty = Object.keys(form).some(key => form[key] !== openedForm[key]);
         if (dirty && !await showConfirm('Discard your changes?', { title: 'Unsaved changes', destructive: true })) return;
         closeModal();
@@ -143,6 +146,8 @@ const AdminStandardProjects = () => {
             const res = await client.delete(`/api/project-templates/${id}`);
             if (res.data.status === 'success' || res.data.message) {
                 adminCache.invalidate('admin_standard_projects');
+                keepFocus(id);
+                setProjects(prev => prev.filter(p => p.id !== id));
                 fetchProjects();
             }
         } catch (error) {
@@ -153,19 +158,19 @@ const AdminStandardProjects = () => {
     return (
         <div className="admin-standard-projects-page">
             <div className="d-flex justify-end mb-1-5rem">
-                <button className="primary-btn" onClick={() => openModal()}>
+                <button ref={addButtonRef} className="primary-btn" onClick={() => openModal()}>
                     <Plus size={18} /> Add Project
                 </button>
             </div>
 
             {isLoading ? (
-                <div className="card p-2rem text-center text-muted">Loading...</div>
+                <div className="card p-2rem text-center text-muted" role="status">Loading...</div>
             ) : (
                 <div className="card" style={{ padding: '24px' }}>
-                    <div className="projects-grid">
+                    <div className="projects-grid" ref={gridRef}>
                         {projects.map(p => (
                             // The open button and the remove button are siblings: a button inside a button is not valid
-                            <div key={p.id} className="project-card">
+                            <div key={p.id} className="project-card" data-focus-key={p.id}>
                                 <button
                                     type="button"
                                     className="project-card-open"
@@ -215,7 +220,7 @@ const AdminStandardProjects = () => {
                                 {loadFailed ? (
                                     <>
                                         Failed to load standard projects.{' '}
-                                        <button type="button" className="secondary-btn" onClick={fetchProjects}>Retry</button>
+                                        <button type="button" className="secondary-btn" onClick={() => { setIsLoading(true); fetchProjects(); }}>Retry</button>
                                     </>
                                 ) : 'No standard projects found.'}
                             </div>

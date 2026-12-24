@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { 
     Search, 
@@ -37,6 +37,8 @@ import toast from 'react-hot-toast';
 // Hooks
 import { useUsersManagement, USERS_PER_PAGE } from '../../hooks/useUsersManagement';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useMediaQuery from '../../hooks/useMediaQuery';
+import { getFocusable } from '../../hooks/useModalA11y';
 
 const TABS = [
     { label: 'All', value: '' },
@@ -59,9 +61,9 @@ const ACCOUNT_TYPE_OPTIONS = [
 // The row's cells are clickable for mouse users; this link is what keyboard and screen reader users reach.
 // It stops the click so the cell's own handler does not navigate a second time.
 const UserNameLink = ({ user }) => {
-    const { search } = useLocation();
+    const { search, state } = useLocation();
     return (
-        <Link to={`/admin/users/${user.id}`} state={{ usersSearch: search }} className="name" onClick={(e) => e.stopPropagation()}>
+        <Link to={`/admin/users/${user.id}`} state={{ usersSearch: search, usersList: state?.usersList }} className="name" onClick={(e) => e.stopPropagation()}>
             {user.nickname || user.username}
         </Link>
     );
@@ -71,7 +73,10 @@ const UserRowActions = ({ u, setModalUser, setActiveModal, handleToggleChat, han
     const [isOpen, setIsOpen] = useState(false);
     const menuRef = React.useRef(null);
     const triggerRef = React.useRef(null);
+    const dropdownRef = React.useRef(null);
     const menuId = React.useId();
+    // The width at which Users.css turns the menu into a sheet over a dimmed page
+    const isSheet = useMediaQuery('(max-width: 800px)');
 
     React.useEffect(() => {
         const handleClickOutside = (event) => {
@@ -83,23 +88,41 @@ const UserRowActions = ({ u, setModalUser, setActiveModal, handleToggleChat, han
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    // Escape closes an open menu and puts focus back on the button that opened it
+    // For Escape and the menu items: the focused item goes away with the menu, so focus moves to the button that
+    // opened it first. A dialog an item opens then returns focus there too.
+    const closeMenu = React.useCallback(() => {
+        triggerRef.current?.focus();
+        setIsOpen(false);
+    }, []);
+
+    // Escape closes an open menu. As a sheet, the menu also keeps Tab inside itself.
     React.useEffect(() => {
         if (!isOpen) return undefined;
-        const handleEscape = (event) => {
+        const handleKeyDown = (event) => {
             if (event.key === 'Escape') {
-                setIsOpen(false);
-                triggerRef.current?.focus();
+                closeMenu();
+            } else if (event.key === 'Tab' && isSheet) {
+                const items = getFocusable(dropdownRef.current);
+                const at = items.indexOf(document.activeElement);
+                if (at === -1 || at === (event.shiftKey ? 0 : items.length - 1)) {
+                    event.preventDefault();
+                    items[event.shiftKey ? items.length - 1 : 0]?.focus();
+                }
             }
         };
-        document.addEventListener("keydown", handleEscape);
-        return () => document.removeEventListener("keydown", handleEscape);
-    }, [isOpen]);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [isOpen, isSheet, closeMenu]);
+
+    // Tabbing on past the menu closes it. A blur to nowhere is left to the mousedown handler above.
+    const handleBlur = (event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+    };
 
     return (
         <div className="action-group">
             
-            <div className="kebab-menu-container" ref={menuRef}>
+            <div className="kebab-menu-container" ref={menuRef} onBlur={handleBlur}>
                 <button
                     type="button"
                     ref={triggerRef}
@@ -113,46 +136,46 @@ const UserRowActions = ({ u, setModalUser, setActiveModal, handleToggleChat, han
                     <MoreVertical size={16} aria-hidden="true" />
                 </button>
                 {isOpen && (
-                    <div className="kebab-dropdown" id={menuId}>
+                    <div className="kebab-dropdown" id={menuId} ref={dropdownRef}>
                         {u.role === 'student' && (
                             <>
-                                <button className="kebab-item" onClick={(e) => { e.stopPropagation(); setModalUser(u); setActiveModal('adjust'); setIsOpen(false); }}>
+                                <button className="kebab-item" onClick={(e) => { e.stopPropagation(); closeMenu(); setModalUser(u); setActiveModal('adjust'); }}>
                                     <ArrowUpCircle size={14} style={{marginRight:'8px'}} /> Adjust Ducks
                                 </button>
-                                <button className="kebab-item" onClick={(e) => { e.stopPropagation(); setModalUser(u); setActiveModal('adjust_packets'); setIsOpen(false); }}>
+                                <button className="kebab-item" onClick={(e) => { e.stopPropagation(); closeMenu(); setModalUser(u); setActiveModal('adjust_packets'); }}>
                                     <Package size={14} style={{marginRight:'8px'}} /> Adjust Packets
                                 </button>
                             </>
                         )}
-                        <button className="kebab-item" onClick={(e) => { e.stopPropagation(); setModalUser(u); setActiveModal('reset'); setIsOpen(false); }}>
+                        <button className="kebab-item" onClick={(e) => { e.stopPropagation(); closeMenu(); setModalUser(u); setActiveModal('reset'); }}>
                             <Key size={14} style={{marginRight:'8px'}} /> Reset Password
                         </button>
                         {u.role === 'parent' && (
-                            <button className="kebab-item" onClick={(e) => { e.stopPropagation(); setModalUser(u); fetchParentChildren(u.id); setActiveModal('manage_children'); setIsOpen(false); }}>
+                            <button className="kebab-item" onClick={(e) => { e.stopPropagation(); closeMenu(); setModalUser(u); fetchParentChildren(u.id); setActiveModal('manage_children'); }}>
                                 <UsersIcon size={14} style={{marginRight:'8px'}} /> Manage Children
                             </button>
                         )}
                         {u.role !== 'admin' && u.role === 'student' && (
                             <button className="kebab-item" onClick={async (e) => { 
                                 e.stopPropagation();
+                                closeMenu();
                                 const success = await fetchConnectionCard(u.id);
                                 if (success) {
                                     setModalUser(u); 
                                     setActiveModal('connection_card'); 
                                 }
-                                setIsOpen(false);
                             }}>
                                 <Key size={14} style={{marginRight:'8px'}} /> Connection Card
                             </button>
                         )}
                         {u.role === 'student' && (
-                            <button className="kebab-item" onClick={(e) => { e.stopPropagation(); handleToggleChat(u.id); setIsOpen(false); }} style={{ color: u.can_chat ? 'var(--primary-color)' : 'var(--error-color)' }}>
+                            <button className="kebab-item" onClick={(e) => { e.stopPropagation(); closeMenu(); handleToggleChat(u.id); }} style={{ color: u.can_chat ? 'var(--primary-color)' : 'var(--error-color)' }}>
                                 {u.can_chat ? <MessageSquare size={14} style={{marginRight:'8px'}} /> : <MessageSquareOff size={14} style={{marginRight:'8px'}} />}
                                 {u.can_chat ? 'Mute Chat' : 'Unmute Chat'}
                             </button>
                         )}
                         {u.role !== 'admin' && (
-                            <button className="kebab-item danger" onClick={(e) => { e.stopPropagation(); handleRemoveUser(u.username); setIsOpen(false); }}>
+                            <button className="kebab-item danger" onClick={(e) => { e.stopPropagation(); closeMenu(); handleRemoveUser(u.username); }}>
                                 <Trash2 size={14} style={{marginRight:'8px'}} /> Remove User
                             </button>
                         )}
@@ -166,8 +189,8 @@ const UserRowActions = ({ u, setModalUser, setActiveModal, handleToggleChat, han
 const Users = () => {
     useDocumentTitle('Users · Admin');
     const navigate = useNavigate();
-    const { search: locationSearch } = useLocation();
-    const openUser = (id) => navigate(`/admin/users/${id}`, { state: { usersSearch: locationSearch } });
+    const { search: locationSearch, state: locationState } = useLocation();
+    const openUser = (id) => navigate(`/admin/users/${id}`, { state: { usersSearch: locationSearch, usersList: locationState?.usersList } });
     const [searchParams, setSearchParams] = useSearchParams();
 
     const [activeRole, setActiveRole] = useState(() => {
@@ -175,7 +198,12 @@ const Users = () => {
         return ['', 'student', 'parent'].includes(roleParam) ? roleParam : '';
     });
 
+    // The list view (search, filters, sort, page) is kept in history state, not in the URL, because a
+    // search is often a pupil's name. The detail page gets it too and hands it back.
+    const [initialView] = useState(() => locationState?.usersList || {});
+
     const [initialStatusFilter] = useState(() => {
+        if (initialView.status) return initialView.status;
         const filterParam = searchParams.get('filter');
         return filterParam === 'online' ? ['active'] : [];
     });
@@ -188,7 +216,6 @@ const Users = () => {
     const {
         users,
         isLoading,
-        isRefreshing,
         loadFailed,
         fetchUsers,
         page,
@@ -224,7 +251,21 @@ const Users = () => {
         setSortBy,
         sortDir,
         setSortDir
-    } = useUsersManagement(activeRole, initialStatusFilter);
+    } = useUsersManagement(activeRole, initialStatusFilter, initialView);
+
+    const listView = JSON.stringify({
+        search: searchTerm,
+        page,
+        status: statusFilter,
+        accountTypes: accountTypeFilter,
+        sortBy,
+        sortDir
+    });
+    const storedListView = JSON.stringify(locationState?.usersList);
+    useEffect(() => {
+        if (listView === storedListView) return;
+        navigate({ search: locationSearch }, { replace: true, state: { usersList: JSON.parse(listView) } });
+    }, [listView, storedListView, locationSearch, navigate]);
 
     const activeSort = { sortBy, sortDir };
     const handleSort = (key, dir) => { setSortBy(key); setSortDir(dir); };
@@ -328,7 +369,9 @@ const Users = () => {
                     {TABS.map(tab => (
                         <button
                             key={tab.value}
+                            type="button"
                             className={`role-tab ${activeRole === tab.value ? 'active' : ''}`}
+                            aria-pressed={activeRole === tab.value}
                             onClick={() => handleTabChange(tab.value)}
                         >
                             {tab.label}
@@ -677,7 +720,7 @@ const Users = () => {
                         <button 
                             className="pagination-btn" 
                             onClick={() => setPage(page - 1)}
-                            disabled={page <= 1 || isRefreshing}
+                            disabled={page <= 1}
                         >
                             <ChevronLeft size={16} /> Previous
                         </button>
@@ -687,7 +730,7 @@ const Users = () => {
                         <button 
                             className="pagination-btn" 
                             onClick={() => setPage(page + 1)}
-                            disabled={page >= totalPages || isRefreshing}
+                            disabled={page >= totalPages}
                         >
                             Next <ChevronLeft size={16} className="icon-rotate-180" />
                         </button>

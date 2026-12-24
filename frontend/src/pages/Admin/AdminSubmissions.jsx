@@ -20,6 +20,7 @@ import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import './AdminSubmissions.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useFocusAfterRemoval from '../../hooks/useFocusAfterRemoval';
 
 const formatFileSize = (bytes) => {
     if (bytes === null || bytes === undefined || isNaN(bytes)) return '';
@@ -44,6 +45,9 @@ const AdminSubmissions = () => {
     const [isProcessing, setIsProcessing] = useState(null);
     const [noteDrafts, setNoteDrafts] = useState({});
     const latestRequest = useRef(0);
+    const listRef = useRef(null);
+    const filtersRef = useRef(null);
+    const keepFocus = useFocusAfterRemoval(listRef, () => filtersRef.current?.querySelector('[aria-selected="true"]'));
 
     const fetchSubmissions = useCallback(async (status) => {
         const requestId = ++latestRequest.current;
@@ -88,6 +92,7 @@ const AdminSubmissions = () => {
             });
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_submissions');
+                keepFocus(id);
                 if (statusFilter === 'pending') {
                     setSubmissions((prev) => prev.filter((s) => s.id !== id));
                 } else {
@@ -122,6 +127,7 @@ const AdminSubmissions = () => {
             const response = await client.delete(`/api/admin/submissions/${id}`);
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_submissions');
+                keepFocus(id);
                 setSubmissions((prev) => prev.filter((s) => s.id !== id));
                 toast.success('Submission deleted.');
             } else {
@@ -134,40 +140,11 @@ const AdminSubmissions = () => {
         }
     };
 
-    if (isLoading) return (
-        <SkeletonGroup label="Loading submissions…" className="admin-submissions-page animate-page-entry p-2rem">
-            <header className="page-header">
-                <Skeleton height="40px" width="240px" className="skeleton-title mb-2rem" />
-            </header>
-            <div className="submissions-list">
-                {[1, 2, 3].map((i) => (
-                    <div key={i} className="submission-card card" style={{ padding: '1.5rem', marginBottom: '1rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
-                        <div className="d-flex justify-between align-center mb-md">
-                            <div className="d-flex align-center gap-12">
-                                <Skeleton height="48px" width="48px" borderRadius="50%" />
-                                <div>
-                                    <Skeleton height="18px" width="120px" className="mb-4px" />
-                                    <Skeleton height="14px" width="80px" />
-                                </div>
-                            </div>
-                            <Skeleton height="24px" width="100px" borderRadius="12px" />
-                        </div>
-                        <div className="d-flex gap-sm mt-1-5rem" style={{ justifyContent: 'flex-end' }}>
-                            <Skeleton height="40px" width="40px" borderRadius="10px" />
-                            <Skeleton height="40px" width="40px" borderRadius="10px" />
-                            <Skeleton height="40px" width="40px" borderRadius="10px" />
-                        </div>
-                    </div>
-                ))}
-            </div>
-        </SkeletonGroup>
-    );
-
     return (
         <div className="admin-submissions-page">
             <AdminPageHeader title="Inbox" />
 
-            <div className="filter-tabs-container">
+            <div className="filter-tabs-container" ref={filtersRef}>
                 <div className="filter-tabs" role="tablist" aria-label="Submission status filter">
                     <button
                         role="tab"
@@ -188,10 +165,33 @@ const AdminSubmissions = () => {
                 </div>
             </div>
 
-            <div className="submissions-list">
+            {isLoading ? (
+            <SkeletonGroup label="Loading submissions…" className="submissions-list">
+                {[1, 2, 3].map((i) => (
+                    <div key={i} className="submission-card card" style={{ padding: '1.5rem', marginBottom: '1rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
+                        <div className="d-flex justify-between align-center mb-md">
+                            <div className="d-flex align-center gap-12">
+                                <Skeleton height="48px" width="48px" borderRadius="50%" />
+                                <div>
+                                    <Skeleton height="18px" width="120px" className="mb-4px" />
+                                    <Skeleton height="14px" width="80px" />
+                                </div>
+                            </div>
+                            <Skeleton height="24px" width="100px" borderRadius="12px" />
+                        </div>
+                        <div className="d-flex gap-sm mt-1-5rem" style={{ justifyContent: 'flex-end' }}>
+                            <Skeleton height="40px" width="40px" borderRadius="10px" />
+                            <Skeleton height="40px" width="40px" borderRadius="10px" />
+                            <Skeleton height="40px" width="40px" borderRadius="10px" />
+                        </div>
+                    </div>
+                ))}
+            </SkeletonGroup>
+            ) : (
+            <div className="submissions-list" ref={listRef}>
                 {submissions.length > 0 ? (
                     submissions.map((submission) => (
-                        <div key={submission.id} className="submission-card card">
+                        <div key={submission.id} data-focus-key={submission.id} className="submission-card card">
                             <div className="submission-header">
                                 <div className="user-info">
                                     <div className="avatar-placeholder">
@@ -291,6 +291,7 @@ const AdminSubmissions = () => {
                     </div>
                 )}
             </div>
+            )}
         </div>
     );
 };

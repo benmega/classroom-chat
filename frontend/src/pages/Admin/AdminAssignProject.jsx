@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Save, LayoutTemplate, ImageIcon, Code, User, Search, XCircle, Play, CheckCircle, ExternalLink } from 'lucide-react';
 import client from '../../api/client';
@@ -43,6 +43,17 @@ const AdminAssignProject = () => {
     // Outcome of the last finished search: { query, failed }
     const [searchOutcome, setSearchOutcome] = useState(null);
     const [selectedUser, setSelectedUser] = useState(null);
+
+    // Picking or clearing a student unmounts the focused control, so focus is handed to the one that follows it
+    const searchInputRef = useRef(null);
+    const templateSelectRef = useRef(null);
+    const moveFocusRef = useRef(false);
+
+    useEffect(() => {
+        if (!moveFocusRef.current) return;
+        moveFocusRef.current = false;
+        (selectedUser ? templateSelectRef : searchInputRef).current?.focus();
+    }, [selectedUser]);
 
     useEffect(() => {
         const fetchStandardProjects = async () => {
@@ -129,6 +140,8 @@ const AdminAssignProject = () => {
         }
     };
 
+    const noMatch = searchOutcome && userSearchResults.length === 0 && searchOutcome.query === userSearchQuery;
+
     return (
         <div className="admin-projects-page h-100 d-flex-col">
             <AdminPageHeader title="Assign Project" />
@@ -169,8 +182,9 @@ const AdminAssignProject = () => {
                                             <>
                                                 <div className="search-input-wrapper search-input-wrapper-styled">
                                                     <Search size={18} className="text-muted" />
-                                                    <input id="input-148" 
-                                                        type="text" 
+                                                    <input id="input-148"
+                                                        ref={searchInputRef}
+                                                        type="text"
                                                         placeholder={isPhone ? 'Type to search' : 'Type to search by username or nickname...'} 
                                                         value={userSearchQuery}
                                                         onChange={(e) => setUserSearchQuery(e.target.value)}
@@ -185,6 +199,7 @@ const AdminAssignProject = () => {
                                                                 key={u.id} 
                                                                 className="search-result-item"
                                                                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => {
+                                                                    moveFocusRef.current = true;
                                                                     setSelectedUser(u);
                                                                     setUserSearchQuery('');
                                                                     setUserSearchResults([]);
@@ -196,14 +211,20 @@ const AdminAssignProject = () => {
                                                         ))}
                                                     </div>
                                                 )}
-                                                {searchOutcome && !isSearchingUsers && userSearchResults.length === 0
-                                                    && searchOutcome.query === userSearchQuery && (
-                                                    <div className="search-results-dropdown aap-dropdown" role="status">
-                                                        <div className="search-result-item">
-                                                            {searchOutcome.failed ? 'Search failed' : 'No students found'}
+                                                {/* Always mounted, so screen readers announce each change */}
+                                                <div role="status">
+                                                    {isSearchingUsers ? (
+                                                        <span className="sr-only">Searching</span>
+                                                    ) : userSearchResults.length > 0 ? (
+                                                        <span className="sr-only">{userSearchResults.length} {userSearchResults.length === 1 ? 'student' : 'students'} found</span>
+                                                    ) : noMatch && (
+                                                        <div className="search-results-dropdown aap-dropdown">
+                                                            <div className="search-result-item">
+                                                                {searchOutcome.failed ? 'Search failed' : 'No students found'}
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                )}
+                                                    )}
+                                                </div>
                                             </>
                                         ) : (
                                             <div className="selected-user-pill aap-pill">
@@ -211,14 +232,15 @@ const AdminAssignProject = () => {
                                                     <User size={16} />
                                                     <span>{selectedUser.nickname} ({selectedUser.username}) - #{selectedUser.id}</span>
                                                 </div>
-                                                <button type="button" onClick={() => setSelectedUser(null)} aria-label="Clear selected student"><XCircle size={16} aria-hidden="true" /></button>
+                                                <button type="button" onClick={() => { moveFocusRef.current = true; setSelectedUser(null); }} aria-label="Clear selected student"><XCircle size={16} aria-hidden="true" /></button>
                                             </div>
                                         )}
                                     </div>
 
                                     <div className="form-group">
                                         <label htmlFor="input-193">Standard Project Template (Optional)</label>
-                                        <select id="input-193" 
+                                        <select id="input-193"
+                                            ref={templateSelectRef}
                                             className="form-control"
                                             value={assignForm.template_id ?? ''}
                                             onChange={(e) => {
@@ -378,7 +400,8 @@ const AdminAssignProject = () => {
                     </form>
                 </div>
 
-                <div className="preview-pane">
+                {/* A picture of the card: inert, so its mock link and button cannot be reached */}
+                <div className="preview-pane" inert>
                     <div className="preview-content">
                         <div className="project-card mock-preview">
                             <div className="project-thumb">

@@ -185,6 +185,62 @@ describe('AdminClassDashboard', () => {
         });
     });
 
+    describe('when the class cannot be read', () => {
+        const classroom = { id: 'cls123', name: 'Python Level 1', students: [], course_assignments: [] };
+        const failure = (status, error) => Object.assign(new Error(error), { response: { status, data: { error } } });
+        const classroomRequests = (next) => (url) => {
+            if (url.includes('/join-code')) return Promise.resolve({ data: {} });
+            if (url.includes('/api/admin/classrooms/')) return next();
+            return Promise.resolve({ data: {} });
+        };
+
+        beforeEach(() => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+        });
+
+        it('returns to the directory with the reason for an unknown class', async () => {
+            client.get.mockImplementation(classroomRequests(() => Promise.reject(failure(404, 'Classroom not found'))));
+            renderWithRouter(<AdminClassDashboard />);
+
+            await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/admin/classes'));
+            expect(toast.error).toHaveBeenCalledWith('Classroom not found');
+        });
+
+        it('offers a retry after any other failure of the first load', async () => {
+            let reads = 0;
+            client.get.mockImplementation(classroomRequests(() => {
+                reads += 1;
+                return reads === 1 ? Promise.reject(failure(500, 'Database busy')) : Promise.resolve({ data: { classroom } });
+            }));
+            renderWithRouter(<AdminClassDashboard />);
+
+            expect(await screen.findByRole('alert')).toHaveTextContent('Database busy');
+            fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+            expect(await screen.findByText('Python Level 1')).toBeInTheDocument();
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('keeps the page when the reload after a saved rename fails', async () => {
+            let reads = 0;
+            client.get.mockImplementation(classroomRequests(() => {
+                reads += 1;
+                return reads === 1 ? Promise.resolve({ data: { classroom } }) : Promise.reject(new Error('timeout'));
+            }));
+            client.put.mockResolvedValue({ data: { success: true } });
+            renderWithRouter(<AdminClassDashboard />);
+            await screen.findByText('Python Level 1');
+
+            fireEvent.click(screen.getByRole('button', { name: 'Edit classroom name' }));
+            fireEvent.change(screen.getByRole('textbox', { name: 'Classroom name' }), { target: { value: 'Python Level 2' } });
+            fireEvent.click(screen.getByRole('button', { name: 'Save classroom name' }));
+
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to load classroom details.'));
+            expect(screen.getByText('Python Level 1')).toBeInTheDocument();
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+    });
+
     it('enrolls a new student', async () => {
         mockClassroomApi(
             {
@@ -830,6 +886,45 @@ describe('AdminClassDashboard', () => {
             const offline = screen.getByText('Jane Doe').closest('.roster-item');
             expect(within(online).getByRole('img', { name: 'Online' })).toHaveAttribute('title', 'Online');
             expect(within(offline).getByRole('img', { name: 'Offline' })).toHaveAttribute('title', 'Offline');
+        });
+    });
+
+    describe('saving', () => {
+        const classroom = { id: 'cls123', name: 'Python Level 1', language: 'python,html', students: [], course_assignments: [] };
+
+        it('ignores a second language toggle until the first has been saved and shown', async () => {
+            mockClassroomApi(classroom);
+            let finish;
+            client.put.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+            renderWithRouter(<AdminClassDashboard />);
+            fireEvent.click(await screen.findByRole('tab', { name: 'Classwork' }));
+            const python = screen.getByRole('button', { name: /^Python/ });
+            const javascript = screen.getByRole('button', { name: /^JavaScript/ });
+
+            fireEvent.click(python);
+            fireEvent.click(javascript);
+
+            expect(client.put).toHaveBeenCalledTimes(1);
+            expect(javascript).toHaveAttribute('aria-disabled', 'true');
+
+            client.put.mockResolvedValueOnce({ data: { success: true } });
+            finish({ data: { success: true } });
+            await waitFor(() => expect(javascript).toHaveAttribute('aria-disabled', 'false'));
+            fireEvent.click(javascript);
+            expect(client.put).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps the name field open and says why when the name is blank', async () => {
+            mockClassroomApi(classroom);
+            renderWithRouter(<AdminClassDashboard />);
+            fireEvent.click(await screen.findByRole('button', { name: 'Edit classroom name' }));
+            fireEvent.change(screen.getByLabelText('Classroom name'), { target: { value: '   ' } });
+
+            fireEvent.click(screen.getByRole('button', { name: 'Save classroom name' }));
+
+            expect(toast.error).toHaveBeenCalledWith('Classroom name is required.');
+            expect(screen.getByLabelText('Classroom name')).toBeInTheDocument();
+            expect(client.put).not.toHaveBeenCalled();
         });
     });
 });

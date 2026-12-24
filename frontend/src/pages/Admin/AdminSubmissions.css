@@ -199,7 +199,7 @@
 }
 
 .submission-note-row.teacher-note-row {
-    color: var(--primary-color, #4f46e5);
+    color: var(--primary-accessible);
     font-style: normal;
     font-weight: 600;
 }
@@ -259,7 +259,7 @@
 }
 
 .submission-actions .btn-approve {
-    background: var(--primary-color);
+    background: var(--primary-accessible);
     color: var(--text-on-primary);
     box-shadow: 0 4px 14px rgba(14, 178, 187, 0.3);
 }

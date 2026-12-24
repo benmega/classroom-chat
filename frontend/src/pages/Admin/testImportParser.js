@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { checkCsvShape, cutLeadingBlankLines, numberedCsvRows } from '../../utils/csvRows';
 
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 8;
@@ -164,12 +165,14 @@ export const parseJsonTest = ({ content, filename = '', currentTitle = '' }) => 
         let optionKeys = null;
 
         if (Array.isArray(q.options)) {
-            for (const opt of q.options) {
-                const str = cleanText(opt);
-                if (str !== '') {
-                    options.push(str);
-                }
+            const cells = q.options.map(cleanText);
+            while (cells.length > 0 && cells[cells.length - 1] === '') cells.pop();
+            // Skipping a blank would move every later option, so a letter or number would name the wrong one
+            const blank = cells.indexOf('');
+            if (blank !== -1) {
+                throw new Error(`${prefix}: option ${blank + 1} is blank`);
             }
+            options.push(...cells);
         } else if (q.options && typeof q.options === 'object') {
             optionKeys = [];
             const entries = Object.entries(q.options)
@@ -222,20 +225,20 @@ export const parseJsonTest = ({ content, filename = '', currentTitle = '' }) => 
     };
 };
 
+// Columns a row may leave off its end without moving any other cell; '' and _1 come from a header's trailing commas
+const OPTIONAL_COLUMN = /^(domain|topic|explanation|(_\d+)?)$/;
+
 export const parseCsvTest = ({ content, filename = '', currentTitle = '' }) => {
-    const parseResult = Papa.parse(content, {
+    const { text, headerRow } = cutLeadingBlankLines(content);
+    const parseResult = Papa.parse(text, {
         header: true,
-        skipEmptyLines: 'greedy',
+        skipEmptyLines: false,
         transformHeader: (h) => h.trim().toLowerCase(),
     });
 
-    if (parseResult.errors && parseResult.errors.length > 0) {
-        if (!parseResult.data || parseResult.data.length === 0) {
-            throw new Error(`Invalid CSV format: ${parseResult.errors[0].message}`);
-        }
-    }
+    checkCsvShape(parseResult, OPTIONAL_COLUMN, headerRow);
 
-    const rows = parseResult.data;
+    const rows = numberedCsvRows(parseResult.data, headerRow);
     if (!rows || rows.length === 0) {
         throw new Error('File contains no questions');
     }
@@ -243,8 +246,8 @@ export const parseCsvTest = ({ content, filename = '', currentTitle = '' }) => {
         throw new Error(`File exceeds maximum limit of ${MAX_QUESTIONS} questions (found ${rows.length})`);
     }
 
-    const questions = rows.map((row, index) => {
-        const prefix = `Row ${index + 2}`;
+    const questions = rows.map(({ row, number }) => {
+        const prefix = `Row ${number}`;
 
         const prompt = cleanText(row['prompt'] ?? row['question']);
         if (!prompt) {
@@ -324,5 +327,6 @@ export const parseTestFile = ({ content, filename = '', currentTitle = '' }) => 
         return parseJsonTest({ content: trimmed, filename, currentTitle });
     }
 
-    return parseCsvTest({ content: trimmed, filename, currentTitle });
+    // Untrimmed: cutting blank lines off the top here would shift the row numbers in errors
+    return parseCsvTest({ content: content.replace(/^\uFEFF/, ''), filename, currentTitle });
 };

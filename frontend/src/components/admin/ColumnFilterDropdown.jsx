@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Filter, ArrowUp, ArrowDown } from 'lucide-react';
+import { Filter, ArrowUp, ArrowDown, RotateCcw } from 'lucide-react';
 import './ColumnFilterDropdown.css';
 
 /**
@@ -17,6 +17,13 @@ const ColumnFilterDropdown = ({ label, sortKey, options, selected = [], onApply,
     const [isOpen, setIsOpen] = useState(false);
     const [draft, setDraft] = useState(selected);
     const ref = useRef(null);
+    const triggerRef = useRef(null);
+
+    // Closing from inside the menu unmounts the focused control, so focus goes back to the trigger
+    const closeMenu = () => {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+    };
 
     const toggleDropdown = () => {
         if (!isOpen) setDraft(selected);
@@ -30,7 +37,10 @@ const ColumnFilterDropdown = ({ label, sortKey, options, selected = [], onApply,
             }
         };
         const handleEscapeKey = (event) => {
-            if (event.key === 'Escape') setIsOpen(false);
+            if (event.key !== 'Escape') return;
+            // Focus elsewhere on the page is left where it is
+            if (ref.current?.contains(document.activeElement)) triggerRef.current?.focus();
+            setIsOpen(false);
         };
         document.addEventListener('mousedown', handleClickOutside);
         document.addEventListener('keydown', handleEscapeKey);
@@ -49,13 +59,13 @@ const ColumnFilterDropdown = ({ label, sortKey, options, selected = [], onApply,
 
     const handleApply = () => {
         onApply(draft);
-        setIsOpen(false);
+        closeMenu();
     };
 
     const handleClear = () => {
         setDraft([]);
         onApply([]);
-        setIsOpen(false);
+        closeMenu();
     };
 
     const handleSelectAll = () => {
@@ -64,13 +74,19 @@ const ColumnFilterDropdown = ({ label, sortKey, options, selected = [], onApply,
 
     const handleSort = (dir) => {
         onSort(sortKey, dir);
-        setIsOpen(false);
+        closeMenu();
+    };
+
+    const handleDefaultOrder = () => {
+        onSort('', 'asc');
+        closeMenu();
     };
 
     return (
         <span className="column-filter-container" ref={ref}>
             {label}
             <button
+                ref={triggerRef}
                 type="button"
                 className={`column-filter-trigger ${(isFiltered || isSorted) ? 'active' : ''}`}
                 onClick={(e) => { e.stopPropagation(); toggleDropdown(); }}
@@ -82,7 +98,7 @@ const ColumnFilterDropdown = ({ label, sortKey, options, selected = [], onApply,
                 <Filter size={13} />
             </button>
             {isOpen && (
-                <div className="column-filter-dropdown" role="menu" tabIndex="0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') setIsOpen(false); }}>
+                <div className="column-filter-dropdown" role="menu" tabIndex="0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') closeMenu(); }}>
                     {sortKey && (
                         <div className="column-filter-sort-group">
                             <button
@@ -99,6 +115,11 @@ const ColumnFilterDropdown = ({ label, sortKey, options, selected = [], onApply,
                             >
                                 <ArrowDown size={14} /> Sort Descending
                             </button>
+                            {isSorted && (
+                                <button type="button" className="column-filter-sort-btn" onClick={handleDefaultOrder}>
+                                    <RotateCcw size={14} /> Default order
+                                </button>
+                            )}
                         </div>
                     )}
                     {options && options.length > 0 && (

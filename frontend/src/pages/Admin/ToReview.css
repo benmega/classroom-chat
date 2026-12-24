@@ -89,6 +89,8 @@
 .review-tab-item.active {
     background: var(--primary-light);
     color: var(--primary-accessible);
+    /* A shape cue, so the selected queue is not marked by colour alone */
+    box-shadow: inset 3px 0 0 currentColor;
 }
 
 .tab-label-group {
@@ -98,7 +100,7 @@
 }
 
 .tab-badge-count {
-    background: var(--border-rich);
+    background: var(--text-muted);
     color: var(--text-on-primary);
     font-size: 0.75rem;
     font-weight: 700;
@@ -1160,6 +1162,7 @@
 
     .to-review-page .review-tab-item.active {
         padding: 0;
+        box-shadow: none;
     }
 
     .to-review-page .review-tab-item:not(.active),

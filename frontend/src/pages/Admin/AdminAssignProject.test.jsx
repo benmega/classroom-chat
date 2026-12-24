@@ -417,6 +417,28 @@ describe('AdminAssignProject', () => {
             expect(screen.getByPlaceholderText(/search/i)).toBeInTheDocument();
         });
 
+        it('keeps keyboard focus on the form after picking and clearing a student', async () => {
+            client.get.mockResolvedValueOnce({
+                data: { status: 'success', data: { templates: {} } }
+            });
+            renderWithRouter(<AdminAssignProject />);
+            client.get.mockResolvedValueOnce({
+                data: { users: [{ id: 42, username: 'testuser', nickname: 'Test User' }] }
+            });
+            fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'test' } });
+            const result = await screen.findByRole('button', { name: /Test User/ });
+            result.focus();
+            fireEvent.keyDown(result, { key: 'Enter' });
+
+            expect(screen.getByLabelText(/Standard Project Template/)).toHaveFocus();
+
+            const clear = screen.getByRole('button', { name: 'Clear selected student' });
+            clear.focus();
+            fireEvent.click(clear);
+
+            expect(screen.getByPlaceholderText(/search/i)).toHaveFocus();
+        });
+
         it('names the code snippet box', async () => {
             client.get.mockResolvedValueOnce({
                 data: { status: 'success', data: { templates: {} } }
@@ -441,5 +463,24 @@ describe('AdminAssignProject', () => {
             expect(demo).not.toHaveAttribute('href');
             expect(demo).toHaveAttribute('type', 'button');
         });
+    });
+
+    it('tells screen readers when a search is running and how many students it found', async () => {
+        client.get.mockImplementation((url) => Promise.resolve(url.includes('/api/admin/users')
+            ? { data: { users: [{ id: 42, username: 'testuser', nickname: 'Test User' }] } }
+            : { data: { data: { templates: {} } } }));
+        renderWithRouter(<AdminAssignProject />);
+        const status = screen.getByRole('status');
+
+        fireEvent.change(screen.getByLabelText(/Assign to Student/), { target: { value: 'test' } });
+
+        await waitFor(() => expect(status).toHaveTextContent('1 student found'));
+    });
+
+    it('keeps the mock buttons of the preview out of reach', () => {
+        client.get.mockResolvedValue({ data: { data: { templates: {} } } });
+        renderWithRouter(<AdminAssignProject />);
+
+        expect(screen.getByRole('button', { name: 'Details' }).closest('[inert]')).not.toBeNull();
     });
 });

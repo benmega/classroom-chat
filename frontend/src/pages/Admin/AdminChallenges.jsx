@@ -7,12 +7,28 @@ import { getErrorMessage } from '../../utils/apiError';
 import './AdminChallenges.css';
 import Papa from 'papaparse';
 import Modal from '../../components/common/Modal';
+import { checkCsvShape, cutLeadingBlankLines, numberedCsvRows } from '../../utils/csvRows';
 import { getCourseHeaderImage } from '../../constants/courseImages';
 
 // A challenge can be worth a fractional number of ducks (such as 1.5); a blank or unreadable cell means the default of 1.
 const parseChallengeValue = (raw) => {
     const value = parseFloat(raw);
     return Number.isFinite(value) ? value : 1;
+};
+
+// Columns a CSV row may leave off its end; '' and _1 come from a header's trailing commas
+const OPTIONAL_COLUMN = /^\s*(description|sequence|domain|difficulty|value|(_\d+)?)\s*$/i;
+
+const DIFFICULTIES = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
+
+// Stored difficulties differ in case (the seed capitalises them). The option that matches the stored value
+// carries it unchanged, so saving does not rewrite it; a value matching none gets an option of its own.
+const difficultyOptions = (stored) => {
+    const options = DIFFICULTIES.map(([level, label]) => (
+        { value: stored?.toLowerCase() === level ? stored : level, label }
+    ));
+    if (stored && !options.some(o => o.value === stored)) options.push({ value: stored, label: stored });
+    return options;
 };
 
 const AdminChallenges = () => {
@@ -31,6 +47,10 @@ const AdminChallenges = () => {
     const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
     const [parsedChallenges, setParsedChallenges] = useState([]);
     const [fileName, setFileName] = useState('');
+    // Set after an import that skipped rows, so the reasons stay on screen: { message, errors }
+    const [bulkResult, setBulkResult] = useState(null);
+    // What is wrong with the chosen file, found before anything is sent: { message, errors }
+    const [fileProblem, setFileProblem] = useState(null);
 
 
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -73,9 +93,10 @@ const AdminChallenges = () => {
 
         const [moved] = items.splice(from, 1);
         items.splice(to, 0, moved);
-        setGroupedChallenges({ ...groupedChallenges, [selectedCourseId]: items });
+        const renumbered = items.map((c, index) => ({ ...c, sequence: index + 1 }));
+        setGroupedChallenges({ ...groupedChallenges, [selectedCourseId]: renumbered });
 
-        const updates = items.map((c, index) => ({ id: c.id, sequence: index + 1 }));
+        const updates = renumbered.map(({ id, sequence }) => ({ id, sequence }));
 
         try {
             await client.put('/api/admin/challenges/reorder', { updates });
@@ -132,13 +153,30 @@ const AdminChallenges = () => {
         
         setFileName(file.name);
         setParsedChallenges([]);
+        setBulkResult(null);
+        setFileProblem(null);
+        // So that picking the same file again, once corrected, reads it again
+        e.target.value = '';
         
+        let headerRow = 1;
         Papa.parse(file, {
             header: true,
-            skipEmptyLines: true,
+            skipEmptyLines: false,
+            beforeFirstChunk: (chunk) => {
+                const cut = cutLeadingBlankLines(chunk);
+                headerRow = cut.headerRow;
+                return cut.text;
+            },
             complete: (results) => {
-                if (results.data && results.data.length > 0) {
-                    const challenges = results.data.map(row => {
+                try {
+                    checkCsvShape(results, OPTIONAL_COLUMN, headerRow);
+                } catch (problem) {
+                    setFileProblem({ message: 'File not imported', errors: [problem.message] });
+                    return;
+                }
+                const rows = numberedCsvRows(results.data, headerRow);
+                if (rows.length > 0) {
+                    const parsed = rows.map(({ row, number }) => {
                         const keys = Object.keys(row);
                         const findKey = (search) => keys.find(k => k.toLowerCase().trim().replace(/ /g, '_') === search || k.toLowerCase().trim() === search);
                         
@@ -152,6 +190,7 @@ const AdminChallenges = () => {
                         const valueKey = findKey('value');
 
                         return {
+                            number,
                             name: nameKey ? row[nameKey] : '',
                             slug: slugKey ? row[slugKey] : '',
                             description: descKey ? row[descKey] : '',
@@ -161,12 +200,21 @@ const AdminChallenges = () => {
                             difficulty: diffKey ? row[diffKey] : 'medium',
                             value: valueKey ? parseChallengeValue(row[valueKey]) : 1,
                         };
-                    }).filter(c => c.name && c.slug && c.course_id);
+                    });
+                    const complete = (c) => c.name && c.slug && c.course_id;
+                    const challenges = parsed.filter(complete).map(({ number: _number, ...challenge }) => challenge);
+                    const dropped = parsed.filter(c => !complete(c));
                     
                     if (challenges.length === 0) {
                         toast.error("No valid challenges found. Ensure 'Name', 'Slug', and 'Course ID' exist.");
                     } else {
                         setParsedChallenges(challenges);
+                        if (dropped.length > 0) {
+                            setFileProblem({
+                                message: `${dropped.length} ${dropped.length === 1 ? 'row' : 'rows'} skipped: no name, slug or course ID`,
+                                errors: dropped.map(c => `Row ${c.number}`)
+                            });
+                        }
                     }
                 } else {
                     toast.error("No valid data found in CSV");
@@ -192,12 +240,16 @@ const AdminChallenges = () => {
         try {
             const response = await client.post('/api/admin/challenges/bulk_add', payload);
             if (response.data) {
-                const result = response.data.data || response.data;
-                toast.success(result.message || 'Challenges imported.');
-                if (result.errors?.length) toast.error(result.errors[0]);
+                const { message, skipped, errors = [] } = response.data.data || {};
                 setParsedChallenges([]);
                 setFileName('');
-                setIsBulkModalOpen(false);
+                setFileProblem(null);
+                if (skipped > 0) {
+                    setBulkResult({ message, errors });
+                } else {
+                    toast.success(message || 'Challenges imported.');
+                    setIsBulkModalOpen(false);
+                }
                 fetchGroupedChallenges();
             }
         } catch (error) {
@@ -216,8 +268,8 @@ const AdminChallenges = () => {
                 course_id: challenge.course_id || '',
                 domain: challenge.domain || 'codecombat.com',
                 difficulty: challenge.difficulty || 'medium',
-                value: challenge.value || 1,
-                sequence: challenge.sequence || '',
+                value: challenge.value ?? 1,
+                sequence: challenge.sequence ?? '',
                 description: challenge.description || ''
             });
         } else {
@@ -231,15 +283,16 @@ const AdminChallenges = () => {
     const handleModalSubmit = async (e) => {
         e.preventDefault();
         setIsSubmitting(true);
-        // A blank sequence is no sequence, not an empty string
-        const payload = { ...modalForm, sequence: modalForm.sequence === '' ? null : Number(modalForm.sequence) };
+        // A blank sequence is no sequence, not an empty string. The server reads a numeric 0 value as
+        // "not given", so the value goes as text to keep a stored 0.
+        const payload = { ...modalForm, value: String(modalForm.value), sequence: modalForm.sequence === '' ? null : Number(modalForm.sequence) };
         try {
             if (editingChallenge) {
                 const res = await client.put(`/api/admin/challenges/edit/${editingChallenge.id}`, payload);
-                toast.success(res.data.message || 'Challenge updated.');
+                toast.success(res.data.data?.message || 'Challenge updated.');
             } else {
                 const res = await client.post('/api/admin/challenges/add', payload);
-                toast.success(res.data.message || 'Challenge added.');
+                toast.success(res.data.data?.message || 'Challenge added.');
             }
             setIsModalOpen(false);
             fetchGroupedChallenges();
@@ -254,7 +307,7 @@ const AdminChallenges = () => {
         if (!await showConfirm(`Are you sure you want to delete challenge "${name}"?`, { title: 'Delete Challenge', destructive: true })) return;
         try {
             const res = await client.delete(`/api/admin/challenges/${id}`);
-            toast.success(res.data.message || 'Challenge deleted.');
+            toast.success(res.data.data?.message || 'Challenge deleted.');
             fetchGroupedChallenges();
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to delete challenge.'));
@@ -288,6 +341,8 @@ const AdminChallenges = () => {
         return Array.from(ids).sort();
     }, [courses, groupedChallenges]);
 
+    const importNotice = bulkResult || fileProblem;
+
     return (
         <div className="admin-challenges-page">
             {selectedCourseId === null ? (
@@ -299,7 +354,7 @@ const AdminChallenges = () => {
             ) : (
                 <div className="d-flex justify-end mb-1-5rem">
                     <div className="d-flex gap-md">
-                        <button className="secondary-btn" onClick={() => setIsBulkModalOpen(true)}>
+                        <button className="secondary-btn" onClick={() => { setBulkResult(null); setIsBulkModalOpen(true); }}>
                             <FileUp size={18} /> Bulk Import
                         </button>
                         <button className="primary-btn" onClick={() => openModal()}>
@@ -418,7 +473,7 @@ const AdminChallenges = () => {
                                         </div>
                                     </div>
                                     <div className="challenge-list-meta">
-                                        Seq: {index + 1} | Val: {c.value}🦆
+                                        Seq: {c.sequence ?? '—'} | Val: {c.value}🦆
                                     </div>
                                     <button
                                         type="button"
@@ -486,8 +541,21 @@ const AdminChallenges = () => {
                         </div>
                     </div>
 
+                    {importNotice && (
+                        <div className="bulk-import-result" role="alert">
+                            <p>{importNotice.message}</p>
+                            {importNotice.errors.length > 0 && (
+                                // A list this long scrolls, so it takes focus for keyboard scrolling
+                                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                                <ul tabIndex={0} aria-label="Rejected rows">
+                                    {importNotice.errors.map((reason, i) => <li key={i}>{reason}</li>)}
+                                </ul>
+                            )}
+                        </div>
+                    )}
+
                     <div className="modal-actions mt-1-5rem d-flex justify-end gap-md">
-                        <button type="button" className="btn-secondary" onClick={() => setIsBulkModalOpen(false)} disabled={isSubmitting}>Cancel</button>
+                        <button type="button" className="btn-secondary" onClick={() => setIsBulkModalOpen(false)} disabled={isSubmitting}>{bulkResult ? 'Close' : 'Cancel'}</button>
                         <button type="submit" className="btn-primary" disabled={isSubmitting || parsedChallenges.length === 0}>
                             {isSubmitting ? 'Importing...' : `Import ${parsedChallenges.length > 0 ? parsedChallenges.length : ''} Challenges`}
                         </button>
@@ -527,14 +595,14 @@ const AdminChallenges = () => {
                         <div className="flex-1">
                             <label htmlFor="modal-difficulty">Difficulty</label>
                             <select id="modal-difficulty" className="admin-select" value={modalForm.difficulty} onChange={e => setModalForm({...modalForm, difficulty: e.target.value})}>
-                                <option value="easy">Easy</option>
-                                <option value="medium">Medium</option>
-                                <option value="hard">Hard</option>
+                                {difficultyOptions(editingChallenge?.difficulty).map(o => (
+                                    <option key={o.value} value={o.value}>{o.label}</option>
+                                ))}
                             </select>
                         </div>
                         <div className="flex-1">
                             <label htmlFor="modal-value">Value</label>
-                            <input id="modal-value" type="number" required min="1" step="any" value={modalForm.value} onChange={e => setModalForm({...modalForm, value: e.target.value})} />
+                            <input id="modal-value" type="number" required min="0" step="any" value={modalForm.value} onChange={e => setModalForm({...modalForm, value: e.target.value})} />
                         </div>
                         <div className="flex-1">
                             <label htmlFor="modal-sequence">Sequence</label>

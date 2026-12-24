@@ -376,3 +376,12 @@
         align-self: flex-start;
     }
 }
+
+/* What a bulk import left out */
+.bulk-import-result ul {
+    margin: 0;
+    padding-left: 1.25rem;
+    max-height: 10rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}

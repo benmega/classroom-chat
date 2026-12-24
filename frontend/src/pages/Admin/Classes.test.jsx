@@ -476,4 +476,28 @@ describe('Classes Admin Page', () => {
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
     });
+
+    describe('classroom IDs in addresses', () => {
+        it('refuses a new ID that would break the class page address', async () => {
+            client.get.mockResolvedValue({ data: { classrooms: [] } });
+            renderWithRouter(<Classes />);
+            fireEvent.click(await screen.findByRole('button', { name: 'Add new classroom' }));
+            fireEvent.change(screen.getByLabelText(/Classroom ID/), { target: { value: 'PY#1' } });
+            fireEvent.change(screen.getByLabelText('Classroom Name'), { target: { value: 'Python' } });
+
+            fireEvent.submit(screen.getByLabelText(/Classroom ID/).closest('form'));
+
+            expect(toast.error).toHaveBeenCalledWith('Classroom ID: letters, numbers, _ and - only.');
+            expect(client.post).not.toHaveBeenCalled();
+        });
+
+        it('encodes an existing ID in the links to it', async () => {
+            client.get.mockResolvedValue({ data: { classrooms: [{ id: 'PY#1', name: 'Python', language: 'Python' }] } });
+            renderWithRouter(<Classes />);
+
+            const link = await screen.findByRole('link', { name: 'Manage classroom Python' });
+
+            expect(link).toHaveAttribute('href', '/admin/classes/PY%231');
+        });
+    });
 });

@@ -82,6 +82,9 @@ export const useAdminDashboard = () => {
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to toggle messaging.'));
+            // The server may have flipped the value before the reply was lost, so read it back
+            adminCache.invalidate('admin_dashboard');
+            await fetchDashboardData();
         } finally {
             toggleInFlight.current = false;
             setPendingToggle(false);

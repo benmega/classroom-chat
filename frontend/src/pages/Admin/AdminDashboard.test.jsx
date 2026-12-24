@@ -375,6 +375,7 @@ describe('AdminDashboard', () => {
   });
 
   it('calls handleExportTransactions on success', async () => {
+    global.URL.revokeObjectURL = vi.fn();
     renderComponent();
     client.get.mockResolvedValueOnce({ data: new Blob(['test']), headers: {} });
     const btn = screen.getByText('Export Transactions CSV');
@@ -383,6 +384,7 @@ describe('AdminDashboard', () => {
         expect(client.get).toHaveBeenCalledWith('/api/admin/export/transactions', { responseType: 'blob' });
         expect(toast.success).toHaveBeenCalledWith('Transaction history exported.');
     });
+    expect(global.URL.revokeObjectURL).toHaveBeenCalledWith('blob:url');
   });
 
   it('calls handleExportTransactions on error', async () => {

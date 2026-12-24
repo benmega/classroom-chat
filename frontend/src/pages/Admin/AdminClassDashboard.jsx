@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import client from '../../api/client';
 import toast from 'react-hot-toast';
@@ -49,6 +49,8 @@ const AdminClassDashboard = () => {
     const navigate = useNavigate();
     const [classroom, setClassroom] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    // Why the class could not be read; shown with a Retry only while there is no class on screen
+    const [loadError, setLoadError] = useState('');
     const [formLoading, setFormLoading] = useState(false);
     const [allStudents, setAllStudents] = useState([]);
     const [selectedStudentId, setSelectedStudentId] = useState('');
@@ -66,11 +68,14 @@ const AdminClassDashboard = () => {
     const [editNameValue, setEditNameValue] = useState('');
 
     const [isTogglingSandbox, setIsTogglingSandbox] = useState(false);
+    // The ref blocks a second toggle before React re-renders with the buttons marked as busy
+    const languageSaveInFlight = useRef(false);
+    const [isSavingLanguage, setIsSavingLanguage] = useState(false);
 
     const handleToggleSandbox = async () => {
         setIsTogglingSandbox(true);
         try {
-            const res = await client.post(`/api/admin/classrooms/${classId}/sandbox/toggle`);
+            const res = await client.post(`/api/admin/classrooms/${encodeURIComponent(classId)}/sandbox/toggle`);
             const newStatus = res.data?.sandbox_active !== undefined
                 ? Boolean(res.data.sandbox_active)
                 : !classroom?.sandbox_active;
@@ -107,15 +112,17 @@ const AdminClassDashboard = () => {
     useEffect(() => {
         setClassroom(null);
         setIsLoading(true);
+        setLoadError('');
     }, [classId]);
 
     const fetchClassroomDetails = useCallback(async () => {
         try {
-            const res = await client.get(`/api/admin/classrooms/${classId}`);
+            const res = await client.get(`/api/admin/classrooms/${encodeURIComponent(classId)}`);
             setClassroom(res.data.classroom);
+            setLoadError('');
 
             try {
-                const codeRes = await client.get(`/api/admin/classrooms/${classId}/join-code`);
+                const codeRes = await client.get(`/api/admin/classrooms/${encodeURIComponent(classId)}/join-code`);
                 if (codeRes.data.status === 'success' || codeRes.data.success) {
                     setJoinCode(codeRes.data.data?.join_code || codeRes.data.join_code);
                     setJoinUrl(codeRes.data.data?.join_url || codeRes.data.join_url || null);
@@ -126,8 +133,12 @@ const AdminClassDashboard = () => {
             }
         } catch (err) {
             console.error('Failed to fetch classroom:', err);
-            toast.error('Failed to load classroom details.');
-            navigate('/admin/classes');
+            const message = getErrorMessage(err, 'Failed to load classroom details.');
+            toast.error(message);
+            // Only a class that does not exist sends the admin away. Any other failure, such as a
+            // reload after a saved change, keeps the page.
+            if (err.response?.status === 404) navigate('/admin/classes');
+            else setLoadError(message);
         } finally {
             setIsLoading(false);
         }
@@ -207,7 +218,7 @@ const AdminClassDashboard = () => {
         setIsFetchingCards(true);
         setCardsFailed(false);
         try {
-            const response = await client.get(`/api/admin/classrooms/${classId}/connection_cards`);
+            const response = await client.get(`/api/admin/classrooms/${encodeURIComponent(classId)}/connection_cards`);
             setClassroomCards(response.data.data?.cards || response.data.cards || []);
             return true;
         } catch (error) {
@@ -222,35 +233,46 @@ const AdminClassDashboard = () => {
     }, [classId]);
 
     const handleToggleLanguage = async (langId) => {
+        // Each save sends the whole list, built from the class on screen, so never overlap two
+        if (languageSaveInFlight.current) return;
         const currentLangs = parseLanguages(classroom.language);
         const newLangs = currentLangs.includes(langId)
             ? currentLangs.filter(l => l !== langId)
             : [...currentLangs, langId];
         const newLanguageStr = newLangs.join(',');
 
+        languageSaveInFlight.current = true;
+        setIsSavingLanguage(true);
         try {
-            const res = await client.put(`/api/admin/classrooms/${classId}`, {
+            const res = await client.put(`/api/admin/classrooms/${encodeURIComponent(classId)}`, {
                 name: classroom.name,
                 language: newLanguageStr
             });
             if (res.data.status === 'success' || res.data.success) {
-                
-                fetchClassroomDetails();
+                // Stay locked until the class on screen holds the new list
+                await fetchClassroomDetails();
             }
         } catch (err) {
             toast.error(getErrorMessage(err, 'Failed to update languages.'));
+        } finally {
+            languageSaveInFlight.current = false;
+            setIsSavingLanguage(false);
         }
     };
 
     const handleUpdateName = async () => {
         const name = editNameValue.trim();
-        if (!name || name === classroom.name) {
+        if (!name) {
+            toast.error('Classroom name is required.');
+            return;
+        }
+        if (name === classroom.name) {
             setIsEditingName(false);
             return;
         }
         setFormLoading(true);
         try {
-            const res = await client.put(`/api/admin/classrooms/${classId}`, { 
+            const res = await client.put(`/api/admin/classrooms/${encodeURIComponent(classId)}`, { 
                 name,
                 language: classroom.language
             });
@@ -269,7 +291,7 @@ const AdminClassDashboard = () => {
     const handleRegenerateJoinCode = async () => {
         setFormLoading(true);
         try {
-            const res = await client.post(`/api/admin/classrooms/${classId}/join-code/regenerate`);
+            const res = await client.post(`/api/admin/classrooms/${encodeURIComponent(classId)}/join-code/regenerate`);
             if (res.data.status === 'success' || res.data.success) {
                 
                 fetchClassroomDetails();
@@ -286,7 +308,7 @@ const AdminClassDashboard = () => {
         if (!targetId) return;
         setFormLoading(true);
         try {
-            const res = await client.post(`/api/admin/classrooms/${classId}/enroll`, {
+            const res = await client.post(`/api/admin/classrooms/${encodeURIComponent(classId)}/enroll`, {
                 student_id: Number(targetId)
             });
             if (res.data.status === 'success' || res.data.success) {
@@ -306,7 +328,7 @@ const AdminClassDashboard = () => {
         if (!await showConfirm('Are you sure you want to remove this student from the classroom?', { title: 'Remove Student', destructive: true })) return;
         setFormLoading(true);
         try {
-            const res = await client.post(`/api/admin/classrooms/${classId}/unenroll`, {
+            const res = await client.post(`/api/admin/classrooms/${encodeURIComponent(classId)}/unenroll`, {
                 student_id: studentId
             });
             if (res.data.status === 'success' || res.data.success) {
@@ -320,6 +342,22 @@ const AdminClassDashboard = () => {
         }
     };
 
+
+    if (!classroom && !isLoading && loadError) {
+        return (
+            <div className="admin-class-dashboard">
+                <div className="back-navigation">
+                    <button type="button" onClick={() => navigate('/admin/classes')} className="back-btn-text" aria-label="Back to Classroom Directory">
+                        <ChevronLeft size={16} aria-hidden="true" /> Back to Directory
+                    </button>
+                </div>
+                <p role="alert">{loadError}</p>
+                <button type="button" className="secondary-btn" onClick={() => { setIsLoading(true); fetchClassroomDetails(); }}>
+                    Retry
+                </button>
+            </div>
+        );
+    }
 
     if (isLoading || !classroom) {
         return (
@@ -525,6 +563,8 @@ const AdminClassDashboard = () => {
                                                 type="button"
                                                 onClick={() => handleToggleLanguage(langOption.id)}
                                                 aria-pressed={isActive}
+                                                // Not `disabled`, which would drop keyboard focus
+                                                aria-disabled={isSavingLanguage}
                                                 style={{
                                                     display: 'flex',
                                                     flexDirection: 'column',
@@ -534,7 +574,8 @@ const AdminClassDashboard = () => {
                                                     borderRadius: '8px',
                                                     border: `2px solid ${isActive ? 'var(--blue-600)' : 'transparent'}`,
                                                     background: isActive ? 'var(--btn-secondary-bg)' : 'var(--bg-secondary)',
-                                                    cursor: 'pointer',
+                                                    cursor: isSavingLanguage ? 'progress' : 'pointer',
+                                                    opacity: isSavingLanguage ? 0.6 : 1,
                                                     transition: 'all 0.2s'
                                                 }}
                                                 title={`Toggle ${langOption.label}`}

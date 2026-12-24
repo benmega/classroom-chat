@@ -60,8 +60,12 @@ const AdminUserDashboard = () => {
     const isPhone = useMediaQuery('(max-width: 800px)');
     const { userId } = useParams();
     const navigate = useNavigate();
-    // The list the user was opened from; its query string holds the role tab.
-    const usersPath = `/admin/users${useLocation().state?.usersSearch || ''}`;
+    // The list the user was opened from: its query string holds the role tab, and usersList
+    // the search, filters, sort and page.
+    const { usersSearch, usersList } = useLocation().state || {};
+    const usersPath = `/admin/users${usersSearch || ''}`;
+    const usersOptions = usersList ? { state: { usersList } } : undefined;
+    const goToUsers = () => (usersOptions ? navigate(usersPath, usersOptions) : navigate(usersPath));
 
     const {
         user, isLoading, formLoading, parentChildren, connectionCode, allUsers, allUsersFailed,
@@ -73,7 +77,7 @@ const AdminUserDashboard = () => {
         handleAdjustPackets, handleResetPassword, handleRemoveUser,
         handleApproveUser, handleRejectUser, handleToggleChildLink, handleToggleParentLink,
         handleAssignProjectSubmit, handleUpdateUser, handleTogglePerk, handleGenerateManualCertificate
-    } = useAdminUserDashboard(userId, usersPath);
+    } = useAdminUserDashboard(userId, usersPath, usersOptions);
 
     const [editForm, setEditForm] = useState({
         username: '',
@@ -95,6 +99,9 @@ const AdminUserDashboard = () => {
     const [showAwardCertificateModal, setShowAwardCertificateModal] = useState(false);
     const [showPassChapterModal, setShowPassChapterModal] = useState(false);
     const [testAttempts, setTestAttempts] = useState([]);
+    const [testsFailed, setTestsFailed] = useState(false);
+    // Bumped by Retry to load the attempts again
+    const [testsReload, setTestsReload] = useState(0);
 
     const isStudent = user?.role === 'student';
     // The Standard tab only holds student panels, so other roles open on Account
@@ -102,17 +109,20 @@ const AdminUserDashboard = () => {
     useEffect(() => {
         if (!isStudent) return undefined;
         let cancelled = false;
+        setTestsFailed(false);
         listStudentAttempts(userId)
             .then((data) => {
                 if (!cancelled) setTestAttempts(data?.attempts || []);
             })
             .catch(() => {
-                if (!cancelled) setTestAttempts([]);
+                if (cancelled) return;
+                setTestAttempts([]);
+                setTestsFailed(true);
             });
         return () => {
             cancelled = true;
         };
-    }, [isStudent, userId]);
+    }, [isStudent, userId, testsReload]);
 
     // The form follows the user being viewed and the saved profile, not every refetch,
     // so edits that are not saved yet survive an action on another tab.
@@ -214,7 +224,7 @@ const AdminUserDashboard = () => {
             )}
 
             <div className="user-hero-bar">
-                <button type="button" className="btn-icon small hero-back" onClick={() => navigate(usersPath)} title="Back to Users" aria-label="Back to users">
+                <button type="button" className="btn-icon small hero-back" onClick={goToUsers} title="Back to Users" aria-label="Back to users">
                     <ChevronLeft size={18} aria-hidden="true" />
                 </button>
                 <SmartImage
@@ -279,19 +289,25 @@ const AdminUserDashboard = () => {
 
             <div className="admin-tabs">
                 <button 
+                    type="button"
                     className={`admin-tab ${activeTab === 'standard' ? 'active' : ''}`}
+                    aria-pressed={activeTab === 'standard'}
                     onClick={() => setActiveTab('standard')}
                 >
                     {isPhone ? <>Standard<span className="sr-only"> Operations</span></> : 'Standard Operations'}
                 </button>
                 <button 
+                    type="button"
                     className={`admin-tab ${activeTab === 'account' ? 'active' : ''}`}
+                    aria-pressed={activeTab === 'account'}
                     onClick={() => setActiveTab('account')}
                 >
                     {isPhone ? <>Account<span className="sr-only"> & Connections</span></> : 'Account & Connections'}
                 </button>
                 <button 
+                    type="button"
                     className={`admin-tab ${activeTab === 'sensitive' ? 'active' : ''}`}
+                    aria-pressed={activeTab === 'sensitive'}
                     onClick={() => setActiveTab('sensitive')}
                 >
                     {isPhone ? <>Sensitive<span className="sr-only"> Actions</span></> : 'Sensitive Actions'}
@@ -367,10 +383,22 @@ const AdminUserDashboard = () => {
                                 {PERKS.map(({ field, title, desc }) => (
                                     <button key={field} type="button" className={`perk-list-item ${user[field] ? 'on' : 'off'}`} aria-pressed={!!user[field]} onClick={() => handleTogglePerk(field, title)}>
                                         <span className="perk-title">{title}</span>
+                                        {/* For sighted users; screen readers have aria-pressed */}
+                                        <span className="perk-state" aria-hidden="true">{user[field] ? 'On' : 'Off'}</span>
                                         <span className="perk-desc">{desc}</span>
                                     </button>
                                 ))}
                             </div>
+                        </div>
+                    </div>
+                )}
+
+                {user.role === 'student' && testsFailed && (
+                    <div className="admin-section section-grid-inline">
+                        <div className="compact-panel full-width">
+                            <div className="panel-head">Tests</div>
+                            <p role="alert">Could not load tests.</p>
+                            <button type="button" className="btn-compact action-neutral" onClick={() => setTestsReload(n => n + 1)}>Retry</button>
                         </div>
                     </div>
                 )}
@@ -489,6 +517,7 @@ const AdminUserDashboard = () => {
                                                         type="button"
                                                         className={`btn-compact ${isLinked ? 'danger' : 'action-neutral'} xs`}
                                                         onClick={() => user.role === 'parent' ? handleToggleChildLink(t.id, isLinked) : handleToggleParentLink(t.id, isLinked)}
+                                                        aria-label={`${isLinked ? 'Unlink' : 'Link'} ${t.nickname || t.username} (@${t.username})`}
                                                     >
                                                         {isLinked ? 'Unlink' : 'Link'}
                                                     </button>
@@ -659,15 +688,18 @@ const AdminUserDashboard = () => {
                         <Check size={14} /> Preview Pass
                     </button>
                 </form>
-                {passPreview && (
-                    <div className="dense-preview mt-xs" style={{ marginTop: '12px' }}>
-                        <div className="pv-text">Pass will grant {passPreview.ducks_to_award} ducks and complete {passPreview.challenges_to_complete} tasks.</div>
+                <div className={passPreview ? 'dense-preview mt-xs' : undefined} style={passPreview ? { marginTop: '12px' } : undefined}>
+                    {/* Always mounted, so screen readers announce the preview when it arrives */}
+                    <div className="pv-text" role="status">
+                        {passPreview && `Pass will grant ${passPreview.ducks_to_award} ducks and complete ${passPreview.challenges_to_complete} tasks.`}
+                    </div>
+                    {passPreview && (
                         <button className="btn-compact warning w-full mt-xs" onClick={() => {
                             handlePassChapterConfirm();
                             setShowPassChapterModal(false);
                         }} style={{ padding: '10px' }}>Confirm Pass Chapter</button>
-                    </div>
-                )}
+                    )}
+                </div>
             </Modal>
         </div>
     );

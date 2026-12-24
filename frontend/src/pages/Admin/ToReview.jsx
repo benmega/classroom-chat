@@ -46,6 +46,7 @@ import ModelViewer from '../../components/common/ModelViewer';
 import ProjectFileBrowser from '../../components/common/ProjectFileBrowser';
 import AssetGallery from '../../components/common/AssetGallery';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
+import useFocusAfterRemoval from '../../hooks/useFocusAfterRemoval';
 
 // A timestamp can be missing (submitted_at is nullable on certificates); new Date(null/undefined) would show a bogus date.
 const formatSubmittedAt = (value) => (value ? new Date(value).toLocaleString() : 'Unknown date');
@@ -195,7 +196,10 @@ const ToReview = () => {
     const [failedSections, setFailedSections] = useState([]);
     const [activeTab, setActiveTab] = useState('all');
     const [isProcessing, setIsProcessing] = useState(null);
-    const [generatingCommentId, setGeneratingCommentId] = useState(null);
+    // Projects with a comment being generated; several can run at once
+    const [generatingIds, setGeneratingIds] = useState(() => new Set());
+    // Which bulk run is going ('bulk-user' or 'bulk-trade'). Kept apart from isProcessing, which card actions reset.
+    const [bulkRunning, setBulkRunning] = useState(null);
 
     const [projectComments, setProjectComments] = useState({});
     const [projectRewards, setProjectRewards] = useState({});
@@ -213,6 +217,11 @@ const ToReview = () => {
     // Certificate waiting for a rejection reason; the reason modal is open while this is set.
     const [rejectingCertId, setRejectingCertId] = useState(null);
     const [rejectReason, setRejectReason] = useState('');
+
+    // A handled card is removed along with the button that had focus.
+    const feedRef = useRef(null);
+    const queueTabsRef = useRef(null);
+    const keepFocus = useFocusAfterRemoval(feedRef, () => queueTabsRef.current?.querySelector('[aria-pressed="true"]'));
 
     const fetchAllData = useCallback(async () => {
         const cached = adminCache.get('admin_to_review');
@@ -358,6 +367,7 @@ const ToReview = () => {
                     toast.error('Project approved, but its challenge could not be completed.');
                 }
                 adminCache.invalidate('admin_to_review');
+                keepFocus(`project-${projectId}`);
                 setProjects(prev => prev.filter(p => p.id !== projectId));
                 setProjectComments(prev => { const copy = {...prev}; delete copy[projectId]; return copy; });
                 setProjectRewards(prev => { const copy = {...prev}; delete copy[projectId]; return copy; });
@@ -375,7 +385,7 @@ const ToReview = () => {
             { title: 'Generate Comment', confirmText: 'Replace' }
         )) return;
 
-        setGeneratingCommentId(projectId);
+        setGeneratingIds(prev => new Set(prev).add(projectId));
         try {
             const response = await client.post(`/api/admin/generate-project-comment/${projectId}`);
             const comment = response.data?.data?.comment;
@@ -384,7 +394,11 @@ const ToReview = () => {
         } catch (err) {
             toast.error(getErrorMessage(err, 'Failed to generate comment.'));
         } finally {
-            setGeneratingCommentId(null);
+            setGeneratingIds(prev => {
+                const next = new Set(prev);
+                next.delete(projectId);
+                return next;
+            });
         }
     };
 
@@ -402,6 +416,7 @@ const ToReview = () => {
             const response = await client.post(`/api/achievements/admin/certificates/reviewed/${certId}`);
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_to_review');
+                keepFocus(`cert-${certId}`);
                 setCertificates(prev => prev.filter(c => c.id !== certId));
             }
         } catch (error) {
@@ -420,6 +435,7 @@ const ToReview = () => {
             const response = await client.post(`/api/achievements/admin/certificates/reject/${certId}`, { review_note });
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_to_review');
+                keepFocus(`cert-${certId}`);
                 setCertificates(prev => prev.filter(c => c.id !== certId));
             }
         } catch (error) {
@@ -471,6 +487,7 @@ const ToReview = () => {
             const response = await client.post(`/api/admin/${endpoint}`);
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_to_review');
+                if (!isBulk) keepFocus(`user-${userId}`);
                 setPendingUsers(prev => prev.filter(u => u.id !== userId));
             }
             return null;
@@ -488,7 +505,7 @@ const ToReview = () => {
         const count = selectedUserIds.length;
         if (action === 'reject' && !await showConfirm(`Are you sure you want to reject and delete ${count} ${count === 1 ? 'user' : 'users'}?`, { title: 'Reject Users', destructive: true })) return;
         
-        setIsProcessing('bulk-user');
+        setBulkRunning('bulk-user');
         const ids = selectedUserIds;
         const failures = [];
         for (const id of ids) {
@@ -499,7 +516,7 @@ const ToReview = () => {
 
         // Anything that failed stays selected so it can be retried.
         setSelectedUsers(new Set(failures.map(f => f.id)));
-        setIsProcessing(null);
+        setBulkRunning(null);
     };
 
     // 4. Duck Trade Review Actions
@@ -525,6 +542,7 @@ const ToReview = () => {
             const response = await client.post('/api/admin/trade_action', formData);
             if (response.data.status === 'success') {
                 adminCache.invalidate('admin_to_review');
+                if (!isBulk) keepFocus(`trade-${tradeId}`);
                 setTrades(prev => prev.filter(t => t.id !== tradeId));
             }
             return null;
@@ -553,7 +571,7 @@ const ToReview = () => {
             }
         )) return;
 
-        setIsProcessing('bulk-trade');
+        setBulkRunning('bulk-trade');
         const ids = selectedTradeIds;
         const failures = [];
         for (const id of ids) {
@@ -564,7 +582,7 @@ const ToReview = () => {
 
         // Anything that failed stays selected so it can be retried.
         setSelectedTrades(new Set(failures.map(f => f.id)));
-        setIsProcessing(null);
+        setBulkRunning(null);
     };
 
 
@@ -587,6 +605,7 @@ const ToReview = () => {
                 });
                 if (response.data.success) {
                     adminCache.invalidate('admin_to_review');
+                    keepFocus(`course-${requestId}`);
                     setCourseRequests(prev => prev.filter(r => r.id !== requestId));
                 }
             } else {
@@ -597,6 +616,7 @@ const ToReview = () => {
                 const response = await client.post(`/api/course-requests/${requestId}/reject`);
                 if (response.data.success) {
                     
+                    keepFocus(`course-${requestId}`);
                     setCourseRequests(prev => prev.filter(r => r.id !== requestId));
                 }
             }
@@ -613,12 +633,14 @@ const ToReview = () => {
             const response = await client.post(`/api/admin/parent-messages/${msgId}/resolve`);
             if (response.data?.status === 'success' || response.data?.message) {
                 toast.success('Parent message marked as resolved.');
+                keepFocus(`parent-msg-${msgId}`);
                 setParentMessages(prev => prev.filter(m => m.id !== msgId));
                 adminCache.invalidate('admin_to_review');
             }
         } catch (error) {
             if (error.response?.status === 404) {
                 // Message no longer exists (already resolved or deleted) - drop the stale card.
+                keepFocus(`parent-msg-${msgId}`);
                 setParentMessages(prev => prev.filter(m => m.id !== msgId));
                 adminCache.invalidate('admin_to_review');
             }
@@ -705,7 +727,7 @@ const ToReview = () => {
         const primaryModel = primaryModelFile(files);
         const { missingCode, missingModel, missingVideo } = projectIssues(p);
         return (
-            <div className="review-card project-review-card" key={p.key}>
+            <div className="review-card project-review-card" key={p.key} data-focus-key={p.key}>
                 <div className="review-card-header">
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                         <div className="card-badge badge-project">
@@ -743,7 +765,7 @@ const ToReview = () => {
                             <div className="project-thumbnail-icon">
                                 <SmartImage 
                                     src={formatStaticUrl(p.image_url)} 
-                                    alt="Preview" 
+                                    alt="" // the heading beside it names the project
                                     className="review-preview-img" 
                                     fallbackType="project"
                                 />
@@ -838,7 +860,9 @@ const ToReview = () => {
                     {p.code_snippet && (
                         <div className="collapsible-code">
                             <button 
+                                type="button"
                                 className="code-toggle-btn"
+                                aria-expanded={!!isExpanded}
                                 onClick={() => setExpandedSections(prev => ({ ...prev, [p.id]: !isExpanded }))}
                             >
                                 <span>Code Snippet</span>
@@ -858,7 +882,9 @@ const ToReview = () => {
                     {p.video_transcript && (
                         <div className="collapsible-code">
                             <button 
+                                type="button"
                                 className="code-toggle-btn"
+                                aria-expanded={!!expandedSections[`transcript-${p.id}`]}
                                 onClick={() => setExpandedSections(prev => ({ ...prev, [`transcript-${p.id}`]: !prev[`transcript-${p.id}`] }))}
                             >
                                 <span>Video Transcript</span>
@@ -890,9 +916,9 @@ const ToReview = () => {
                                     type="button"
                                     className="btn-generate-comment"
                                     onClick={() => handleGenerateComment(p.id)}
-                                    disabled={generatingCommentId === p.id}
+                                    disabled={generatingIds.has(p.id)}
                                 >
-                                    <Sparkles size={13} aria-hidden="true" /> <span className="btn-label">{generatingCommentId === p.id ? 'Generating...' : 'Generate comment'}</span>
+                                    <Sparkles size={13} aria-hidden="true" /> <span className="btn-label">{generatingIds.has(p.id) ? 'Generating...' : 'Generate comment'}</span>
                                 </button>
                             </div>
                             <div className="input-with-icon">
@@ -902,6 +928,8 @@ const ToReview = () => {
                                     type="text" 
                                     placeholder="Good job! Your project looks great..." 
                                     value={projectComments[p.id] || ''}
+                                    // The generated comment replaces the field, so nothing typed meanwhile is lost
+                                    readOnly={generatingIds.has(p.id)}
                                     onChange={(e) => setProjectComments(prev => ({ ...prev, [p.id]: e.target.value }))}
                                 />
                             </div>
@@ -959,7 +987,7 @@ const ToReview = () => {
 
     const renderCertificateCard = (c) => {
         return (
-            <div className="review-card certificate-review-card" key={c.key}>
+            <div className="review-card certificate-review-card" key={c.key} data-focus-key={c.key}>
                 <div className="review-card-header">
                     <div className="card-badge badge-certificate">
                         <Award size={14} /> Certificate
@@ -1062,7 +1090,7 @@ const ToReview = () => {
             setSelectedUsers(next);
         };
         return (
-            <div className={`review-card user-review-card ${isSelected ? 'selected' : ''}`} key={u.key}>
+            <div className={`review-card user-review-card ${isSelected ? 'selected' : ''}`} key={u.key} data-focus-key={u.key}>
                 <div className="review-card-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                         <input type="checkbox" checked={isSelected} onChange={toggleSelect} aria-label={`Select account signup for @${u.username}`} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
@@ -1101,14 +1129,14 @@ const ToReview = () => {
                         <button 
                             className="btn-reject"
                             onClick={() => handleUserApproval(u.id, 'reject')}
-                            disabled={isProcessing === `user-${u.id}`}
+                            disabled={isProcessing === `user-${u.id}` || bulkRunning === 'bulk-user'}
                         >
                             <XCircle size={16} /> Reject & Delete
                         </button>
                         <button 
                             className="btn-approve"
                             onClick={() => handleUserApproval(u.id, 'approve')}
-                            disabled={isProcessing === `user-${u.id}`}
+                            disabled={isProcessing === `user-${u.id}` || bulkRunning === 'bulk-user'}
                         >
                             <CheckCircle size={16} /> {isProcessing === `user-${u.id}` ? 'Approving...' : 'Approve Account'}
                         </button>
@@ -1127,7 +1155,7 @@ const ToReview = () => {
             setSelectedTrades(next);
         };
         return (
-            <div className={`review-card trade-review-card ${isSelected ? 'selected' : ''}`} key={t.key}>
+            <div className={`review-card trade-review-card ${isSelected ? 'selected' : ''}`} key={t.key} data-focus-key={t.key}>
                 <div className="review-card-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                         <input type="checkbox" checked={isSelected} onChange={toggleSelect} aria-label={`Select duck trade from @${t.username}`} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
@@ -1182,14 +1210,14 @@ const ToReview = () => {
                         <button 
                             className="btn-reject"
                             onClick={() => handleTradeApproval(t.id, 'reject')}
-                            disabled={isProcessing === `trade-${t.id}`}
+                            disabled={isProcessing === `trade-${t.id}` || bulkRunning === 'bulk-trade'}
                         >
                             <XCircle size={16} /> Reject Trade
                         </button>
                         <button 
                             className="btn-approve"
                             onClick={() => handleTradeApproval(t.id, 'approve')}
-                            disabled={isProcessing === `trade-${t.id}`}
+                            disabled={isProcessing === `trade-${t.id}` || bulkRunning === 'bulk-trade'}
                         >
                             <CheckCircle size={16} /> {isProcessing === `trade-${t.id}` ? 'Processing...' : 'Approve Trade'}
                         </button>
@@ -1202,7 +1230,7 @@ const ToReview = () => {
 
     const renderCourseCard = (c) => {
         return (
-            <div className="review-card course-review-card" key={c.key}>
+            <div className="review-card course-review-card" key={c.key} data-focus-key={c.key}>
                 <div className="review-card-header">
                     <div className="card-badge badge-course">
                         <CalendarCheck size={14} /> Course Request
@@ -1295,7 +1323,7 @@ const ToReview = () => {
 
     const renderParentMessageCard = (m) => {
         return (
-            <div className="review-card parent-message-review-card" key={m.key} data-testid={`parent-message-${m.id}`}>
+            <div className="review-card parent-message-review-card" key={m.key} data-focus-key={m.key} data-testid={`parent-message-${m.id}`}>
                 <div className="review-card-header">
                     <div className="card-badge badge-parent-message">
                         <MessageSquare size={14} /> Parent Message
@@ -1404,13 +1432,15 @@ const ToReview = () => {
 
             <div className="review-dashboard-layout">
                 {/* Left Tabs */}
-                <div className="review-tabs-pane">
+                <div className="review-tabs-pane" ref={queueTabsRef}>
                     {tabs.map(tab => {
                         const Icon = tab.icon;
                         const active = activeTab === tab.id;
                         return (
                             <button
                                 key={tab.id}
+                                type="button"
+                                aria-pressed={active}
                                 className={`review-tab-item ${active ? 'active' : ''}`}
                                 onClick={() => setActiveTab(tab.id)}
                             >
@@ -1429,7 +1459,7 @@ const ToReview = () => {
                 </div>
 
                 {/* Right Items feed */}
-                <div className="review-content-pane">
+                <div className="review-content-pane" ref={feedRef}>
                     {activeTab === 'certificates' && displayItems.length > 0 && (
                         <div className="bulk-actions-bar" style={{ display: 'flex', gap: '12px', marginBottom: '16px', justifyContent: 'flex-end' }}>
                             <button
@@ -1465,10 +1495,10 @@ const ToReview = () => {
                                 <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>Select All ({selectedUserIds.length})</span>
                             </label>
                             <div style={{ display: 'flex', gap: '8px' }}>
-                                <button className="btn-reject" onClick={() => handleBulkUserApproval('reject')} disabled={selectedUserIds.length === 0 || isProcessing === 'bulk-user'}>
+                                <button className="btn-reject" onClick={() => handleBulkUserApproval('reject')} disabled={selectedUserIds.length === 0 || bulkRunning !== null}>
                                     <XCircle size={16} /> Reject Selected
                                 </button>
-                                <button className="btn-approve" onClick={() => handleBulkUserApproval('approve')} disabled={selectedUserIds.length === 0 || isProcessing === 'bulk-user'}>
+                                <button className="btn-approve" onClick={() => handleBulkUserApproval('approve')} disabled={selectedUserIds.length === 0 || bulkRunning !== null}>
                                     <CheckCircle size={16} /> Approve Selected
                                 </button>
                             </div>
@@ -1490,10 +1520,10 @@ const ToReview = () => {
                                 <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>Select All ({selectedTradeIds.length})</span>
                             </label>
                             <div style={{ display: 'flex', gap: '8px' }}>
-                                <button className="btn-reject" onClick={() => handleBulkTradeApproval('reject')} disabled={selectedTradeIds.length === 0 || isProcessing === 'bulk-trade'}>
+                                <button className="btn-reject" onClick={() => handleBulkTradeApproval('reject')} disabled={selectedTradeIds.length === 0 || bulkRunning !== null}>
                                     <XCircle size={16} /> Reject Selected
                                 </button>
-                                <button className="btn-approve" onClick={() => handleBulkTradeApproval('approve')} disabled={selectedTradeIds.length === 0 || isProcessing === 'bulk-trade'}>
+                                <button className="btn-approve" onClick={() => handleBulkTradeApproval('approve')} disabled={selectedTradeIds.length === 0 || bulkRunning !== null}>
                                     <CheckCircle size={16} /> Approve Selected
                                 </button>
                             </div>

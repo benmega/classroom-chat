@@ -208,6 +208,20 @@ describe('ToReview Component', () => {
     expect(screen.getByText('Cert 1')).toBeInTheDocument();
   });
 
+  it('marks the selected queue tab as pressed', async () => {
+    client.get.mockResolvedValue({ data: { data: {} } });
+    render(<ToReview />);
+    const all = await screen.findByRole('button', { name: /All Items/ });
+    const trades = screen.getByRole('button', { name: /Duck Trades/ });
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(trades).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(trades);
+
+    expect(trades).toHaveAttribute('aria-pressed', 'true');
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('renders resubmitted badge and previous feedback for resubmitted project', async () => {
     client.get.mockImplementation((url) => {
       if (url.includes('projects')) {
@@ -439,6 +453,33 @@ describe('ToReview Component', () => {
 
     beforeEach(() => {
       client.post.mockReset();
+    });
+
+    describe('keyboard focus', () => {
+      const twoProjects = [
+        ...projects,
+        { id: 12, name: 'Maze', submitted_at: '2023-01-02', user_nickname: 'Ben', user_username: 'ben' },
+      ];
+      const approveFirst = () => {
+        const [button] = screen.getAllByRole('button', { name: /Approve Project/ });
+        fireEvent.change(screen.getAllByLabelText(/Teacher Feedback/)[0], { target: { value: 'Nice' } });
+        button.focus();
+        fireEvent.click(button);
+      };
+
+      it('moves focus into the next card, then to the queue tab, as projects are approved', async () => {
+        await loadItems({ projects: twoProjects }, 'Projects');
+        client.post.mockResolvedValue({ data: { status: 'success' } });
+
+        approveFirst();
+        await waitFor(() => expect(screen.queryByText('Space Game')).not.toBeInTheDocument());
+        const card = screen.getByText('Maze').closest('.review-card');
+        expect(card).toContainElement(document.activeElement);
+        expect(document.activeElement).not.toBe(document.body);
+
+        approveFirst();
+        await waitFor(() => expect(screen.getByRole('button', { name: /^Projects/ })).toHaveFocus());
+      });
     });
 
     describe('duck trades', () => {
@@ -791,6 +832,52 @@ describe('ToReview Component', () => {
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Admin access required'));
         expect(screen.getByText('@ann')).toBeInTheDocument();
+      });
+    });
+
+    describe('overlapping actions', () => {
+      const pendingReply = () => {
+        let finish;
+        const promise = new Promise((resolve) => { finish = resolve; });
+        return { promise, finish: (data) => finish({ data }) };
+      };
+
+      it('keeps each project generating until its own reply, with its field read-only', async () => {
+        await loadItems({ projects: [...projects, { ...projects[0], id: 12, name: 'Maze' }] });
+        const first = pendingReply();
+        const second = pendingReply();
+        client.post.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        const [one, two] = screen.getAllByRole('button', { name: /Generate comment/ });
+        const fields = screen.getAllByLabelText(/Teacher Feedback/);
+
+        fireEvent.click(one);
+        fireEvent.click(two);
+        first.finish({ data: { comment: 'Nice.' } });
+
+        await waitFor(() => expect(one).toBeEnabled());
+        expect(two).toBeDisabled();
+        expect(fields[0]).not.toHaveAttribute('readonly');
+        expect(fields[1]).toHaveAttribute('readonly');
+        second.finish({ data: { comment: 'Good.' } });
+        await waitFor(() => expect(two).toBeEnabled());
+      });
+
+      it('keeps the bulk buttons and trade cards locked until the bulk run ends', async () => {
+        await loadItems({ trades }, 'Duck Trades');
+        const first = pendingReply();
+        const second = pendingReply();
+        client.post.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        fireEvent.click(screen.getByText(/Select All/).previousSibling);
+        fireEvent.click(screen.getByRole('button', { name: /Approve Selected/ }));
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
+
+        for (const button of screen.getAllByRole('button', { name: /(Approve|Reject) (Trade|Selected)/ })) {
+          expect(button).toBeDisabled();
+        }
+
+        first.finish({ status: 'success' });
+        second.finish({ status: 'success' });
+        await waitFor(() => expect(screen.queryByText('@eli')).not.toBeInTheDocument());
       });
     });
 
@@ -1510,6 +1597,18 @@ describe('ToReview Component', () => {
         fireEvent.click(toggle);
         expect(screen.queryByText('Welcome to my robot')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Files (1)' })).toHaveAttribute('aria-expanded', 'false');
+      });
+
+      it.each(['Code Snippet', 'Video Transcript'])('says whether the %s is open', async (name) => {
+        await loadProjects(makeProject({ code_snippet: 'x = 1', video_transcript: 'Welcome to my robot' }));
+        const toggle = screen.getByRole('button', { name });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
       });
 
       describe('copy buttons', () => {

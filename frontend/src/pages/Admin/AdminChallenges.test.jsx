@@ -67,7 +67,7 @@ describe('AdminChallenges', () => {
     });
 
     it('deletes a challenge after confirmation and reloads the list', async () => {
-        client.delete.mockResolvedValueOnce({ data: { message: 'Challenge deleted.' } });
+        client.delete.mockResolvedValueOnce({ data: { data: { message: 'Challenge deleted.' } } });
         await openCourse();
         const loadsBefore = client.get.mock.calls.filter(([url]) => url.includes('all_grouped')).length;
 
@@ -166,7 +166,7 @@ describe('AdminChallenges', () => {
     });
 
     it('sends no sequence for a challenge added without one', async () => {
-        client.post.mockResolvedValueOnce({ data: { message: 'Challenge added.' } });
+        client.post.mockResolvedValueOnce({ data: { data: { message: 'Challenge added.' } } });
         await openCourse();
 
         fireEvent.click(screen.getByRole('button', { name: /Add Challenge/ }));
@@ -249,7 +249,7 @@ describe('AdminChallenges', () => {
 
     describe('fractional values', () => {
         it('accepts a fractional value in the challenge form and sends it on', async () => {
-            client.post.mockResolvedValueOnce({ data: { message: 'Challenge added.' } });
+            client.post.mockResolvedValueOnce({ data: { data: { message: 'Challenge added.' } } });
             await openCourse();
 
             fireEvent.click(screen.getByRole('button', { name: /Add Challenge/ }));
@@ -267,19 +267,19 @@ describe('AdminChallenges', () => {
         });
 
         it('shows why the server turned down a row of an imported CSV', async () => {
-            client.post.mockResolvedValueOnce({ data: { status: 'success', data: { message: 'Skipped 1.', errors: ['Unknown course: cs9 (challenge: Lost)'] } } });
+            client.post.mockResolvedValueOnce({ data: { status: 'success', data: { message: 'Skipped 1.', skipped: 1, errors: ['Unknown course: cs9 (challenge: Lost)'] } } });
             await openCourse();
             fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
 
             fireEvent.change(document.getElementById('csv-upload'), { target: { files: [new File(['name,slug,course_id\nLost,lost,cs9\n'], 'levels.csv', { type: 'text/csv' })] } });
             fireEvent.click(await screen.findByRole('button', { name: 'Import 1 Challenges' }));
 
-            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Unknown course: cs9 (challenge: Lost)'));
-            expect(toast.success).toHaveBeenCalledWith('Skipped 1.');
+            expect(await screen.findByText('Unknown course: cs9 (challenge: Lost)')).toBeInTheDocument();
+            expect(screen.getByText('Skipped 1.')).toBeInTheDocument();
         });
 
         it('keeps the fractional part of values in an imported CSV', async () => {
-            client.post.mockResolvedValueOnce({ data: { message: 'Challenges imported.' } });
+            client.post.mockResolvedValueOnce({ data: { data: { message: 'Challenges imported.', added: 4, skipped: 0, errors: [] } } });
             await openCourse();
             fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
             const csv = 'name,slug,course_id,value\nHalf Way,half-way,cs1,1.5\nWhole,whole,cs1,2\nBlank,blank,cs1,\nWords,words,cs1,lots\n';
@@ -291,6 +291,20 @@ describe('AdminChallenges', () => {
             const { challenges } = client.post.mock.calls[0][1];
             expect(challenges.map((c) => [c.slug, c.value])).toEqual([['half-way', 1.5], ['whole', 2], ['blank', 1], ['words', 1]]);
         });
+    });
+
+    it('stays open with the skipped count and row errors of a bulk import', async () => {
+        const message = 'Successfully added 1 challenges. Skipped 2 existing or invalid entries.';
+        client.post.mockResolvedValueOnce({ data: { status: 'success', data: { message, added: 1, skipped: 2, errors: ['Invalid value for challenge: Words'] } } });
+        await openCourse();
+        fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
+        fireEvent.change(document.getElementById('csv-upload'), { target: { files: [new File(['name,slug,course_id\nHalf Way,half-way,cs1\n'], 'levels.csv', { type: 'text/csv' })] } });
+        fireEvent.click(await screen.findByRole('button', { name: 'Import 1 Challenges' }));
+
+        expect(await screen.findByText(message)).toBeInTheDocument();
+        expect(screen.getByText('Invalid value for challenge: Words')).toBeInTheDocument();
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Close', exact: true })).toBeInTheDocument();
     });
 
     it('drops the rows of an earlier file when a later file has no valid challenges', async () => {
@@ -336,7 +350,7 @@ describe('AdminChallenges', () => {
             ['Space', ' '],
         ])('deletes, rather than opening the editor, when %s is pressed on the delete button', async (_label, key) => {
             const user = userEvent.setup();
-            client.delete.mockResolvedValueOnce({ data: { message: 'Challenge deleted.' } });
+            client.delete.mockResolvedValueOnce({ data: { data: { message: 'Challenge deleted.' } } });
             await openCourse();
 
             screen.getByRole('button', { name: 'Delete challenge Loops' }).focus();
@@ -369,6 +383,80 @@ describe('AdminChallenges', () => {
             fireEvent.click(document.querySelector('.drag-handle'));
 
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+    });
+
+    it.each([
+        ['Medium', 'Medium'],
+        ['HARD', 'Hard'],
+        ['expert', 'expert'],
+    ])('shows a stored difficulty of %s and saves it unchanged', async (stored, shown) => {
+        const get = client.get.getMockImplementation();
+        client.get.mockImplementation((url) => (url.includes('all_grouped')
+            ? Promise.resolve({ data: { data: { challenges: { cs1: [{ id: 1, name: 'Loops', slug: 'loops', course_id: 'cs1', value: 2, difficulty: stored }] } } } })
+            : get(url)));
+        client.put.mockResolvedValueOnce({ data: {} });
+        await openCourse();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Loops' }));
+        const select = screen.getByLabelText('Difficulty');
+        expect(select).toHaveDisplayValue(shown);
+        fireEvent.submit(select.closest('form'));
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/challenges/edit/1', expect.objectContaining({ difficulty: stored })));
+    });
+
+    const serve = (list) => {
+        const get = client.get.getMockImplementation();
+        client.get.mockImplementation((url) => (url.includes('all_grouped')
+            ? Promise.resolve({ data: { data: { challenges: { cs1: list } } } })
+            : get(url)));
+    };
+
+    it('shows the stored sequence rather than the position in the list', async () => {
+        serve([{ ...challenges[0], sequence: 10 }, { ...challenges[1], sequence: null }]);
+        await openCourse();
+
+        const meta = [...document.querySelectorAll('.challenge-list-meta')].map((m) => m.textContent);
+        expect(meta[0]).toContain('Seq: 10 ');
+        expect(meta[1]).toContain('Seq: \u2014 ');
+    });
+
+    it.each([0.5, 0])('saves an edit of a challenge worth %s without changing its value', async (stored) => {
+        serve([{ id: 1, name: 'Loops', slug: 'loops', course_id: 'cs1', value: stored }]);
+        client.put.mockResolvedValueOnce({ data: {} });
+        await openCourse();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Loops' }));
+        const value = screen.getByLabelText('Value');
+        expect(value).toHaveValue(stored);
+        expect(value).toBeValid();
+        fireEvent.submit(value.closest('form'));
+
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/admin/challenges/edit/1', expect.objectContaining({ value: String(stored) })));
+    });
+
+    describe('a file with bad rows', () => {
+        const upload = async (csv) => {
+            await openCourse();
+            fireEvent.click(screen.getByRole('button', { name: /Bulk Import/ }));
+            fireEvent.change(document.getElementById('csv-upload'), { target: { files: [new File([csv], 'levels.csv', { type: 'text/csv' })] } });
+        };
+
+        it('says which rows lack a name, slug or course ID, counting blank lines', async () => {
+            await upload('name,slug,course_id\n\nHalf Way,half-way,cs1\n,no-name,cs1\nNo Course,no-course,\n');
+
+            expect(await screen.findByText('2 rows skipped: no name, slug or course ID')).toBeInTheDocument();
+            expect(screen.getByRole('list', { name: 'Rejected rows' })).toHaveTextContent('Row 4Row 5');
+            expect(screen.getByRole('button', { name: 'Import 1 Challenges' })).toBeInTheDocument();
+        });
+
+        it('imports nothing when an unquoted comma shifts a row', async () => {
+            await upload('name,slug,course_id,value\nHalf Way,half-way,cs1,1\nLoops, again,loops,cs1,1\n');
+
+            expect(await screen.findByText('File not imported')).toBeInTheDocument();
+            expect(screen.getByRole('list', { name: 'Rejected rows' })).toHaveTextContent('Row 3: more cells than the header');
+            expect(screen.queryByRole('button', { name: /Import \d+ Challenges/ })).not.toBeInTheDocument();
         });
     });
 });
