@@ -13,7 +13,7 @@ Use `bug`, `enhancement`, `documentation`, plus optional `priority:critical|high
 | `test-ui-desktop`, `test-ui-mobile` | Audit the UI at one viewport class, file each bug as an issue |
 | `extract-issues` | Turn a review transcript into issues |
 | `solve-issue` | Locate, fix and close one open issue |
-| `solve-all-issues` | Run `solve-issue` across all open issues |
+| `solve-all-issues` | Run `solve-issue` across the open issues, listing those that need an owner decision |
 | `login`, `login_automation` | Sign in as admin, student or parent (dev-login); the second holds the role map and form selectors |
 | `cleanup-code`, `cleanup-comments`, `remove-dead-code` | Tech debt, stale comments, unreferenced code |
 | `git-review` | Post-mortem analysis of recently merged branches |
@@ -31,5 +31,5 @@ Use `bug`, `enhancement`, `documentation`, plus optional `priority:critical|high
 
 1. Pick an issue with `gh issue list --state open` (oldest or highest priority); read it with `gh issue view <number>`.
 2. Fix it in `frontend` or `backend` and verify (pytest, vitest, UI check).
-3. Open a PR whose body contains `Fixes #<number>`; the issue closes on merge. Comment the root cause and changed files (`gh issue comment <number> --body-file notes.md`).
+3. Open a PR whose body contains `Fixes #<number>`; the issue closes when the change reaches `main`, the default branch. Comment the root cause and changed files (`gh issue comment <number> --body-file notes.md`).
 4. File a new issue for any remaining work and link it from the original.

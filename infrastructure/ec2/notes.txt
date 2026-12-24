@@ -1,2 +1,0 @@
-how to ssh in
-ssh -i ~/.ssh/<your-key>.pem -L 8000:localhost:8000 ubuntu@api-blossom.benmega.com
