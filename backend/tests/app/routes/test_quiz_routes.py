@@ -237,6 +237,29 @@ def test_start_resumes_the_attempt_in_progress(client, student, quiz):
     assert QuizAttempt.query.count() == 1
 
 
+def test_an_attempt_can_go_on_after_a_question_or_an_option_was_removed(client, student, quiz):
+    login(client, student)
+    attempt_id = data(start(client))["attempt"]["id"]
+    client.patch(
+        f"/api/quizzes/attempts/{attempt_id}",
+        json={"answers": {"1": "A", "2": "D", "3": "B"}, "flagged": [1, 3]},
+    )
+    QuizQuestion.query.filter_by(quiz_id=quiz.id, number=3).delete()
+    question = QuizQuestion.query.filter_by(quiz_id=quiz.id, number=2).one()
+    question.options = {letter: question.options[letter] for letter in "ABC"}
+    db.session.commit()
+
+    attempt = data(start(client))["attempt"]
+
+    assert attempt["answers"] == {"1": "A"}
+    assert attempt["flagged"] == [1]
+    # What the browser was given, it sends back whole
+    progress = {"answers": attempt["answers"], "flagged": attempt["flagged"]}
+    saved = client.patch(f"/api/quizzes/attempts/{attempt_id}", json=progress)
+    submitted = client.post(f"/api/quizzes/attempts/{attempt_id}/submit", json=progress)
+    assert (saved.status_code, submitted.status_code) == (200, 200)
+
+
 def test_start_sets_a_deadline_with_a_time_limit(client, student):
     make_quiz(time_limit_minutes=10)
     login(client, student)
@@ -1377,6 +1400,7 @@ def test_assigning_nobody_opens_the_quiz_to_everyone_again(client, admin, studen
         {"student_ids": ["1"]},
         {"student_ids": [1.5]},
         {"student_ids": [True]},
+        {"student_ids": [10**30]},
         {"student_ids": None},
     ],
 )

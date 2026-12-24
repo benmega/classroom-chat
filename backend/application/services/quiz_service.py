@@ -486,6 +486,9 @@ def serialize_question(question):
 def serialize_state(attempt, questions):
     """AttemptState: an attempt in progress, for its owner."""
     quiz = attempt.quiz
+    # The browser sends answers and flags back whole, and a save that names a question or
+    # an option the seed has removed since is refused: leave those out
+    options = {str(question.number): question.options or {} for question in questions}
     return {
         "id": attempt.id,
         "status": "in_progress",
@@ -499,8 +502,12 @@ def serialize_state(attempt, questions):
         # The browser counts down deadline - server_now, so a wrong device clock does not count
         "server_now": to_utc_iso(utcnow_naive()),
         "elapsed_seconds": attempt.elapsed_seconds or 0,
-        "answers": dict(attempt.answers or {}),
-        "flagged": list(attempt.flagged or []),
+        "answers": {
+            number: letter
+            for number, letter in (attempt.answers or {}).items()
+            if letter in options.get(number, {})
+        },
+        "flagged": [number for number in attempt.flagged or [] if str(number) in options],
         "questions": [serialize_question(question) for question in questions],
     }
 
