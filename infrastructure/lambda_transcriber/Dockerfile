@@ -1,7 +1,7 @@
 # Static ffmpeg build, pinned by digest: Docker refuses any content that does not match it
 FROM mwader/static-ffmpeg:9.1@sha256:dd09509d8c2152bfa601c8c20e3dd166bde906d37951b9f7e8bbd922267f5ac9 AS ffmpeg
 
-FROM public.ecr.aws/lambda/python:3.12
+FROM public.ecr.aws/lambda/python:3.15
 
 # 1. FFmpeg
 COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
