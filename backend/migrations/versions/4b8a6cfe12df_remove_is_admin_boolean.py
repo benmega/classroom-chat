@@ -34,3 +34,4 @@ def downgrade():
     with op.batch_alter_table('users', schema=None) as batch_op:
         batch_op.add_column(sa.Column('is_admin', sa.BOOLEAN(), server_default=sa.text('0'), nullable=True))
     # ### end Alembic commands ###
+    op.execute("UPDATE users SET is_admin = 1 WHERE role = 'admin'")

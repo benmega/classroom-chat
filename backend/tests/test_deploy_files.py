@@ -5,7 +5,11 @@ or in GitHub Actions, so CI cannot execute them. These checks read them as text
 and pin the properties that have gone wrong before.
 """
 
+import os
 import re
+import shutil
+import subprocess
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -13,9 +17,11 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_SH = REPO_ROOT / "deploy.sh"
 DEPLOY_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy.yml"
+FRONTEND_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-frontend.yml"
 GUNICORN_UNIT = REPO_ROOT / "infrastructure" / "ec2" / "gunicorn-benmega.service"
 NGINX_DIR = REPO_ROOT / "infrastructure" / "nginx"
 NGINX_API_CONF = NGINX_DIR / "api-blossom.benmega.com.conf"
+TRANSCRIBER_DIR = REPO_ROOT / "infrastructure" / "lambda_transcriber"
 
 pytestmark = pytest.mark.skipif(
     not DEPLOY_SH.exists(), reason="repository deploy files are not present"
@@ -184,6 +190,42 @@ def test_deploy_sh_health_gate_treats_an_http_error_as_a_failure():
     assert 'rollback "Health check failed"' in gate
 
 
+def test_deploy_sh_finishes_the_release_and_then_fails_when_the_dns_update_fails():
+    """Stopping at the DNS step would leave new code on disk under the old service."""
+    script = _text(DEPLOY_SH)
+
+    update = script.index('run "$HOME/update-dns.sh" || DNS_FAILED=1')
+    health_gate = script.index("until curl")
+    report = script.index('if [[ "$DNS_FAILED" -ne 0 ]]; then')
+
+    assert update < health_gate < report
+    assert re.search(r"^\s+exit 1$", script[report : script.index("Deploy successful")], re.MULTILINE)
+
+
+@pytest.mark.parametrize("record_change_fails", [False, True])
+def test_update_dns_moves_the_health_check_only_after_the_record(tmp_path, record_change_fails):
+    bash = shutil.which("bash")
+    # Windows' System32 bash.exe starts WSL, which does not see this directory the same way.
+    if bash is None or "system32" in bash.lower():
+        pytest.skip("a POSIX bash is needed to run the script")
+    script = _text(REPO_ROOT / "infrastructure" / "update-dns.sh")
+    script = script.replace("/usr/local/bin/aws", "aws").replace("/tmp/", "./")
+    stubs = (
+        "curl() { echo 192.0.2.1; }\n"
+        f'aws() {{ echo "$2" >> calls; [ "$2" != change-resource-record-sets ] || return {int(record_change_fails)}; }}\n'
+    )
+
+    result = subprocess.run([bash, "-c", stubs + script], cwd=tmp_path, check=False)
+
+    calls = (tmp_path / "calls").read_text(encoding="utf-8").split()
+    if record_change_fails:
+        assert result.returncode != 0
+        assert calls == ["change-resource-record-sets"]
+    else:
+        assert result.returncode == 0
+        assert calls == ["change-resource-record-sets", "update-health-check"]
+
+
 @pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
 def test_deploy_workflow_restricts_the_env_file_before_writing_secrets():
     """backend/.env holds the production secrets: owner-only, set before they are written."""
@@ -194,6 +236,51 @@ def test_deploy_workflow_restricts_the_env_file_before_writing_secrets():
 
     assert restrict < write
     assert '> "$APP_DIR/backend/.env"' not in workflow
+
+
+def _ssh_script():
+    """The shell script deploy.yml runs on the server."""
+    block = _text(DEPLOY_WORKFLOW).split("          script: |\n", 1)[1]
+    return textwrap.dedent(block)
+
+
+@pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
+def test_deploy_workflow_never_splices_a_secret_into_the_script():
+    """A quote in a spliced secret breaks the script or silently changes the value."""
+    workflow = _text(DEPLOY_WORKFLOW)
+    passed = re.search(r"^          envs: (\S+)$", workflow, re.M).group(1).split(",")
+    declared = re.findall(r"^          (DEPLOY_SHA|DOTENV_\w+): \$\{\{", workflow, re.M)
+
+    assert "${{" not in _ssh_script()
+    assert passed == declared
+
+
+@pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
+def test_deploy_workflow_deploys_only_the_tested_commit():
+    script = _ssh_script()
+
+    check = script.index('"$(git rev-parse origin/deploy)" != "$DEPLOY_SHA"')
+    assert script.index("git fetch origin") < check < script.index("git reset --hard origin/deploy")
+    assert "DEPLOY_SHA: ${{ github.sha }}" in _text(DEPLOY_WORKFLOW)
+
+
+@pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
+def test_deploy_workflow_writes_secrets_verbatim_and_leaves_empty_ones_out(tmp_path):
+    bash = shutil.which("bash")
+    # Windows' System32 bash.exe starts WSL, which does not take these variables.
+    if bash is None or "system32" in bash.lower():
+        pytest.skip("a POSIX bash is needed to run the workflow's shell")
+    script = _ssh_script()
+    block = script[script.index('ENV_FILE="$APP_DIR/backend/.env"') : script.index("# Execute the deployment script")]
+    (tmp_path / "backend").mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DOTENV_")}
+    env.update(DOTENV_SECRET_KEY="a'b'c $(x) `y` \"z\"", DOTENV_ADMIN_PASSWORD="it's", DOTENV_SES_SENDER_EMAIL="")
+
+    subprocess.run([bash, "-e", "-c", f"APP_DIR=.\n{block}"], cwd=tmp_path, env=env, check=True)
+
+    written = (tmp_path / "backend" / ".env").read_text(encoding="utf-8").splitlines()
+    assert written[0] == "FLASK_ENV=production"
+    assert written[2:] == ["SECRET_KEY=a'b'c $(x) `y` \"z\"", "ADMIN_PASSWORD=it's"]
 
 
 @pytest.mark.skipif(not NGINX_API_CONF.exists(), reason="nginx config is not present")
@@ -236,3 +323,62 @@ def test_nginx_proxies_exactly_the_url_prefixes_the_app_serves(app):
     served -= {"", "<path:path>", "static", "dev-login"}
 
     assert proxied == served
+
+
+@pytest.mark.skipif(not FRONTEND_WORKFLOW.exists(), reason="frontend deploy workflow is not present")
+def test_frontend_deploy_deletes_old_files_only_after_the_invalidation():
+    """A cached index.html still loads the previous build's chunks until CloudFront forgets it."""
+    workflow = _text(FRONTEND_WORKFLOW)
+
+    upload = workflow.index("aws s3 sync")
+    index = workflow.index("index.html --cache-control no-cache")
+    invalidate = workflow.index("create-invalidation")
+    wait = workflow.index("wait invalidation-completed")
+    delete = workflow.index("--delete")
+
+    assert upload < index < invalidate < wait < delete
+    assert workflow.count("--delete") == 1
+
+
+def test_the_parent_user_pool_survives_a_stack_delete_or_replacement():
+    """The pool holds every parent account, and CloudFormation deletes a resource by default."""
+    template = _text(REPO_ROOT / "infrastructure" / "cognito.yml")
+    pool = template[template.index("  UserPool:\n") : template.index("  UserPoolClient:\n")]
+
+    assert "\n    DeletionPolicy: Retain\n" in pool
+    assert "\n    UpdateReplacePolicy: Retain\n" in pool
+    assert "\n      DeletionProtection: ACTIVE\n" in pool
+
+
+@pytest.mark.parametrize("folder_exists", [False, True])
+def test_preflight_image_check_fails_when_the_image_folder_is_missing(tmp_path, folder_exists):
+    powershell = shutil.which("pwsh") or shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("PowerShell is needed to run the preflight's image check")
+    script = _text(REPO_ROOT / "scripts" / "preflight.ps1")
+    check = script[script.index("$imageSizeIsFatal") : script.index("# END-TO-END TESTS")]
+    if folder_exists:
+        (tmp_path / "public" / "images").mkdir(parents=True)
+
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", f'$ErrorActionPreference = "Stop"\n{check}'],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (result.returncode == 0) == folder_exists
+    assert ("No image over 1 MB" in result.stdout) == folder_exists
+
+
+def test_the_transcriber_image_pins_what_it_downloads():
+    """ffmpeg by digest, torch and every requirement by exact version."""
+    dockerfile = _text(TRANSCRIBER_DIR / "Dockerfile")
+
+    assert re.search(r"^FROM mwader/static-ffmpeg:\S+@sha256:[0-9a-f]{64} AS ffmpeg$", dockerfile, re.MULTILINE)
+    assert "wget" not in dockerfile and "curl" not in dockerfile
+    assert re.search(r"pip install torch==[\d.]+ ", dockerfile)
+
+    requirements = _text(TRANSCRIBER_DIR / "requirements.txt").split()
+    assert requirements and all("==" in line for line in requirements)

@@ -1,4 +1,4 @@
-openai-whisper
-setuptools-rust
-boto3
-requests
+openai-whisper==20250625
+setuptools-rust==1.14.0
+boto3==1.45.7
+requests==2.34.2

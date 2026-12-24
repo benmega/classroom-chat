@@ -34,7 +34,7 @@ This workflow orchestrates the systematic resolution of multiple issues by prior
 6.  **Closing & Documentation**:
     - Ensure every resolved issue is referenced by `Fixes #N` in a commit or PR (or closed with `gh issue close`).
     - Verify that each resolved issue has a comment with a **Root Cause** analysis and a list of changed files.
-    - If a Knowledge Item (KI) was updated or created during the process, mention it in the final report.
+    - If a doc was updated during the process, mention it in the final report.
 
 7.  **Unified Reporting**:
     - Provide the user with a consolidated summary of all resolved issues.

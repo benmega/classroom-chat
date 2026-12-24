@@ -170,7 +170,7 @@ def create_pdf(users, output_path=DEFAULT_OUTPUT_PATH):
             row = 0
 
     c.save()
-    print(f"PDF generated successfully: {output_path}")
+    print(f"PDF generated successfully ({len(users)} cards): {output_path}")
 
 
 # =================================================
@@ -178,10 +178,14 @@ def create_pdf(users, output_path=DEFAULT_OUTPUT_PATH):
 # =================================================
 
 
+def _active_cutoff():
+    return date.today() - timedelta(days=ACTIVE_DAYS)
+
+
 def get_card_users():
     """Active, non-admin users with a profile slug (needs an app context)."""
     # last_daily_duck is a Date column holding the UTC day of the last award
-    cutoff = date.today() - timedelta(days=ACTIVE_DAYS)
+    cutoff = _active_cutoff()
 
     return User.query.filter(
         User.role != "admin",
@@ -195,7 +199,11 @@ def main(argv=None):
     args = parse_args(argv)
     app = create_app()
     with app.app_context():
-        create_pdf(get_card_users(), args.output)
+        users = get_card_users()
+        if not users:
+            # Exits 1 and leaves the previous PDF as it is
+            raise SystemExit(f"No student has had a daily duck since {_active_cutoff()}: no cards written.")
+        create_pdf(users, args.output)
 
 
 if __name__ == "__main__":

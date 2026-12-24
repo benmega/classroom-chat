@@ -559,7 +559,7 @@ def test_seed_command_missing_files(test_app):
 
 _LEVEL_CSV_HEADER = "name,slug,domain,course_id,description,difficulty,value\n"
 _INSTANCE_CSV_HEADER = "id,classroom_id,course_id\n"
-_COURSE_CSV_HEADER = "id,name,domain,description,default_challenge_value\n"
+_COURSE_CSV_HEADER = "id,name,domain,description\n"
 _ACHIEVEMENT_CSV_HEADER = "slug,name,description,type,requirement_value,reward,source\n"
 
 
@@ -570,11 +570,13 @@ def _run_seed(
     courses_csv=_COURSE_CSV_HEADER,
     achievements_csv=_ACHIEVEMENT_CSV_HEADER,
     overwrite=False,
+    exit_code=0,
 ):
     """Run `flask seed` with its seed files replaced by the given CSV text.
 
     The default for each file is a header with no rows. A file given as None is
     read from the repository as it is. ``overwrite`` passes ``--overwrite``.
+    ``exit_code`` is the status the command must end with.
     """
     from io import StringIO
 
@@ -596,7 +598,7 @@ def _run_seed(
         result = test_app.test_cli_runner().invoke(
             seed_command, ["--overwrite"] if overwrite else []
         )
-    assert result.exit_code == 0
+    assert result.exit_code == exit_code, result.output
     return result.output
 
 
@@ -797,6 +799,43 @@ def test_seed_command_skips_only_the_rows_the_database_rejects(test_app):
             slugs = {c.slug for c in Challenge.query.filter_by(course_id="course_1")}
             assert slugs == {"salazar-part-1", "crossing"}
             db.session.rollback()
+
+
+def test_seed_command_skips_only_the_unreadable_rows_and_still_fails(test_app):
+    csv_text = (
+        _LEVEL_CSV_HEADER
+        + "Alpha,alpha,www.ozaria.com,course_1,first,Easy,1\n"
+        + "Short,short\n"
+        + 'Comma,comma,www.ozaria.com,course_1,third,Easy,"1,5"\n'
+        + "Beta,beta,www.ozaria.com,course_1,second,Easy,2\n"
+    )
+
+    output = _run_seed(test_app, csv_text, exit_code=1)
+
+    assert "Skipping challenge on line 3: fewer cells than the header" in output
+    assert "Skipping challenge on line 4: could not convert string to float" in output
+    assert "Skipped 2 unreadable rows." in output
+    assert "Seeding failed: challenges." in output
+    with test_app.app_context():
+        assert {c.slug for c in Challenge.query.all()} >= {"alpha", "beta"}
+        assert Challenge.query.filter(Challenge.slug.in_(["short", "comma"])).count() == 0
+        db.session.rollback()
+
+
+def test_seed_command_reports_a_repeated_slug(test_app):
+    csv_text = (
+        _LEVEL_CSV_HEADER
+        + "Alpha,alpha,www.ozaria.com,course_1,first,Easy,1\n"
+        + "Other,alpha,www.ozaria.com,course_1,second,Easy,2\n"
+    )
+
+    output = _run_seed(test_app, csv_text)
+
+    assert "Skipping challenge on line 3: slug 'alpha' is already used on line 2." in output
+    assert "(0 unchanged). Skipped 1 rows with a repeated slug." in output
+    with test_app.app_context():
+        assert Challenge.query.filter_by(slug="alpha").one().name == "Alpha"
+        db.session.rollback()
 
 
 _SEED_V1_CSV = (
@@ -1000,7 +1039,6 @@ def test_seed_command_gives_a_new_database_its_courses_and_achievements(test_app
                 row["domain"],
                 row["description"],
             )
-            assert course.default_challenge_value == float(row["default_challenge_value"])
             assert course.is_active is True
 
         # Same order as the file, so a new database numbers them the same way
@@ -1038,7 +1076,6 @@ def test_seed_command_never_changes_an_existing_course_or_achievement(test_app):
                 domain="codecombat.com",
                 description="Edited",
                 is_active=False,
-                default_challenge_value=3,
             )
         )
         db.session.add(
@@ -1057,8 +1094,8 @@ def test_seed_command_never_changes_an_existing_course_or_achievement(test_app):
     output = _run_seed(
         test_app,
         courses_csv=_COURSE_CSV_HEADER
-        + "course_1,CS1,codecombat.com,No description provided.,0\n"
-        + "course_2,Chapter3,www.ozaria.com,,1.5\n",
+        + "course_1,CS1,codecombat.com,No description provided.\n"
+        + "course_2,Chapter3,www.ozaria.com,\n",
         achievements_csv=_ACHIEVEMENT_CSV_HEADER
         + "first-duck,First Duck,Earn your first duck,ducks,1,1,\n"
         + "duckling,Duckling,Earn 10 ducks,ducks,10,5,\n",
@@ -1068,18 +1105,16 @@ def test_seed_command_never_changes_an_existing_course_or_achievement(test_app):
     assert "Successfully inserted 1 new achievements (existing ones are left as they are)." in output
     with test_app.app_context():
         edited = db.session.get(Course, "course_1")
-        assert (
-            edited.name,
-            edited.description,
-            edited.is_active,
-            edited.default_challenge_value,
-        ) == ("Renamed by an admin", "Edited", False, 3)
+        assert (edited.name, edited.description, edited.is_active) == (
+            "Renamed by an admin",
+            "Edited",
+            False,
+        )
         added = db.session.get(Course, "course_2")
         # A blank description falls back to the default of the model
-        assert (added.name, added.description, added.default_challenge_value) == (
+        assert (added.name, added.description) == (
             "Chapter3",
             "No description provided.",
-            1.5,
         )
 
         kept = Achievement.query.filter_by(slug="first-duck").one()
@@ -1105,9 +1140,9 @@ def test_seed_command_skips_blank_and_repeated_definition_rows(test_app):
     output = _run_seed(
         test_app,
         courses_csv=_COURSE_CSV_HEADER
-        + ",No Id,codecombat.com,,\n"
-        + "course_1,First,codecombat.com,,\n"
-        + "course_1,Again,codecombat.com,,\n",
+        + ",No Id,codecombat.com,\n"
+        + "course_1,First,codecombat.com,\n"
+        + "course_1,Again,codecombat.com,\n",
         achievements_csv=_ACHIEVEMENT_CSV_HEADER
         + ",No Slug,,ducks,1,1,\n"
         + "twice,First,,ducks,1,,\n"
@@ -1128,12 +1163,14 @@ def test_a_definition_file_that_cannot_be_used_does_not_stop_the_rest(test_app):
     output = _run_seed(
         test_app,
         challenges_csv=_LEVEL_CSV_HEADER + "Level,level,www.ozaria.com,course_1,desc,Easy,1\n",
-        courses_csv=_COURSE_CSV_HEADER + "course_1,First,codecombat.com,,\n",
+        courses_csv=_COURSE_CSV_HEADER + "course_1,First,codecombat.com,\n",
         achievements_csv=_ACHIEVEMENT_CSV_HEADER
         + "fine,Fine,,ducks,1,1,\n"
         + "broken,Broken,,ducks,1,many,\n",
+        exit_code=1,
     )
 
+    assert "Seeding failed: achievements." in output
     assert "Successfully inserted 1 new courses" in output
     assert "Error seeding achievements: invalid literal for int()" in output
     assert "Successfully inserted 1 and updated 0 challenges (0 unchanged)." in output
@@ -1208,8 +1245,9 @@ def test_seed_command_csv_exception(test_app):
     runner = test_app.test_cli_runner()
     with patch("os.path.exists", return_value=True), patch("builtins.open", side_effect=IOError("Disk read error")):
         result = runner.invoke(seed_command)
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "Error seeding" in result.output
+        assert "Seeding failed: " in result.output
 
     with test_app.app_context():
         db.session.rollback()
@@ -1217,7 +1255,8 @@ def test_seed_command_csv_exception(test_app):
 
 # --- Scheduler gate (T1) -------------------------------------------------------
 
-_RELOADER_ENV = ("FLASK_ENV", "FLASK_USE_RELOADER", "WERKZEUG_RUN_MAIN")
+_BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+_RELOADER_ENV = ("FLASK_ENV", "FLASK_USE_RELOADER", "WERKZEUG_RUN_MAIN", "FLASK_RUN_FROM_CLI")
 
 
 @contextmanager
@@ -1253,6 +1292,13 @@ def _app_config(**config):
         # tests and 'flask db ...' never start it
         ({"FLASK_ENV": "production"}, {"TESTING": True}, ["pytest"], False),
         ({"FLASK_ENV": "production"}, {}, ["flask", "db", "upgrade"], False),
+        # a one-off command has no sockets, so its cleanup would close everyone's session
+        ({"FLASK_ENV": "production", "FLASK_RUN_FROM_CLI": "true"}, {}, ["flask", "shell"], False),
+        ({"FLASK_ENV": "production", "FLASK_RUN_FROM_CLI": "true"}, {}, ["flask", "two-factor-reset", "x"], False),
+        ({"FLASK_ENV": "production", "FLASK_RUN_FROM_CLI": "true"}, {}, ["flask", "run"], True),
+        ({"FLASK_ENV": "production"}, {}, [os.path.join(_BACKEND_DIR, "reports", "student_cards", "x.py")], False),
+        ({"FLASK_ENV": "production"}, {}, [os.path.join(_BACKEND_DIR, "tools", "x.py")], False),
+        ({"FLASK_ENV": "production"}, {}, [os.path.join(_BACKEND_DIR, "main.py")], True),
     ],
 )
 def test_should_start_scheduler_matrix(env, config, argv, expected):

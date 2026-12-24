@@ -39,7 +39,12 @@ def seed_command(overwrite):
     Challenges and standard project templates are insert-only: a row that already
     exists (a challenge is matched by its slug, a template by its name) is left as
     it is, so values edited in the admin UI survive every deploy. Pass --overwrite
-    to rewrite those rows from the files instead."""
+    to rewrite those rows from the files instead.
+
+    A section that fails is rolled back and reported, the others still run, and
+    the command then exits non-zero so that a deploy does not pass. A challenge
+    row that cannot be read is reported and skipped, the rest of its file is
+    seeded, and the command exits non-zero all the same."""
     from application.extensions import db
     from application.models.challenge import Challenge
     from application.models.classroom import Classroom
@@ -53,6 +58,12 @@ def seed_command(overwrite):
     )
     challenges_csv = os.path.join(base_dir, "level_seed_data.csv")
     instances_csv = os.path.join(base_dir, "course_instances_seed.csv")
+    failed_sections = []
+
+    def section_failed(section, error):
+        db.session.rollback()
+        click.echo(f"Error seeding {section}: {error}")
+        failed_sections.append(section)
 
     # Courses come first: the course instances below are checked against them.
     for label, filename, seed_rows in (
@@ -72,8 +83,7 @@ def seed_command(overwrite):
                 " (existing ones are left as they are)."
             )
         except Exception as e:
-            db.session.rollback()
-            click.echo(f"Error seeding {label}: {e}")
+            section_failed(label, e)
 
     if os.path.exists(instances_csv):
         click.echo(f"Seeding course instances from {instances_csv}...")
@@ -122,8 +132,7 @@ def seed_command(overwrite):
                 f" (skipped {skipped_orphans} orphan rows)."
             )
         except Exception as e:
-            db.session.rollback()
-            click.echo(f"Error seeding course instances: {e}")
+            section_failed("course instances", e)
     else:
         click.echo(f"File not found: {instances_csv}")
 
@@ -133,22 +142,44 @@ def seed_command(overwrite):
         updated_challenges = 0
         unchanged_challenges = 0
         skipped_challenges = 0
+        unreadable_challenges = 0
+        duplicate_challenges = 0
+        # slug -> the line of the file that first used it
+        seen_slugs = {}
         try:
             with open(challenges_csv, mode="r", encoding="utf-8") as f:
                 reader = csv.DictReader(f)
                 for row in reader:
-                    name = row.get("name", "").strip()
-                    if name.endswith(" - In Progress"):
-                        name = name[:-14]
-                    domain = row.get("domain", "").strip()
-                    if not name or not domain:
+                    line = reader.line_num
+                    try:
+                        # DictReader gives None for the cells a short row lacks
+                        if None in row.values():
+                            raise ValueError("fewer cells than the header")
+                        name = row.get("name", "").strip()
+                        if name.endswith(" - In Progress"):
+                            name = name[:-14]
+                        domain = row.get("domain", "").strip()
+                        if not name or not domain:
+                            continue
+
+                        csv_slug = row.get("slug", "").strip() or generate_kebab_slug(name)
+                        difficulty = row.get("difficulty", "medium").capitalize()
+                        value = float(row.get("value") or 1)
+                        description = row.get("description", "No description provided.")
+                        course_id = row.get("course_id")
+                    except ValueError as e:
+                        click.echo(f"Skipping challenge on line {line}: {e}")
+                        unreadable_challenges += 1
                         continue
 
-                    csv_slug = row.get("slug", "").strip() or generate_kebab_slug(name)
-                    difficulty = row.get("difficulty", "medium").capitalize()
-                    value = float(row.get("value") or 1)
-                    description = row.get("description", "No description provided.")
-                    course_id = row.get("course_id")
+                    if csv_slug in seen_slugs:
+                        click.echo(
+                            f"Skipping challenge on line {line}: slug '{csv_slug}'"
+                            f" is already used on line {seen_slugs[csv_slug]}."
+                        )
+                        duplicate_challenges += 1
+                        continue
+                    seen_slugs[csv_slug] = line
 
                     # The slug alone identifies a challenge: levels may share a
                     # name, even inside one domain. A slug that is already in the
@@ -212,10 +243,14 @@ def seed_command(overwrite):
                     " that create_all built, delete it or stamp it and then"
                     " upgrade (docs/infrastructure_and_devops.md, section 8)."
                 )
+            if duplicate_challenges:
+                summary += f" Skipped {duplicate_challenges} rows with a repeated slug."
+            if unreadable_challenges:
+                summary += f" Skipped {unreadable_challenges} unreadable rows."
+                failed_sections.append("challenges")
             click.echo(summary)
         except Exception as e:
-            db.session.rollback()
-            click.echo(f"Error seeding challenges: {e}")
+            section_failed("challenges", e)
     else:
         click.echo(f"File not found: {challenges_csv}")
 
@@ -250,8 +285,7 @@ def seed_command(overwrite):
             f" ({unchanged_projects} unchanged)."
         )
     except Exception as e:
-        db.session.rollback()
-        click.echo(f"Error seeding project templates: {e}")
+        section_failed("project templates", e)
 
     click.echo("Seeding 3D modeling track...")
     try:
@@ -263,8 +297,7 @@ def seed_command(overwrite):
             f"templates +{stats['templates_inserted']}/~{stats['templates_updated']}."
         )
     except Exception as e:
-        db.session.rollback()
-        click.echo(f"Error seeding 3D modeling track: {e}")
+        section_failed("3D modeling track", e)
 
     click.echo("Seeding student tests...")
     try:
@@ -279,8 +312,10 @@ def seed_command(overwrite):
             + "."
         )
     except Exception as e:
-        db.session.rollback()
-        click.echo(f"Error seeding student tests: {e}")
+        section_failed("student tests", e)
+
+    if failed_sections:
+        raise click.ClickException(f"Seeding failed: {', '.join(failed_sections)}.")
 
 
 def _overwrite_fields(row, **values):
@@ -319,11 +354,6 @@ def seed_courses(csv_path):
             # A blank cell leaves the column to the model's default
             if row.get("description"):
                 course.description = row["description"]
-            if row.get("default_challenge_value"):
-                default_value = float(row["default_challenge_value"])
-                course.default_challenge_value = (
-                    int(default_value) if default_value.is_integer() else default_value
-                )
             db.session.add(course)
             known_ids.add(course_id)
             inserted += 1

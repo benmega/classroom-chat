@@ -57,6 +57,16 @@ def test_default_output_is_in_git_ignored_userdata_not_cwd(cards):
     assert os.path.isabs(module.DEFAULT_OUTPUT_PATH)
 
 
+def test_no_matching_student_writes_nothing_and_fails(cards, monkeypatch):
+    module, canvas_cls = cards
+    monkeypatch.setattr(module, "get_card_users", lambda: [])
+
+    with pytest.raises(SystemExit, match="no cards written"):
+        module.main([])
+
+    canvas_cls.assert_not_called()
+
+
 def test_create_pdf_defaults_to_userdata_folder(cards, monkeypatch):
     module, canvas_cls = cards
     made_dirs = []

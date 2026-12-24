@@ -5,6 +5,7 @@ scripts in .github as text and pin the properties that have gone wrong before.
 """
 
 import ast
+import importlib.util
 import os
 import re
 import shutil
@@ -87,6 +88,41 @@ def test_each_job_has_a_timeout(job):
     assert 0 < int(match.group(1)) <= 60
 
 
+def test_a_timed_out_agent_step_still_hands_its_changes_to_the_publish_job():
+    """A job timeout discards everything, so the agent step must time out first and the rest still run."""
+    steps = _steps("code")
+    agent_limit = re.search(r"^        timeout-minutes: (\d+)$", steps["Run Agent Loop"], flags=re.M)
+    job_limit = re.search(r"^    timeout-minutes: (\d+)$", _job_header("code"), flags=re.M)
+
+    assert agent_limit and int(agent_limit.group(1)) < int(job_limit.group(1))
+    # Without a status function, 'if' means success(): the steps and the job after a failure would be skipped.
+    assert "!cancelled()" in steps["Export Agent Changes"]
+    assert "!cancelled()" in steps["Upload Agent Patch"]
+    assert "!cancelled()" in _job_header("publish")
+
+
+# ---- the architect reads the files the issue is about ----
+
+
+@pytest.fixture
+def analyze_issue(monkeypatch):
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=None))
+    spec = importlib.util.spec_from_file_location("analyze_issue_under_test", SCRIPTS / "analyze_issue.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_file_context_puts_the_files_the_issue_names_first(analyze_issue, tmp_path):
+    for name in ("a_first.py", "b_second.py", "src/ChatWindow.jsx", "src/z_named.py", "node_modules/pkg/index.js"):
+        _write(tmp_path / name, "x = 1\n")
+
+    context = analyze_issue.get_file_headers(tmp_path, limit=3, issue_text="The chat breaks, see z_named.py")
+
+    files = [Path(line.removeprefix("FILE: ")).name for line in context.splitlines() if line.startswith("FILE: ")]
+    assert files == ["z_named.py", "ChatWindow.jsx", "a_first.py"]
+
+
 # ---- least privilege: read-only tokens, and the personal access token never near the agent ----
 
 
@@ -153,14 +189,14 @@ def test_publish_job_starts_from_a_fresh_checkout_and_takes_only_the_patch():
     upload = _steps("code")["Upload Agent Patch"]
 
     assert "needs: [code]" in header
-    assert "if: needs.code.outputs.has_patch == 'true'" in header
+    assert "needs.code.outputs.has_patch == 'true'" in header
     assert list(steps)[:2] == ["Checkout Code", "Download Agent Patch"]
     assert "token: ${{ secrets.MY_WORKFLOW_TOKEN }}" in steps["Checkout Code"]
     # The one thing that crosses from the agent's job: the patch, not the workspace.
     assert "name: agent-patch" in steps["Download Agent Patch"]
     assert "name: agent-patch" in upload
     assert re.search(r"^          path: \$\{\{ runner\.temp \}\}/agent\.patch$", upload, flags=re.M)
-    assert "if: steps.export.outputs.has_patch == 'true'" in upload
+    assert "steps.export.outputs.has_patch == 'true'" in upload
     assert "has_patch: ${{ steps.export.outputs.has_patch }}" in _job_header("code")
 
 

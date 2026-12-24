@@ -18,10 +18,11 @@ Running `/preflight-check` validates the codebase **at the moment it runs**. Any
 Before running the preflight, confirm the hook is active:
 
 ```powershell
-Test-Path .git/hooks/pre-push
+git config --get core.hooksPath
+Test-Path scripts/hooks/pre-push
 ```
 
-If this returns `False`, install it now:
+Unless the first prints `scripts/hooks` and the second returns `True`, install it now:
 
 ```powershell
 powershell scripts/install-hooks.ps1

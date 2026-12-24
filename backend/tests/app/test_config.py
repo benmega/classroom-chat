@@ -93,7 +93,6 @@ def test_production_config_cors_origins(load_config, monkeypatch):
 
 REAL_SECRETS = {
     "SECRET_KEY": "k" * 64,
-    "ADMIN_PASSWORD": "p" * 64,
     "WEBHOOK_SECRET": "w" * 38,
 }
 
@@ -108,7 +107,6 @@ def production_env(monkeypatch):
 def test_production_accepts_real_secrets(load_config, production_env):
     config = load_config().Config
     assert REAL_SECRETS["SECRET_KEY"] == config.SECRET_KEY
-    assert REAL_SECRETS["ADMIN_PASSWORD"] == config.ADMIN_PASSWORD
 
 
 @pytest.mark.parametrize("name", sorted(REAL_SECRETS))
@@ -131,7 +129,6 @@ def test_unset_or_unknown_flask_env_is_production(load_config, monkeypatch, valu
     if value is not None:
         monkeypatch.setenv("FLASK_ENV", value)
     monkeypatch.delenv("SECRET_KEY", raising=False)
-    monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
 
     with pytest.raises(RuntimeError, match="SECRET_KEY must be set"):
         load_config()
@@ -143,7 +140,6 @@ def test_unset_or_unknown_flask_env_is_production(load_config, monkeypatch, valu
 )
 def test_flask_env_names_only_explicit_non_production_environments(load_config, monkeypatch, value, expected):
     monkeypatch.setenv("SECRET_KEY", "k" * 64)
-    monkeypatch.setenv("ADMIN_PASSWORD", "p" * 64)
     monkeypatch.delenv("FLASK_ENV", raising=False)
     if value is not None:
         monkeypatch.setenv("FLASK_ENV", value)
@@ -154,7 +150,6 @@ def test_flask_env_names_only_explicit_non_production_environments(load_config, 
 def test_development_allows_placeholder_secrets(load_config, monkeypatch):
     monkeypatch.setenv("FLASK_ENV", "development")
     monkeypatch.setenv("SECRET_KEY", "change_me")
-    monkeypatch.setenv("ADMIN_PASSWORD", "admin")
     assert load_config().Config.SECRET_KEY == "change_me"
 
 
@@ -292,9 +287,11 @@ def test_env_example_is_safe_to_copy_for_local_development():
 
     assert values["FLASK_ENV"] == "development"
     # Empty is falsy: production refuses to start and the webhook endpoints reject every call.
-    for name in ("SECRET_KEY", "ADMIN_PASSWORD", "WEBHOOK_SECRET"):
+    for name in ("SECRET_KEY", "WEBHOOK_SECRET"):
         assert values[name] == "", name
     assert "DATABASE_URL" not in values
+    # A placeholder client id would pass the routes' "not configured" check and reach AWS.
+    assert not [name for name in values if name.startswith("COGNITO_")]
 
 
 def test_env_example_documents_every_variable_read_by_config_and_main():

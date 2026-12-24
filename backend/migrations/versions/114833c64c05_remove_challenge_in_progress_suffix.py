@@ -6,8 +6,8 @@ Create Date: 2026-07-04 14:57:15.792171
 
 """
 
+import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.engine.reflection import Inspector
 
 # revision identifiers, used by Alembic.
 revision = "114833c64c05"
@@ -18,7 +18,7 @@ depends_on = None
 
 def _existing_unique_constraints(table_name):
     bind = op.get_bind()
-    inspector = Inspector.from_engine(bind)
+    inspector = sa.inspect(bind)
     return {c["name"] for c in inspector.get_unique_constraints(table_name)}
 
 

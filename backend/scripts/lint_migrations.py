@@ -3,6 +3,18 @@ import ast
 import os
 import sys
 
+# The batch operations that fail when the migration is replayed
+GUARDED_OPERATIONS = {
+    "drop_column",
+    "add_column",
+    "create_index",
+    "drop_index",
+    "create_unique_constraint",
+    "drop_constraint",
+    "create_foreign_key",
+    "drop_foreign_key",
+}
+
 
 def lint_migration(filepath):
     with open(filepath, "r", encoding="utf-8") as f:
@@ -28,43 +40,31 @@ def lint_migration(filepath):
     if not upgrade_node:
         return []
 
-    start_line = upgrade_node.lineno - 1
-    end_line = (
-        upgrade_node.end_lineno if hasattr(upgrade_node, "end_lineno") else len(lines)
-    )
-
-    for i in range(start_line, end_line):
-        line = lines[i]
-        stripped = line.strip()
-
-        if "# noqa" in line:
-            continue
-
-        if any(
-            op in stripped
-            for op in [
-                "drop_column(",
-                "add_column(",
-                "create_index(",
-                "drop_index(",
-                "create_unique_constraint(",
-                "drop_constraint(",
-                "create_foreign_key(",
-                "drop_foreign_key(",
-            ]
-        ) and "batch_op." in stripped:
-            context_lines = lines[max(start_line, i - 10) : i]
-            has_if = False
-            for ctx_line in reversed(context_lines):
-                if ctx_line.strip().startswith("if "):
-                    has_if = True
-                    break
-            if not has_if:
-                issues.append(
-                    f"Line {i + 1}: possibly unguarded operation: {stripped[:80]}"
-                )
+    for call in _unguarded_batch_calls(upgrade_node):
+        line = lines[call.lineno - 1]
+        # Either marker: the line is guarded in a way an 'if' does not show (a loop over found names)
+        if "# lint: guarded" not in line and "# noqa" not in line:
+            issues.append(
+                f"Line {call.lineno}: possibly unguarded operation: {line.strip()[:80]}"
+            )
 
     return issues
+
+
+def _unguarded_batch_calls(node):
+    """The guarded batch operations under ``node`` that no ``if`` encloses, in file order."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.If):
+            continue
+        if (
+            isinstance(child, ast.Call)
+            and isinstance(child.func, ast.Attribute)
+            and child.func.attr in GUARDED_OPERATIONS
+            and isinstance(child.func.value, ast.Name)
+            and child.func.value.id.endswith("batch_op")
+        ):
+            yield child
+        yield from _unguarded_batch_calls(child)
 
 
 def main():

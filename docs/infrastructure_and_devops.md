@@ -79,14 +79,15 @@ The two hosts are subdomains of `benmega.com`, so SPA requests are same-site and
 ## 2. Environment Variables
 
 `backend/.env` must exist on the server. It is never committed; `deploy.yml` rewrites it from GitHub
-Secrets on every deploy and sets mode 600 (the gunicorn unit runs as the same account). `deploy.sh`
-aborts when it is missing. `backend/.env.example` is the template for development.
+Secrets on every deploy and sets mode 600 (the gunicorn unit runs as the same account). A secret that
+is unset or empty is left out, so the code default applies; an empty `SECRET_KEY` stops the deploy
+before anything changes. `deploy.sh`
+aborts when the file is missing. `backend/.env.example` is the template for development.
 
 | Variable | Used by | Notes |
 | :--- | :--- | :--- |
 | `FLASK_ENV` | `config.py`, `__init__.py`, routes | `production` on EC2; only an explicit `development` or `testing` enables dev-only behaviour (`/dev-login`, `create_all`), unset or anything else is production |
 | `SECRET_KEY` | `config.py` | Required in production; obvious placeholders are rejected; a production boot with fewer than 32 characters logs a warning |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `config.py` | `ADMIN_PASSWORD` required in production; placeholders rejected |
 | `DATABASE_URL` | `config.py` (production) | Default is `backend/instance/prod_users.db`; `deploy.yml` writes the same path |
 | `DEV_DATABASE_URI` | `config.py` (development) | Optional dev override |
 | `WEBHOOK_SECRET` | `routes/api_webhooks.py` | Webhook calls are rejected (and logged) while unset; a production boot without it logs a warning |
@@ -178,7 +179,9 @@ and the Cognito register, login and forgot-password routes are always keyed by a
 Only the scheduler has an off switch. With more than one worker, start it in exactly one and set
 `SCHEDULER_ENABLED=0` in the others. By default it starts in every process that loads the app, except:
 
-- under pytest (`TESTING`) and for `flask db ...` commands
+- under pytest (`TESTING`)
+- `flask` commands other than `flask run` (`seed`, `shell`, `two-factor-reset`, `db ...`) and the
+  scripts in `backend/scripts`, `backend/tools` and `backend/reports`
 - the parent process of the Werkzeug reloader used by `python main.py` in development (its child starts
   it), unless `FLASK_USE_RELOADER=False`
 - any process with `SCHEDULER_ENABLED=0` (`deploy.sh` sets it for its own database commands)
@@ -255,12 +258,14 @@ sudo systemctl reload nginx
 ## 6. CI/CD (GitHub Actions)
 
 - `deploy-frontend.yml`: on push to `deploy` (and manually), after the test and lint gates. Builds the
-  SPA with `VITE_API_URL` and `VITE_WAKEUP_API_URL`, runs `aws s3 sync --delete` to the S3 bucket and
-  invalidates CloudFront. The only place the production frontend is built. Runs queue behind an
+  SPA with `VITE_API_URL` and `VITE_WAKEUP_API_URL`, uploads it to the S3 bucket (`index.html` last,
+  with `Cache-Control: no-cache`), invalidates CloudFront and only then deletes the previous build's
+  files, which a not-yet-invalidated `index.html` still loads. The only place the production frontend is built. Runs queue behind an
   in-flight run (`concurrency`) instead of cancelling it.
 - `deploy.yml`: on push to `deploy`, after the test and lint gates. SSHes into EC2, writes
   `backend/.env` from GitHub Secrets, then runs `deploy.sh` (section 8). Serialised, so two deploys
-  never run `deploy.sh` at once.
+  never run `deploy.sh` at once. It deploys the commit its gates tested, and stops if `deploy` has
+  moved on since.
 - `lint.yml`: Ruff (pinned in `backend/requirements-lint.txt`), ESLint, and an npm audit gate
   (`scripts/npm_audit_gate.mjs`, fails on high or critical advisories not allow-listed there). Runs on
   every PR and on pushes to `main`/`working`; the lint gate for both deploy workflows.
@@ -279,11 +284,13 @@ sudo systemctl reload nginx
   directly) label on an issue or PR; do not add those labels casually. The `analyze` and `code` jobs
   hold read-only tokens; `code` exports its changes as one patch without `.github/`, and `publish`
   applies it to a fresh checkout (refusing `.git` paths and `.github/` changes) and pushes or opens the
-  draft PR with the personal access token. The agent's tests run with the runner's privileges, so
+  draft PR with the personal access token. An agent step that fails or times out still has its changes
+  published (a new PR says the run did not finish). The agent's tests run with the runner's privileges, so
   agent-written code can read `OPENAI_API_KEY` and that job's read-only token (never the personal
   access token): the owner-only trigger is the protection, and the OpenAI key needs a spending limit.
 
-GitHub Secrets used: `EC2_USERNAME`, `EC2_SSH_KEY`, `SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`,
+GitHub Secrets used: `EC2_USERNAME`, `EC2_SSH_KEY`, `SECRET_KEY`, `ADMIN_USERNAME` and `ADMIN_PASSWORD`
+(written to `.env` but not read by the app),
 `WEBHOOK_SECRET`, `OPENAI_API_KEY`, the `COGNITO_*` values, `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY` (also used for the S3 sync), the `AWS_SES_*`, `SES_SENDER_EMAIL` and
 `ADMIN_EMAIL_ADDRESS` values, and `MY_WORKFLOW_TOKEN` (personal access token, `ai-coder.yml`).
@@ -295,7 +302,8 @@ GitHub Secrets used: `EC2_USERNAME`, `EC2_SSH_KEY`, `SECRET_KEY`, `ADMIN_USERNAM
 A Route 53 failover record for `api-blossom.benmega.com` and its health check (path `/server/health`)
 both point at the instance's public IP. The instance has a dynamic IP (no Elastic IP), and
 `infrastructure/update-dns.sh` re-points the record and the health check at the current IP; `deploy.sh`
-runs it on every deploy. After a restart that changes the IP, the check fails until the script runs
+runs it on every deploy. A failed update neither stops nor undoes the release: `deploy.sh` finishes it
+and then exits non-zero. After a restart that changes the IP, the check fails until the script runs
 again. An Elastic IP would remove this at extra cost.
 
 `/server/health` is also the gate at the end of `deploy.sh`. It opens its own connection and runs two
@@ -341,7 +349,8 @@ on a schema that does not match the code.
 5. `flask db upgrade`, then `flask db check`, which exits non-zero when Alembic still finds a
    difference between the models and the migrated database. That triggers the rollback before the
    service restarts, so a model change without its migration never reaches the running service.
-6. `flask seed`: data backed by files in the repo.
+6. `flask seed`: data backed by files in the repo. A section that fails is rolled back and reported,
+   the others still run, and the command then exits non-zero, which rolls the deploy back.
    - Courses and achievements (`backend/instance/migration/courses_seed.csv`, `achievements_seed.csv`):
      insert-only.
    - Course instances (`course_instances_seed.csv`): rows whose classroom or course does not exist are
@@ -350,6 +359,9 @@ on a schema that does not match the code.
      (`application/commands/projects_data.py`, keyed on name): insert-only, so admin edits survive.
      Only `flask seed --overwrite` (never run by `deploy.sh`; see the
      [Developer Guide](DEVELOPER_GUIDE.md#seeding-the-database)) rewrites them from the files.
+     A challenge row that cannot be read (too few cells, a value that is not a number) is skipped and
+     reported, the rest of the file is seeded, and the command exits non-zero. A repeated slug is
+     reported and only its first row is used.
    - Student tests (`application/commands/quiz_data/*.json`): content follows the files, admin settings
      are kept; see [student_tests.md](student_tests.md#9-seed-data).
 7. Admin role: `sqlite3 ... UPDATE users SET role='admin' WHERE LOWER(username)='ben'`.
@@ -373,7 +385,8 @@ with `NoSuchTableError: users`).
 - Change the schema only with Alembic: change the models, run `flask db migrate -m "..."`, review the
   generated file and commit it with the model change. Run `flask db heads` before pushing; there must be
   one head. `backend/scripts/lint_migrations.py` (run by `scripts/preflight.ps1`) lints migrations for
-  idempotency.
+  idempotency: a batch add or drop in `upgrade()` sits inside an `if`, or carries `# lint: guarded` when it
+  is guarded another way.
 - `backend/tests/test_schema.py` fails when a model changes without a migration. It upgrades a legacy
   schema (`backend/tests/schemas/legacy_b2fd06ed54ab.sql`, no rows) to head and compares it with the
   models, checks that a database built from the models and stamped needs no migration, and that there is
@@ -429,10 +442,14 @@ Region `ap-southeast-1`. The AWS CLI needs credentials with rights over each res
   The outputs give `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` and `COGNITO_DOMAIN`. The client secret is not an output:
   `aws cognito-idp describe-user-pool-client --user-pool-id <pool> --client-id <client> --query UserPoolClient.ClientSecret --output text`
   gives the `COGNITO_CLIENT_SECRET` secret.
+  The pool holds the parent accounts, so it has deletion protection and outlives a deleted stack. A new
+  `EnvironmentName` renames the pool, which creates an empty one; the accounts stay in the old pool.
 - Transcriber: `infrastructure/lambda_transcriber` is a container image. Build it, push it to an ECR repository,
   then `aws lambda update-function-code --function-name <name> --image-uri <image>`. The function is triggered by an
   S3 upload event, reads `project_id` from the object metadata and needs the `WEBHOOK_URL` and `WEBHOOK_SECRET`
-  environment values (the secret matches the app's `WEBHOOK_SECRET`).
+  environment values (the secret matches the app's `WEBHOOK_SECRET`). It sends the object's key and ETag with the
+  transcript, so that the app drops the transcript of a video that has since been replaced; an image built
+  without them has every transcript accepted.
 - Mail forwarder: `infrastructure/ses_forwarder/lambda_function.py`. The SES receipt rule is not in `ses.yml`:
   create a rule in the receipt rule set (`inbound-benmega`, rule `forward`) for the addresses to forward, with one
   action, store in an S3 bucket that expires objects after one day. The bucket's object-created event triggers the

@@ -266,6 +266,7 @@ def test_a_new_database_is_built_from_the_models_and_stamped_to_head(migration_a
     assert _stamped_revisions(db.engine) == _head_revisions()
     assert _schema_sql(db.engine) == schema_before
     assert _schema_drift(db.engine, db.metadata) == []
+    assert "ix_challenge_logs_helper_lower" in _index_names(db.engine)
 
 
 def test_upgrading_keeps_the_apps_loggers_and_handlers(migration_app):
@@ -306,6 +307,15 @@ def test_upgrading_a_legacy_database_gives_the_schema_of_the_models(migration_ap
         "Missing migrations?\nDifferences detected:\n"
         + "\n".join(str(entry) for entry in drift)
     )
+    # Alembic cannot see an expression index, so a later rebuild of the table that
+    # loses one would not show up as drift
+    assert "ix_challenge_logs_helper_lower" in _index_names(db.engine)
+
+
+def _index_names(engine):
+    with engine.connect() as connection:
+        rows = connection.exec_driver_sql("SELECT name FROM sqlite_master WHERE type = 'index'")
+        return {name for (name,) in rows}
 
 
 # The drift check itself, against schemas built from the models and by hand: a check

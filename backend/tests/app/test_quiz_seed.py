@@ -317,8 +317,9 @@ def test_the_seed_command_reports_a_failing_quiz_load_and_goes_on(test_app):
     ):
         result = test_app.test_cli_runner().invoke(seed_command)
 
-    assert result.exit_code == 0
+    assert result.exit_code == 1
     assert "Error seeding student tests: boom" in result.output
+    assert "Seeding failed: student tests." in result.output
 
 
 def test_the_seed_command_reports_deleted_questions_and_a_bad_file(test_app, tmp_path):
@@ -333,7 +334,7 @@ def test_the_seed_command_reports_deleted_questions_and_a_bad_file(test_app, tmp
 
                 _write(tmp_path, questions=[_question(1, answer="Z")])
                 result = test_app.test_cli_runner().invoke(seed_command)
-                assert result.exit_code == 0
+                assert result.exit_code == 1
                 assert "Error seeding student tests: one.json: question 1: answer" in result.output
         finally:
             db.session.rollback()

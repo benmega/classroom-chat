@@ -7,7 +7,7 @@
 #
 # Prerequisites (one-time server setup):
 #   - venv at ~/classroom-chat/venv  (pip install -r backend/requirements.txt)
-#   - backend/.env with FLASK_ENV, SECRET_KEY, ADMIN_PASSWORD, DATABASE_URL
+#   - backend/.env with FLASK_ENV, SECRET_KEY, DATABASE_URL
 #   - nginx configured (see docs/infrastructure_and_devops.md)
 #   - gunicorn service WorkingDirectory set to ~/classroom-chat/backend
 
@@ -102,7 +102,7 @@ echo "Running preflight checks..."
 # Abort if .env is missing — running without it uses insecure dev defaults
 if [[ ! -f "$APP_DIR/backend/.env" ]]; then
     echo "ERROR: $APP_DIR/backend/.env not found."
-    echo "Create it with FLASK_ENV, SECRET_KEY, ADMIN_PASSWORD, and DATABASE_URL before deploying."
+    echo "Create it with FLASK_ENV, SECRET_KEY and DATABASE_URL before deploying."
     exit 1
 fi
 
@@ -174,11 +174,13 @@ run sudo systemctl reload nginx
 # DNS Update Script
 # -------------------------
 echo "Updating and executing DNS boot script..."
+DNS_FAILED=0
 if [[ -f "$APP_DIR/infrastructure/update-dns.sh" ]]; then
     run cp "$APP_DIR/infrastructure/update-dns.sh" "$HOME/update-dns.sh"
     run chmod +x "$HOME/update-dns.sh"
-    # Execute immediately to update Route 53 to api-blossom.benmega.com
-    run "$HOME/update-dns.sh"
+    # Execute immediately to update Route 53 to api-blossom.benmega.com. A failure here is no
+    # fault of the release, so the deploy goes on and reports it at the end.
+    run "$HOME/update-dns.sh" || DNS_FAILED=1
 fi
 
 # -------------------------
@@ -362,5 +364,10 @@ until curl -fsS --max-time "$HEALTHCHECK_TIMEOUT" "$HEALTHCHECK_URL" > /dev/null
     ATTEMPT=$((ATTEMPT + 1))
     sleep "$HEALTHCHECK_INTERVAL"
 done
+
+if [[ "$DNS_FAILED" -ne 0 ]]; then
+    echo "ERROR: the release is deployed and healthy, but the DNS update failed. See the error above and run $HOME/update-dns.sh again."
+    exit 1
+fi
 
 echo "Health check passed. Deploy successful!"

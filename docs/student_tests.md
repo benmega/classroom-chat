@@ -133,7 +133,7 @@ Blueprint `quiz_bp` (`routes/quiz_routes.py`) at `/api/quizzes`, login required;
 - `is_active`, `reveal_answers`, `allow_retakes`, `time_limit_minutes` and assignments are never touched on an existing test. A new test gets the model defaults: active, answers shown, retakes on, no limit.
 - A question whose number left the file is deleted; submitted attempts keep their snapshot. Attempts are never touched, and answers are keyed by number, so renumbering changes what open attempts are graded against.
 - Tests made in the admin UI have no file and are never touched.
-- Validation runs on all files before anything is written. A problem raises `QuizDataError` naming the file, nothing loads, and `flask seed` prints `Error seeding student tests: ...`.
+- Validation runs on all files before anything is written. A problem raises `QuizDataError` naming the file, nothing loads, and `flask seed` prints `Error seeding student tests: ...` and exits non-zero.
     - `slug`, `title`: non-empty text; slugs unique across files. `description`, `source_url`: text or null. `sort_order`: whole number.
     - `questions`: non-empty; `number` a whole number 1-10000, unique in the file; `domain`, `prompt` non-empty; `options` a non-empty object with one-character keys and non-empty text; `answer` one of the keys; `explanation`, `diagram_html` text or null.
 

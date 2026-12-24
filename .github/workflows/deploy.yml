@@ -36,12 +36,40 @@ jobs:
 
       - name: Deploy Backend via SSH
         uses: appleboy/ssh-action@v1.2.5
+        # Passed through 'envs', which the action quotes itself: a secret is never script text.
+        # The DOTENV_ prefix keeps them from being picked up by commands on the server (the aws
+        # CLI reads AWS_ACCESS_KEY_ID).
+        env:
+          DEPLOY_SHA: ${{ github.sha }}
+          DOTENV_SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          DOTENV_ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          DOTENV_ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          DOTENV_WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          DOTENV_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DOTENV_COGNITO_REGION: ${{ secrets.COGNITO_REGION }}
+          DOTENV_COGNITO_USER_POOL_ID: ${{ secrets.COGNITO_USER_POOL_ID }}
+          DOTENV_COGNITO_CLIENT_ID: ${{ secrets.COGNITO_CLIENT_ID }}
+          DOTENV_COGNITO_CLIENT_SECRET: ${{ secrets.COGNITO_CLIENT_SECRET }}
+          DOTENV_COGNITO_DOMAIN: ${{ secrets.COGNITO_DOMAIN }}
+          DOTENV_COGNITO_REDIRECT_URI: ${{ secrets.COGNITO_REDIRECT_URI }}
+          DOTENV_AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          DOTENV_AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          DOTENV_AWS_SES_ACCESS_KEY_ID: ${{ secrets.AWS_SES_ACCESS_KEY_ID }}
+          DOTENV_AWS_SES_SECRET_ACCESS_KEY: ${{ secrets.AWS_SES_SECRET_ACCESS_KEY }}
+          DOTENV_AWS_SES_REGION: ${{ secrets.AWS_SES_REGION }}
+          DOTENV_SES_SENDER_EMAIL: ${{ secrets.SES_SENDER_EMAIL }}
+          DOTENV_ADMIN_EMAIL_ADDRESS: ${{ secrets.ADMIN_EMAIL_ADDRESS }}
         with:
           host: api-blossom.benmega.com
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          envs: DEPLOY_SHA,DOTENV_SECRET_KEY,DOTENV_ADMIN_USERNAME,DOTENV_ADMIN_PASSWORD,DOTENV_WEBHOOK_SECRET,DOTENV_OPENAI_API_KEY,DOTENV_COGNITO_REGION,DOTENV_COGNITO_USER_POOL_ID,DOTENV_COGNITO_CLIENT_ID,DOTENV_COGNITO_CLIENT_SECRET,DOTENV_COGNITO_DOMAIN,DOTENV_COGNITO_REDIRECT_URI,DOTENV_AWS_ACCESS_KEY_ID,DOTENV_AWS_SECRET_ACCESS_KEY,DOTENV_AWS_SES_ACCESS_KEY_ID,DOTENV_AWS_SES_SECRET_ACCESS_KEY,DOTENV_AWS_SES_REGION,DOTENV_SES_SENDER_EMAIL,DOTENV_ADMIN_EMAIL_ADDRESS
           script: |
             set -e
+            if [ -z "$DOTENV_SECRET_KEY" ]; then
+              echo "ERROR: the SECRET_KEY secret is empty; nothing was changed."
+              exit 1
+            fi
             APP_DIR="$HOME/classroom-chat"
 
             cd $APP_DIR
@@ -52,6 +80,12 @@ jobs:
             DEPLOY_PREVIOUS_COMMIT="$(git rev-parse HEAD)"
             export DEPLOY_PREVIOUS_COMMIT
             git fetch origin
+            # Only the commit whose tests and lint passed in this run goes live. A newer push
+            # has its own run, queued behind this one.
+            if [ "$(git rev-parse origin/deploy)" != "$DEPLOY_SHA" ]; then
+              echo "ERROR: origin/deploy is no longer the tested commit $DEPLOY_SHA; nothing was changed."
+              exit 1
+            fi
             git reset --hard origin/deploy
 
             # Inject production environment variables. The file holds secrets and
@@ -62,28 +96,24 @@ jobs:
             ENV_FILE="$APP_DIR/backend/.env"
             touch "$ENV_FILE"
             chmod 600 "$ENV_FILE"
+            # A secret that is unset or empty is left out, so that the default in config.py
+            # applies instead of an empty value.
+            # The app no longer reads ADMIN_USERNAME or ADMIN_PASSWORD; they stay so that a
+            # rollback to a commit that requires them can still boot.
             {
               printf 'FLASK_ENV=production\n'
-              printf 'SECRET_KEY=%s\n' '${{ secrets.SECRET_KEY }}'
-              printf 'ADMIN_USERNAME=%s\n' '${{ secrets.ADMIN_USERNAME }}'
-              printf 'ADMIN_PASSWORD=%s\n' '${{ secrets.ADMIN_PASSWORD }}'
               printf 'DATABASE_URL=sqlite:////home/ubuntu/classroom-chat/backend/instance/prod_users.db\n'
-              printf 'WEBHOOK_SECRET=%s\n' '${{ secrets.WEBHOOK_SECRET }}'
-              printf 'OPENAI_API_KEY=%s\n' '${{ secrets.OPENAI_API_KEY }}'
-              printf 'COGNITO_REGION=%s\n' '${{ secrets.COGNITO_REGION }}'
-              printf 'COGNITO_USER_POOL_ID=%s\n' '${{ secrets.COGNITO_USER_POOL_ID }}'
-              printf 'COGNITO_CLIENT_ID=%s\n' '${{ secrets.COGNITO_CLIENT_ID }}'
-              printf 'COGNITO_CLIENT_SECRET=%s\n' '${{ secrets.COGNITO_CLIENT_SECRET }}'
-              printf 'COGNITO_DOMAIN=%s\n' '${{ secrets.COGNITO_DOMAIN }}'
-              printf 'COGNITO_REDIRECT_URI=%s\n' '${{ secrets.COGNITO_REDIRECT_URI }}'
-              printf 'AWS_ACCESS_KEY_ID=%s\n' '${{ secrets.AWS_ACCESS_KEY_ID }}'
-              printf 'AWS_SECRET_ACCESS_KEY=%s\n' '${{ secrets.AWS_SECRET_ACCESS_KEY }}'
-              printf 'AWS_SES_ACCESS_KEY_ID=%s\n' '${{ secrets.AWS_SES_ACCESS_KEY_ID }}'
-              printf 'AWS_SES_SECRET_ACCESS_KEY=%s\n' '${{ secrets.AWS_SES_SECRET_ACCESS_KEY }}'
-              printf 'AWS_SES_REGION=%s\n' '${{ secrets.AWS_SES_REGION }}'
-              printf 'SES_SENDER_EMAIL=%s\n' '${{ secrets.SES_SENDER_EMAIL }}'
-              printf 'ADMIN_EMAIL_ADDRESS=%s\n' '${{ secrets.ADMIN_EMAIL_ADDRESS }}'
+              for name in \
+                SECRET_KEY ADMIN_USERNAME ADMIN_PASSWORD WEBHOOK_SECRET \
+                OPENAI_API_KEY COGNITO_REGION COGNITO_USER_POOL_ID COGNITO_CLIENT_ID \
+                COGNITO_CLIENT_SECRET COGNITO_DOMAIN COGNITO_REDIRECT_URI AWS_ACCESS_KEY_ID \
+                AWS_SECRET_ACCESS_KEY AWS_SES_ACCESS_KEY_ID AWS_SES_SECRET_ACCESS_KEY AWS_SES_REGION \
+                SES_SENDER_EMAIL ADMIN_EMAIL_ADDRESS; do
+                value="DOTENV_$name"
+                if [ -n "${!value}" ]; then printf '%s=%s\n' "$name" "${!value}"; fi
+              done
             } > "$ENV_FILE"
+            unset "${!DOTENV_@}"
 
             # Execute the deployment script
             chmod +x "$APP_DIR/deploy.sh"

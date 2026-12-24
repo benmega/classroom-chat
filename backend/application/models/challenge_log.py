@@ -42,6 +42,10 @@ class ChallengeLog(db.Model):
             sqlite_where=db.text("course_instance IS NULL"),
             postgresql_where=db.text("course_instance IS NULL"),
         ),
+        # The community achievement counts logs by lower(helper). Alembic cannot
+        # reflect an expression index on SQLite: `flask db check` does not see it, and
+        # a batch migration that rebuilds this table has to create it again.
+        db.Index("ix_challenge_logs_helper_lower", db.func.lower(helper)),
     )
 
     def __repr__(self):

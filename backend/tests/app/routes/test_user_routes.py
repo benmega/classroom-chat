@@ -2541,6 +2541,23 @@ def test_a_video_uploaded_for_a_deleted_project_is_removed_from_s3(init_db, test
     )
 
 
+def test_a_new_video_upload_clears_the_previous_transcript(init_db, test_app, tmp_path):
+    from application.routes.user_routes import _do_s3_upload
+
+    user = UserFactory()
+    project = Project(name="Demo", user_id=user.id, video_url=VIDEO_BUCKET_URL, video_transcript="old words")
+    db.session.add(project)
+    db.session.commit()
+    video = tmp_path / "demo.mp4"
+    video.write_bytes(b"fake video bytes")
+
+    with patch("application.routes.user_routes.get_s3_client"):
+        _do_s3_upload(test_app, str(video), "demo.mp4", "video/mp4", "Demo", project.id)
+
+    db.session.refresh(project)
+    assert project.video_transcript is None
+
+
 def test_replacing_a_project_image_removes_the_old_file(client, init_db, upload_dir):
     user = UserFactory()
     _make_stored(upload_dir / "projects", "a" * 32 + ".png")

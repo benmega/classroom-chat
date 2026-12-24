@@ -41,7 +41,7 @@ cd ..
 powershell scripts/install-hooks.ps1      # once per clone: the pre-push lint hook
 ```
 
-The manual scripts in `backend/tools`, `backend/reports` and `scripts/` need `pip install -r requirements-tools.txt` and `playwright install chromium`. An unset `FLASK_ENV` counts as production, so local runs need `FLASK_ENV=development` (the `.env` template sets it). In production the backend refuses to start without a real `SECRET_KEY` and `ADMIN_PASSWORD`; every variable is explained in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example).
+The manual scripts in `backend/tools`, `backend/reports` and `scripts/` need `pip install -r requirements-tools.txt` and `playwright install chromium`. An unset `FLASK_ENV` counts as production, so local runs need `FLASK_ENV=development` (the `.env` template sets it). In production the backend refuses to start without a real `SECRET_KEY`; every variable is explained in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example).
 
 ## Run
 

@@ -105,7 +105,12 @@ Write-Host "`n[3/4] Checking public image sizes..." -ForegroundColor Yellow
 # Every image under public/ is under 1 MB; a new one over the limit fails the preflight (#112).
 $imageSizeIsFatal = $true
 $imageLimitBytes = 1MB
-$bigImages = @(Get-ChildItem -Path public/images -Recurse -File -ErrorAction SilentlyContinue |
+# A moved folder would otherwise pass as "No image over 1 MB".
+if (-not (Test-Path -Path public/images -PathType Container)) {
+    Write-Error "frontend/public/images is missing, so no image size was checked. Point this check at the images."
+    exit 1
+}
+$bigImages = @(Get-ChildItem -Path public/images -Recurse -File |
     Where-Object { $_.Length -gt $imageLimitBytes })
 foreach ($img in $bigImages) {
     $relative = $img.FullName.Substring((Get-Location).Path.Length + 1)

@@ -8,7 +8,7 @@ description: Review project structure and existing files to generate or extend a
 This workflow automates the process of analyzing a project's theme and current resources, identifying missing visual/audio assets, and generating a detailed wishlist with AI generation prompts.
 
 1.  **Discovery Phase**:
-    -   Use `list_dir` to explore the project structure, paying close attention to frontend directories like `src/assets`, `public/images`, `public/static`, and `public/sounds`.
+    -   Use `list_dir` to explore the project structure, paying close attention to frontend directories like `src/assets`, `public/images`, `public/static`, and `public/static/sounds` (all under `frontend/`).
     -   Identify the core theme, target audience, and primary features of the application based on existing files and code (e.g., real-time chat, education, e-commerce).
     -   Identify what types of assets are currently present (e.g., basic logos, placeholders) and what is missing.
 
@@ -22,18 +22,14 @@ This workflow automates the process of analyzing a project's theme and current r
         -   **Onboarding**: Feature highlight graphics, tutorial carousels.
 
 3.  **Wishlist Generation / Extension**:
-    -   Create or update an artifact named `assets_wishlist.csv`.
-    -   If the file doesn't exist, create it with the exact headers below. If it exists, append new rows.
-    -   **Required Headers**: `category,asset_name,file_type,file_path,status,priority,width_px,height_px,description,ai_generatable,prompt,negative_prompt,model_recommendation,parameters,alternative_source`
+    -   Update the existing wishlist, `assets-src/asset_wishlist.csv`; do not start a second one.
+    -   Append new rows under its headers: `name,category,target_path,status,aspect_ratio,prompt,notes`
 
 4.  **Data Guidelines**:
-    -   **file_path**: Specify where the file *should* go in the codebase (e.g., `frontend/src/assets/empty_state.svg`).
-    -   **ai_generatable**: Set to `TRUE` if an AI model can reasonably generate this asset, `FALSE` otherwise.
-    -   **prompt**: Write a highly detailed, descriptive prompt suitable for modern AI image/audio generators.
-    -   **negative_prompt**: Include things to avoid (e.g., "text, messy, realistic, 3d").
-    -   **model_recommendation**: Suggest the best tool (e.g., Midjourney, DALL-E 3, ElevenLabs, AudioLDM).
-    -   **alternative_source**: Where else the user could find this (e.g., Flaticon, Undraw, Freepik).
+    -   **target_path**: Where the file *should* go in the codebase (e.g., `frontend/static/images/project_templates/practical_programming.png`).
+    -   **prompt**: Write a highly detailed, descriptive prompt suitable for modern AI image/audio generators, including what to avoid (e.g., "NO text").
+    -   **notes**: Anything else needed to make or use the file (size, format, where else to find one).
 
 5.  **Reporting**:
-    -   Inform the user once the `assets_wishlist.csv` artifact has been created or updated.
-    -   Highlight a few of the most important (High priority) missing assets.
+    -   Inform the user once `assets-src/asset_wishlist.csv` has been updated.
+    -   Highlight a few of the most important missing assets.
