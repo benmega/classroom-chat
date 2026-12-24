@@ -2192,6 +2192,29 @@ def test_view_certificate_serves_a_legacy_absolute_path_that_exists(
     assert response.data == b"%PDF legacy"
 
 
+@pytest.mark.parametrize(
+    "stored",
+    [
+        "{folder}/certificates/alice_cs1.pdf",
+        "certificates/alice_cs1.pdf",
+        "/another/host/userData/certificates/alice_cs1.pdf",
+    ],
+)
+def test_older_rows_find_a_file_in_the_certificates_subfolder(
+    client, init_db, test_user, test_achievement, cert_folder, stored
+):
+    (cert_folder / "certificates").mkdir()
+    (cert_folder / "certificates" / "alice_cs1.pdf").write_bytes(b"%PDF older")
+    stored = stored.format(folder=cert_folder)
+    cert = _add_cert(test_user, test_achievement, stored, status="approved")
+
+    response = client.get(f"/api/achievements/view_certificate/{cert.id}")
+
+    assert response.status_code == 200
+    assert response.data == b"%PDF older"
+    assert not (cert_folder / "alice_cs1.pdf").exists()
+
+
 @pytest.mark.parametrize("name", ["elsewhere.pdf", "secrets.env"])
 def test_a_certificate_path_outside_the_certificate_folders_is_not_served(
     client, init_db, test_user, test_achievement, cert_folder, tmp_path_factory, name

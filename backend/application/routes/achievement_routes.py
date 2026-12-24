@@ -286,21 +286,32 @@ def _certificate_abs_path(cert):
     """Absolute path of ``cert``'s PDF, or None when the row has no PDF.
 
     New rows store only the file name, which lives in the upload folder. Older
-    rows hold the absolute path of the host that saved them: that path is used
-    while it still exists in a certificate folder, otherwise the same name is
-    looked up in the upload folder. A path anywhere else is never followed.
+    rows hold a longer path, some of them into the ``certificates`` folder under
+    it. An absolute path is used while it still exists in a certificate folder;
+    otherwise the same name is looked up in the upload folder and then in its
+    ``certificates`` folder. A path anywhere else is never followed.
     """
     name = cert.stored_filename
     if not name or not name.lower().endswith(".pdf"):
         return None
+    current = os.path.abspath(os.path.join(_certificate_dir(), name))
+    subfolder = os.path.abspath(os.path.join(_certificate_dir(), "certificates"))
     if os.path.isabs(cert.file_path) and os.path.exists(cert.file_path):
         stored = os.path.abspath(cert.file_path)
-        folders = (_certificate_dir(), os.path.join(current_app.config["BASE_DIR"], "certificates"))
+        folders = (
+            _certificate_dir(),
+            subfolder,
+            os.path.join(current_app.config["BASE_DIR"], "certificates"),
+        )
         if os.path.normcase(os.path.dirname(stored)) in {
             os.path.normcase(os.path.abspath(folder)) for folder in folders
         }:
             return stored
-    return os.path.abspath(os.path.join(_certificate_dir(), name))
+    if not os.path.exists(current):
+        older = os.path.join(subfolder, name)
+        if os.path.exists(older):
+            return older
+    return current
 
 
 def ensure_certificate_file(cert, course_ref=None):
