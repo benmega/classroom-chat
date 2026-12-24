@@ -8,7 +8,8 @@ Summary: Local-only development shortcut login routes.
          browser tab and show a helper page that forwards to the Vite dev server.
          The Vite dev server proxies /api/* to Flask, so /api/dev-login works on
          both ports; /dev-login is only Flask's (the Vite server's own /dev-login
-         is the React DevLogin page, which POSTs to /api/dev-login).
+         is the React DevLogin page, which POSTs to /api/dev-login). Vite forwards
+         the caller's address, so only this machine gets in on either port.
 
 WARNING: This route must NEVER be enabled in production.
          It bypasses the standard password-based login flow.
@@ -32,6 +33,10 @@ dev_login = Blueprint("dev_login", __name__)
 # The only hosts considered "local". Extend only if you have a specific need.
 _LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
+# Headers in which a proxy names the client it forwards a request for. The value of
+# Forwarded ("for=...") is never a bare address, so a request that has it is refused.
+_FORWARDED_HEADERS = ("X-Forwarded-For", "X-Real-IP", "Forwarded")
+
 # Canonical agent accounts — username only, no passwords stored here.
 _AGENT_ROLES = {
     "admin": "ben",
@@ -40,10 +45,24 @@ _AGENT_ROLES = {
 }
 
 
+def _is_local_address(address: str) -> bool:
+    """Whether ``address`` is this machine; an IPv6 socket reports 127.0.0.1 as ::ffff:127.0.0.1."""
+    return address.strip().removeprefix("::ffff:") in _LOCAL_HOSTS
+
+
 def _is_local_request() -> bool:
-    """Return True only if the request originates from the local machine."""
-    remote = request.remote_addr or ""
-    return remote in _LOCAL_HOSTS
+    """
+    Return True only if the request originates from the local machine.
+
+    A proxy on this machine (the Vite dev server) connects from loopback for every client,
+    so every address it forwards must be local too. The proxy adds the address it saw to
+    whatever the client sent, so a client cannot hide its own by sending the header.
+    """
+    addresses = [request.remote_addr or ""]
+    for header in _FORWARDED_HEADERS:
+        if header in request.headers:
+            addresses += request.headers[header].split(",")
+    return all(_is_local_address(address) for address in addresses)
 
 
 def _is_dev_environment() -> bool:
