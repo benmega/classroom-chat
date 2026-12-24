@@ -297,6 +297,27 @@ def test_edit_profile_change_password(client, init_db):
     assert sample_user.check_password("newpassword")
 
 
+@pytest.mark.parametrize("password", ["1234567", 12345678])
+def test_edit_profile_refuses_a_password_signup_would_refuse(client, init_db, password):
+    user = UserFactory()
+    user.set_password("oldpassword")
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess["user"] = user.id
+
+    response = client.post(
+        "/user/edit_profile",
+        json={"password": password, "confirm_password": password, "bio": "changed"},
+        headers={"Accept": "application/json"},
+    )
+
+    assert response.status_code == 400
+    assert b"Password must be at least 8 characters long." in response.data
+    db.session.refresh(user)
+    assert user.check_password("oldpassword")
+    assert user.bio != "changed"
+
+
 def test_edit_profile_password_mismatch(client, init_db):
     sample_user = UserFactory()
     """Test edit profile with mismatched passwords."""
@@ -337,6 +358,33 @@ def test_edit_profile_without_skills_key_keeps_skills(client, init_db, sample_us
     db.session.refresh(sample_user)
     assert len(sample_user.skills) == 2
     assert sample_user.bio == "new bio"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{"bio": "x" * 501}, {"bio": 5}, {"bio": ["a"]}, {"bio": {"a": 1}}, {"nickname": 42}, {"nickname": ["a"]}],
+)
+def test_edit_profile_rejects_a_bad_bio_or_nickname(client, init_db, payload):
+    teacher = UserFactory(role="admin", nickname="Before", bio="old")
+    _login(client, teacher)
+
+    response = client.post("/user/edit_profile", json=payload)
+
+    assert response.status_code == 400
+    db.session.refresh(teacher)
+    assert (teacher.nickname, teacher.bio) == ("Before", "old")
+
+
+def test_edit_profile_keeps_a_bio_of_the_maximum_length(client, init_db, sample_user):
+    _login(client, sample_user)
+
+    as_json = client.post("/user/edit_profile", json={"bio": "x" * 500, "nickname": 42})
+    # A form post's CRLF counts as the one character the editor typed
+    as_form = client.post("/user/edit_profile", data={"bio": "x\r\n" * 250})
+
+    assert (as_json.status_code, as_form.status_code) == (200, 200)
+    db.session.refresh(sample_user)
+    assert sample_user.bio == "x\n" * 250
 
 
 def test_edit_profile_nickname_does_not_change_slug(client, init_db, sample_user):
@@ -2622,3 +2670,23 @@ def test_profile_save_records_the_peer_address_not_the_forwarded_header(client, 
 
     db.session.refresh(user)
     assert user.ip_address == "9.9.9.9"
+
+
+def test_saving_a_project_without_a_video_link_keeps_the_uploaded_one(client, init_db):
+    """A stale editor leaves the field out, so a finished upload is not overwritten."""
+    user = UserFactory()
+    project = Project(name="Video", user_id=user.id, video_url="https://example.com/uploaded.mp4")
+    db.session.add(project)
+    db.session.commit()
+    _login(client, user)
+    url = f"/user/project/edit/{project.id}"
+
+    kept = client.post(url, data={"name": "Video", "description": "edited"})
+    db.session.refresh(project)
+    assert kept.status_code == 200
+    assert (project.description, project.video_url) == ("edited", "https://example.com/uploaded.mp4")
+
+    cleared = client.post(url, data={"name": "Video", "video_url": ""})
+    db.session.refresh(project)
+    assert cleared.status_code == 200
+    assert project.video_url == ""

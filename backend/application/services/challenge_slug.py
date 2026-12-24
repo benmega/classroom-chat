@@ -29,6 +29,22 @@ class SlugRenameError(Exception):
         self.status = status
 
 
+def slug_taken(slug, exclude_id=None):
+    """Whether another challenge would answer to ``slug`` in a URL.
+
+    The claim lookup (_resolve_challenge) ignores case and reads a dash as a stored
+    space, so slugs that differ only in those would share a URL.
+    """
+
+    def folded(value):
+        return func.replace(func.lower(value), "-", " ")
+
+    query = Challenge.query.filter(folded(Challenge.slug) == folded(slug))
+    if exclude_id is not None:
+        query = query.filter(Challenge.id != exclude_id)
+    return query.first() is not None
+
+
 def _log_clashes(old_slug, new_slug):
     """How many logs under ``old_slug`` would duplicate a log under ``new_slug``.
 
@@ -73,10 +89,7 @@ def rename_challenge_slug(challenge, new_slug):
     if new_slug == old_slug:
         return 0
 
-    taken = Challenge.query.filter(
-        Challenge.slug == new_slug, Challenge.id != challenge.id
-    ).first()
-    if taken:
+    if slug_taken(new_slug, exclude_id=challenge.id):
         raise SlugRenameError("Challenge with this slug already exists")
 
     clashes = _log_clashes(old_slug, new_slug)

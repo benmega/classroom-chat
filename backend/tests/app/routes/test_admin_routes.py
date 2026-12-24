@@ -760,6 +760,50 @@ def test_upload_template_image_is_stored_under_its_real_type(client, sample_admi
         assert (stored.format, stored.mode) == ("PNG", "RGBA")
 
 
+def test_template_upload_removes_abandoned_template_images(client, sample_admin, test_app, tmp_path, monkeypatch):
+    """An image uploaded for a template and never saved does not stay for ever."""
+    import os
+    import time
+    from io import BytesIO
+
+    from application.models.project_template import ProjectTemplate
+    from tests.image_helpers import png_bytes
+
+    monkeypatch.setitem(test_app.config, "UPLOAD_FOLDER", str(tmp_path))
+    login_as_admin(client, sample_admin)
+    projects = tmp_path / "projects"
+    projects.mkdir()
+    two_days_ago = time.time() - 2 * 24 * 60 * 60
+
+    def stored(name, old=True):
+        (projects / name).write_bytes(b"x")
+        if old:
+            os.utime(projects / name, (two_days_ago, two_days_ago))
+        return projects / name
+
+    abandoned = stored(f"tpl-{'a' * 32}.png")
+    in_use = stored(f"tpl-{'b' * 32}.png")
+    fresh = stored(f"tpl-{'c' * 32}.png", old=False)
+    not_a_template_upload = stored(f"{'d' * 32}.png")
+    db.session.add(
+        ProjectTemplate(name="Uses it", description="d", image_url=f"/user/project_images/{in_use.name}")
+    )
+    db.session.commit()
+
+    resp = client.post(
+        "/api/project-templates/upload-image",
+        data={"file": (BytesIO(png_bytes()), "thumb.png")},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 200
+    assert resp.get_json()["data"]["filename"].startswith("tpl-")
+    assert not abandoned.exists()
+    assert in_use.exists()
+    assert fresh.exists()
+    assert not_a_template_upload.exists()
+
+
 def test_upload_template_image_rejects_bad_content_and_oversize(client, sample_admin, test_app, tmp_path, monkeypatch):
     from io import BytesIO
 

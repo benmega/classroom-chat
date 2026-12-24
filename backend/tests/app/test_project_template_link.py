@@ -329,3 +329,44 @@ def test_migration_backfill_links_exact_name_matches_only(sample_user, seeded):
         db.session.get(Project, already.id).template_id
         == _template("Intro to Blender").id
     )
+
+
+def test_renaming_to_a_deleted_templates_name_says_how_to_restore_it(
+    client, sample_admin, seeded
+):
+    login_as_admin(client, sample_admin)
+    deleted = _template("Name Tag Model")
+    other = ProjectTemplate.query.filter(ProjectTemplate.id != deleted.id).first()
+    assert client.delete(f"/api/project-templates/{deleted.id}").status_code == 200
+
+    resp = client.put(
+        f"/api/project-templates/{other.id}", json={"name": "Name Tag Model"}
+    )
+
+    assert resp.status_code == 400
+    assert "deleted template" in resp.get_json()["error"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"concepts": "loops"},
+        {"concepts": None},
+        {"goals": 3},
+        {"goals": ["build", 2]},
+        ["not", "an", "object"],
+    ],
+)
+def test_template_concepts_and_goals_must_be_lists_of_text(
+    client, sample_admin, seeded, body
+):
+    login_as_admin(client, sample_admin)
+    template = _template("Name Tag Model")
+    before = (template.concepts, template.goals)
+    create = {"name": "New one", "description": "d", **body} if isinstance(body, dict) else body
+
+    assert client.post("/api/project-templates", json=create).status_code == 400
+    assert client.put(f"/api/project-templates/{template.id}", json=body).status_code == 400
+    db.session.expire_all()
+    assert (template.concepts, template.goals) == before
+    assert ProjectTemplate.query.filter_by(name="New one").count() == 0

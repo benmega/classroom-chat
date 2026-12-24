@@ -5,7 +5,9 @@ Summary: Student-facing endpoint for submitting homework/files to the teacher.
 """
 
 import os
+import re
 import time
+import unicodedata
 import uuid
 
 from application import limiter
@@ -17,9 +19,9 @@ from application.models.submission import Submission
 from application.models.user import User
 from application.utilities.helper_functions import clean_client_request_id
 from application.utilities.stored_files import remove_unless_committed
+from application.utilities.upload_request import file_extension
 from flask import Blueprint, request, session
 from sqlalchemy.exc import IntegrityError
-from werkzeug.utils import secure_filename
 
 submission_bp = Blueprint("submission", __name__)
 
@@ -33,18 +35,19 @@ def submit_work():
     if not file or not file.filename:
         return {"error": "No file provided"}, 400
 
-    # Windows drops trailing dots and spaces, so "a.exe " and "a.exe." are "a.exe"
     filename = file.filename.rstrip(". ")
-    if "." not in filename:
+    extension = file_extension(file.filename)
+    if not extension:
         return {"error": "Invalid file type"}, 400
 
-    extension = filename.rsplit(".", 1)[1].lower()
     if extension in Config.SUBMISSION_BLOCKED_EXTENSIONS:
         return {"error": f"File type .{extension} is not allowed for security reasons"}, 400
 
     file.seek(0, os.SEEK_END)
     size = file.tell()
     file.seek(0)
+    if size == 0:
+        return {"error": "File is empty"}, 400
     max_bytes = (
         Config.SUBMISSION_VIDEO_MAX_BYTES
         if extension in Config.ALLOWED_VIDEO_EXTENSIONS
@@ -71,6 +74,9 @@ def submit_work():
 
     stored_filename = f"{uuid.uuid4().hex}.{extension}"
     dest_path = os.path.join(directory, stored_filename)
+    stored_path = f"submissions/{stored_filename}"
+    # Before the write, so a write that fails part way (disk full) leaves no file behind
+    remove_unless_committed(db.session, stored_path)
     with open(dest_path, "wb") as dest:
         while True:
             chunk = file.read(64 * 1024)
@@ -78,12 +84,11 @@ def submit_work():
                 break
             dest.write(chunk)
             time.sleep(0)
-    stored_path = f"submissions/{stored_filename}"
 
     # Only a student in exactly one class has an unambiguous classroom
     classroom_id = user.classrooms[0].id if len(user.classrooms) == 1 else None
 
-    original_filename = secure_filename(filename)[:255]
+    original_filename = _display_filename(filename, extension)
     note = request.form.get("note", "")[:500]
 
     submission = Submission(
@@ -97,7 +102,6 @@ def submit_work():
         client_request_id=client_request_id,
     )
     db.session.add(submission)
-    remove_unless_committed(db.session, stored_path)
     try:
         db.session.commit()
     except IntegrityError:
@@ -110,6 +114,26 @@ def submit_work():
         return {"submission": earlier.to_dict()}, 200
 
     return {"submission": submission.to_dict()}, 201
+
+
+def _display_filename(filename, extension):
+    """The student's own name for the file, in any script, to list and to download as.
+
+    The stored path is a uuid, so this only drops folders, control and
+    text-direction characters, and replaces what Windows refuses in a name.
+    """
+    name = re.split(r"[\\/]", filename)[-1]
+    name = "".join(
+        ch
+        for ch in name
+        # Zero-width (non-)joiners are format characters that some scripts need
+        if ch in "\u200c\u200d" or not unicodedata.category(ch).startswith("C")
+    )
+    stem, _, suffix = re.sub(r'[<>:"|?*]', "_", name).rpartition(".")
+    stem = stem.strip(" .")
+    if not stem:
+        return f"submission.{extension}"[:255]
+    return f"{stem[: max(254 - len(suffix), 1)]}.{suffix}"[:255]
 
 
 def _earlier_submission(user_id, client_request_id):

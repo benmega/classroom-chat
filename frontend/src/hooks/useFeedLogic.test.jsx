@@ -19,14 +19,16 @@ vi.mock('../utils/confirm', () => ({ showConfirm: vi.fn() }));
 // sendMessage it gets back, so a test can see what would have been emitted.
 const socket = vi.hoisted(() => ({
   onMessageReceived: null,
+  onClassroomEnrolled: null,
   lifecycle: null,
   sendMessage: vi.fn(),
   // What the socket reports, read on every render: a test flips it to play a drop and a reconnect
   isConnected: true,
 }));
 vi.mock('./useChatSocket', () => ({
-  default: (onMessageReceived, _onClassroomEnrolled, lifecycle) => {
+  default: (onMessageReceived, onClassroomEnrolled, lifecycle) => {
     socket.onMessageReceived = onMessageReceived;
+    socket.onClassroomEnrolled = onClassroomEnrolled;
     socket.lifecycle = lifecycle;
     return { sendMessage: socket.sendMessage, isConnected: socket.isConnected };
   },
@@ -163,6 +165,26 @@ describe('useFeedLogic', () => {
 
       expect(result.current.classrooms).toEqual([]);
       expect(result.current.users).toEqual([]);
+    });
+
+    it('knows a student is in no class until one is pushed to them', async () => {
+      const { result } = await mountFeed();
+      expect(result.current.hasNoClass).toBe(true);
+
+      act(() => socket.onClassroomEnrolled({ classroom: { id: 'a', name: 'Alpha' }, user_id: 1 }));
+
+      expect(result.current.hasNoClass).toBe(false);
+      expect(result.current.classrooms.map((c) => c.id)).toEqual(['a']);
+    });
+
+    it('does not call a student classless when the context could not be loaded', async () => {
+      client.get.mockImplementation((url) => (url === CONTEXT_URL
+        ? Promise.reject(new Error('context down'))
+        : Promise.resolve({ data: { messages: [] } })));
+
+      const { result } = await mountFeed();
+
+      expect(result.current.hasNoClass).toBe(false);
     });
 
     it('toasts and shows an empty feed when the feed request fails', async () => {

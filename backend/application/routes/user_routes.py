@@ -85,12 +85,15 @@ class LoginForm(FlaskForm):
     "10 per minute; 100 per hour", methods=["POST"], key_func=get_remote_address
 )
 def login():
-    form = LoginForm()
     if request.is_json:
-        data = request.get_json(silent=True) or {}
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            data = {}
         username = str(data.get("username") or "").lower()
         password = str(data.get("password") or "")
     else:
+        # Not built for JSON: the form reads a JSON body too, and fails on a non-object one
+        form = LoginForm()
         if form.validate_on_submit():
             username = form.username.data.lower()
             password = form.password.data
@@ -172,7 +175,9 @@ def _two_factor_limit_key():
 @limiter.limit("10 per 10 minutes; 30 per hour", key_func=_two_factor_limit_key)
 def login_two_factor():
     """The code step of an admin's login: a code from their authenticator app."""
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
     try:
         user_obj, base_ducks = two_factor.finish(data.get("code"))
     except two_factor.TwoFactorError as error:
@@ -375,6 +380,9 @@ def edit_profile():
         skills = _submitted_skills(data)
         if skills is _INVALID_SKILLS:
             return "Skills must be a list of names.", 400
+        text_error = _profile_text_error(user_obj, data)
+        if text_error:
+            return text_error, 400
         try:
             old_picture = user_obj.profile_picture
             # 1. Update Basic Info (Password, IP)
@@ -656,7 +664,10 @@ def edit_project(project_id):
         project.description = data.get("description")
         project.link = data.get("link")
         project.github_link = data.get("github_link")
-        project.video_url = data.get("video_url")
+        # The upload thread writes this column too: an editor that did not change
+        # the link leaves it out, so a finished upload is not overwritten
+        if "video_url" in data:
+            project.video_url = data.get("video_url")
         project.code_snippet = data.get("code_snippet")
         if template_id is not _TEMPLATE_ID_ABSENT:
             project.template_id = template_id
@@ -992,6 +1003,33 @@ def search_users():
     }
 
 
+BIO_MAX_CHARS = User.bio.type.length  # SQLite does not enforce it
+
+
+def _bio_text(value):
+    """A form post sends line breaks as CRLF, which the editor counts as one character."""
+    return None if value is None else value.replace("\r\n", "\n")
+
+
+def _profile_text_error(user_obj, data):
+    """Why the bio, nickname or new password of a profile edit cannot be stored, else None."""
+    bio = data.get("bio")
+    if bio is not None:
+        if not isinstance(bio, str):
+            return "Bio must be text."
+        if len(_bio_text(bio)) > BIO_MAX_CHARS:
+            return f"Bio must be {BIO_MAX_CHARS} characters or fewer."
+    # A student's nickname is ignored, so whatever they send for it is too
+    nickname = data.get("nickname")
+    if user_obj.role != "student" and nickname is not None and not isinstance(nickname, str):
+        return "Nickname must be text."
+    # The signup rule. Only this self-service change: an admin may set a shorter password
+    password = data.get("password")
+    if password and (not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH):
+        return f"Password must be at least {MIN_PASSWORD_LENGTH} characters long."
+    return None
+
+
 def update_basic_user_info(user_obj, data):
     """Updates basic user settings (IP, Password, Bio, Nickname)."""
     # remote_addr is the proxy-corrected address; X-Forwarded-For is whatever the client sent
@@ -999,7 +1037,7 @@ def update_basic_user_info(user_obj, data):
         user_obj.ip_address = request.remote_addr[:45]
     # Update bio if provided
     if "bio" in data:
-        user_obj.bio = data.get("bio")
+        user_obj.bio = _bio_text(data.get("bio"))
 
     # Update nickname if provided (students cannot change their own nickname;
     # the existing profile slug is left unchanged)
@@ -1096,7 +1134,7 @@ def handle_profile_picture_upload(user_obj):
     return None
 
 
-def handle_project_image_upload(file):
+def handle_project_image_upload(file, prefix=""):
     """
     Saves a project image to the persistent userData directory and returns the filename.
 
@@ -1113,10 +1151,42 @@ def handle_project_image_upload(file):
         max_bytes=current_app.config["IMAGE_MAX_BYTES_PROJECT"],
         max_edge=PROJECT_MAX_EDGE,
         preserve_animation=True,
+        prefix=prefix,
     )
 
 
-_PROJECT_IMAGE_URL_RE = re.compile(r"/user/project_images/([0-9a-f]{32}\.\w+)")
+# A template image is uploaded before the template is saved, and may never be: the
+# prefix lets the ones nothing came to use be found again.
+TEMPLATE_UPLOAD_PREFIX = "tpl-"
+_TEMPLATE_UPLOAD_RE = re.compile(rf"{TEMPLATE_UPLOAD_PREFIX}[0-9a-f]{{32}}\.\w+")
+_ABANDONED_UPLOAD_AGE_SECONDS = 24 * 60 * 60
+_PROJECT_IMAGE_URL_RE = re.compile(
+    rf"/user/project_images/((?:{TEMPLATE_UPLOAD_PREFIX})?[0-9a-f]{{32}}\.\w+)"
+)
+
+
+def delete_abandoned_template_uploads():
+    """
+    Removes template image uploads over a day old that no template or project uses.
+
+    Only files the template upload stored are looked at. A failure is logged and
+    never blocks the caller.
+    """
+    cutoff = time.time() - _ABANDONED_UPLOAD_AGE_SECONDS
+    try:
+        with os.scandir(_upload_dir("projects")) as entries:
+            stale = [
+                entry.name
+                for entry in entries
+                if _TEMPLATE_UPLOAD_RE.fullmatch(entry.name) and entry.stat().st_mtime < cutoff
+            ]
+    except FileNotFoundError:
+        return
+    except OSError:
+        current_app.logger.exception("Could not look for abandoned template images")
+        return
+    for filename in stale:
+        _delete_project_image_if_unreferenced(f"/user/project_images/{filename}")
 
 
 def _delete_project_image_if_unreferenced(image_url):

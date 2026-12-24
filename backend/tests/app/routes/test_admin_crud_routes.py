@@ -977,3 +977,29 @@ def test_put_of_an_unchanged_banned_word_record_is_accepted(admin_client):
     assert resp.status_code == 200
     assert db.session.get(BannedWords, newer.id).reason == "kept"
     assert db.session.get(BannedWords, older.id).word == "dup"
+
+
+@pytest.mark.parametrize(
+    "query", [f"_start={10**30}", f"_end={10**30}", f"user_id={10**30}"]
+)
+def test_list_refuses_numbers_too_large_for_the_database(admin_client, query):
+    resp = admin_client.get(f"{BASE}/message?{query}")
+
+    assert resp.status_code == 400
+    assert resp.is_json
+
+
+def test_an_id_too_large_for_the_database_matches_nothing(admin_client):
+    resp = admin_client.get(f"{BASE}/message?id={10**30}")
+
+    assert resp.status_code == 200
+    assert resp.json["total"] == 0
+
+
+def test_update_refuses_a_number_too_large_for_the_database(admin_client):
+    challenge = ChallengeFactory()
+    db.session.commit()
+
+    resp = admin_client.put(f"{BASE}/challenge/{challenge.id}", json={"value": 10**400})
+
+    assert resp.status_code == 400

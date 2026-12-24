@@ -9,6 +9,7 @@ from logging.handlers import RotatingFileHandler
 from application.config import (
     DEFAULT_DEV_CORS_ORIGINS,
     INSTANCE_DIR,
+    MIN_SECRET_KEY_LENGTH,
     DevelopmentConfig,
     ProductionConfig,
     TestingConfig,
@@ -25,6 +26,7 @@ from application.utilities.schema_check import (
     check_for_schema_drift,
     log_schema_drift_summary,
 )
+from application.utilities.upload_request import SubmissionTooLarge, UploadRequest
 from flask import Flask, g, jsonify, request, session
 from flask_cors import CORS
 from flask_limiter import RateLimitExceeded
@@ -113,6 +115,7 @@ def create_app(config_class=None):
     template_folder = getattr(config_class, "TEMPLATE_FOLDER", "templates")
     static_folder = getattr(config_class, "STATIC_FOLDER", "static")
     app = Flask(__name__, template_folder=template_folder, static_folder=static_folder)
+    app.request_class = UploadRequest
     app.config.from_object(config_class)
 
     # Support internal backend templates (e.g. dev_login.html) alongside built dist templates
@@ -140,6 +143,11 @@ def create_app(config_class=None):
             logger.warning(
                 "WEBHOOK_SECRET is not set: the transcript and YouTube callbacks "
                 "will be refused with 401."
+            )
+        if len(app.config.get("SECRET_KEY") or "") < MIN_SECRET_KEY_LENGTH:
+            logger.warning(
+                f"SECRET_KEY is shorter than {MIN_SECRET_KEY_LENGTH} characters: "
+                "set a longer random one (openssl rand -hex 32)."
             )
 
     csp = {
@@ -282,6 +290,8 @@ def create_app(config_class=None):
 
     @app.errorhandler(RequestEntityTooLarge)
     def handle_large_request(error):
+        if isinstance(error, SubmissionTooLarge):
+            return jsonify({"error": error.description}), 413
         return jsonify({"error": "Request body too large"}), 413
 
     @app.errorhandler(RateLimitExceeded)

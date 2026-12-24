@@ -16,7 +16,7 @@ Flask 3, Flask-SQLAlchemy, Flask-Migrate (Alembic), Flask-SocketIO on gevent, Fl
 - registers the blueprints (`routes/__init__.py`, plus `sandbox_bp` under `/api`) and the `flask seed` and `flask two-factor-reset` commands;
 - loads the logged-in user into `g.user` in `before_request` (signing out an admin session that has not passed two-factor), sets the readable `csrf_token_v2` cookie in `after_request`, and maps `RequestEntityTooLarge` to 413, `RateLimitExceeded` to a JSON 429 (numeric `retry_after` and a `Retry-After` header) and, on paths containing `/api/`, every other HTTP error and unhandled exception to a JSON `{error}`.
 
-`MAX_CONTENT_LENGTH` is 25 MB. The endpoints in `LARGE_UPLOAD_ENDPOINTS` (project create and edit, work submissions) get 2 GB for a logged-in caller (anonymous callers keep 25 MB). The hook that raises the limit is registered before `csrf.init_app`, because CSRF parses multipart bodies under whatever limit is in force.
+`MAX_CONTENT_LENGTH` is 25 MB. The endpoints in `LARGE_UPLOAD_ENDPOINTS` (project create and edit, work submissions) get 2 GB for a logged-in caller (anonymous callers keep 25 MB). A submission that is not a video is still cut off at 20 MB while it arrives (`utilities/upload_request.py`), before the rest reaches the disk. The hook that raises the limit is registered before `csrf.init_app`, because CSRF parses multipart bodies under whatever limit is in force.
 
 ### Schema ownership
 
@@ -84,7 +84,7 @@ One APScheduler job, `session_cleanup` in `tasks.py`, runs every minute and clos
 
 ## Files and uploads
 
-User uploads live in `userData/` at the repo root (profile pictures, wallpapers, project images and files, submissions, certificates); note images go to S3 when configured.
+User uploads live in `userData/` at the repo root (profile pictures, wallpapers, project images and files, submissions, certificates); note images go to S3 when configured. A template image that was uploaded but never saved to a template or project is removed by a later template image upload once it is a day old.
 
 - Images (`utilities/image_upload.py`): a byte cap per kind (413), content verified with Pillow (PNG, JPEG, GIF and WebP only, else 400), pixel and animation-frame caps, and a stored name of `<uuid>.<verified extension>`, never the client's. Profile pictures and project images are re-encoded (EXIF rotation applied, metadata dropped, 512 and 1600 px long edge; animated files kept as uploaded), badges become a 256 px `<slug>.png`, notes keep their bytes. Caps are `IMAGE_MAX_BYTES_*`, `MAX_IMAGE_PIXELS` and `IMAGE_MAX_FRAMES` in `config.py`.
 - Project files (`utilities/project_files.py`): every file of an upload is validated first (type and size per kind, project count and total, UTF-8 for source files, STL and GLB magic bytes, the image pipeline for image assets), then all are written as `project_files/<uuid>.<ext>` or none are.

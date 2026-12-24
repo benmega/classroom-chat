@@ -359,3 +359,31 @@ def test_the_admin_crud_neither_shows_nor_sets_the_secret(client, enrolled_admin
     assert response.status_code == 200
     db.session.refresh(enrolled_admin)
     assert enrolled_admin.totp_secret == secret
+
+
+@pytest.mark.parametrize("body", [["x"], "123", 5])
+def test_a_body_that_is_not_an_object_is_refused_not_a_crash(client, admin, body):
+    assert client.post("/user/login", json=body).status_code == 400
+    assert client.post("/user/login/two-factor", json=body).status_code == 401
+
+
+def test_digits_of_another_script_are_a_wrong_code(client, enrolled_admin):
+    _password(client)
+
+    response = _code(client, "\u00b9\u00b2\u00b3\u2074\u2075\u2076")
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Wrong code."}
+
+
+def test_an_authenticator_reset_during_the_code_step_means_log_in_again(client, enrolled_admin):
+    _password(client)
+    enrolled_admin.totp_secret = None
+    db.session.commit()
+
+    response = _code(client, "123456")
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Log in again.", "expired": True}
+    with client.session_transaction() as sess:
+        assert two_factor.PENDING_KEY not in sess

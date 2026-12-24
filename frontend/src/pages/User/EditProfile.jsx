@@ -308,7 +308,7 @@ const EditProfile = () => {
                         <h2 className="panel-title">Account Security</h2>
                         <div className="security-fields-row">
                             <div className="form-group flex-1">
-                                <label htmlFor="input-222">New Password</label>
+                                <label htmlFor="input-222">New Password (min 8 chars)</label>
                                 <div className="password-input-wrapper">
                                     <input id="input-222" 
                                         type={showPassword ? "text" : "password"} 

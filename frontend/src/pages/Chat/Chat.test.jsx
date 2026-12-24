@@ -829,6 +829,30 @@ describe('Chat Component', () => {
   });
 });
 
+describe('Chat for a student in no class', () => {
+  const noClass = { user: { id: 1, username: 'testuser', role: 'student' }, newMessage: 'hi', hasNoClass: true };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('turns Post off and links to where a class is joined', () => {
+    useFeedLogic.mockReturnValue(buildFeedLogic(noClass));
+    renderWithProviders(<Chat />);
+
+    expect(screen.getByRole('button', { name: /^post$/i })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Join a class to post' })).toHaveAttribute('href', '/profile');
+  });
+
+  it('leaves a Live post, which has someone to reach, alone', () => {
+    useFeedLogic.mockReturnValue(buildFeedLogic({ ...noClass, targetLive: true }));
+    renderWithProviders(<Chat />);
+
+    expect(screen.getByRole('button', { name: /^post$/i })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: 'Join a class to post' })).not.toBeInTheDocument();
+  });
+});
+
 describe('Chat reply bar', () => {
   const replyTo = { id: 3, user_name: 'Bob', content: 'the question', target_classroom_ids: ['a'] };
 

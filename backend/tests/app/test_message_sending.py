@@ -180,16 +180,44 @@ def test_message_length_caps(connect, sample_user, sample_admin):
 
 def test_student_cannot_target_unenrolled_classroom(connect, sample_user):
     _set_sending(True)
-    _classroom("cs_101", sample_user)
+    own = _classroom("cs_101", sample_user)
     other = _classroom("cs_202")
 
     socket_client = connect(sample_user)
     ack = _send(socket_client, {"content": "sneaky", "target_classrooms": [other.id]})
 
+    assert ack["success"] is False
+    assert "your classes" in ack["error"]
+    assert Message.query.filter_by(user_id=sample_user.id).count() == 0
+
+    ack = _send(
+        socket_client, {"content": "mixed", "target_classrooms": [other.id, own.id]}
+    )
+
     assert ack["success"] is True
-    msg = Message.query.filter_by(user_id=sample_user.id, content="sneaky").one()
-    assert list(msg.target_classrooms) == []
+    msg = Message.query.filter_by(user_id=sample_user.id, content="mixed").one()
+    assert [c.id for c in msg.target_classrooms] == [own.id]
     assert msg.is_global is False
+
+
+def test_student_in_no_class_is_told_to_join_one(connect, sample_user):
+    _set_sending(True)
+    socket_client = connect(sample_user)
+
+    ack = _send(socket_client, {"content": "hi", "is_global": True})
+
+    assert ack == {"success": False, "error": "Join a class before posting."}
+    assert Message.query.filter_by(user_id=sample_user.id).count() == 0
+    assert not any(e["name"] == "message_received" for e in socket_client.get_received())
+
+
+def test_student_in_no_class_can_still_post_live(connect, sample_user):
+    _set_sending(True)
+    socket_client = connect(sample_user)
+
+    ack = _send(socket_client, {"content": "hi", "target_live": True})
+
+    assert ack["success"] is True
 
 
 def test_resend_with_same_request_id_posts_once(connect, sample_user):
@@ -254,3 +282,37 @@ def test_racing_resend_is_reported_as_duplicate(app, init_db, sample_admin):
     assert first["success"] is True
     assert second == {"success": False, "duplicate": True}
     assert Message.query.filter_by(user_id=sample_admin.id).count() == 1
+
+
+@pytest.mark.parametrize(
+    "targeting",
+    [
+        {"target_classrooms": 5},
+        {"target_classrooms": True},
+        {"target_classrooms": [["cs_101"]]},
+        {"target_users": "7"},
+        {"target_users": [10**30]},
+        {"is_global": "yes"},
+        {"target_live": 1},
+    ],
+)
+def test_badly_typed_targeting_is_refused_with_an_answer(connect, sample_user, targeting):
+    _set_sending(True)
+    _classroom("cs_101", sample_user)
+    socket_client = connect(sample_user)
+
+    ack = _send(socket_client, {"content": "hi", **targeting})
+
+    assert ack == {"success": False, "error": "Invalid message payload"}
+    assert Message.query.filter_by(user_id=sample_user.id).count() == 0
+
+
+def test_a_reply_to_an_id_too_large_for_the_database_is_answered(connect, sample_user):
+    _set_sending(True)
+    _classroom("cs_101", sample_user)
+    socket_client = connect(sample_user)
+
+    ack = _send(socket_client, {"content": "hi", "reply_to_id": 10**30})
+
+    assert ack["success"] is False
+    assert "no longer available" in ack["error"]

@@ -219,20 +219,22 @@ def write_bytes_atomic(path, data):
             os.remove(temp_path)
 
 
-def save_processed_image(image, dest_dir):
+def save_processed_image(image, dest_dir, prefix=""):
     """Write a ProcessedImage to ``dest_dir`` under a new uuid name and return the file name."""
     os.makedirs(dest_dir, exist_ok=True)
-    filename = f"{uuid.uuid4().hex}.{image.ext}"
+    filename = f"{prefix}{uuid.uuid4().hex}.{image.ext}"
     write_bytes_atomic(os.path.join(dest_dir, filename), image.data)
     return filename
 
 
-def save_validated_image(file, dest_dir, *, max_bytes, **options):
+def save_validated_image(file, dest_dir, *, max_bytes, prefix="", **options):
     """Validate an uploaded image (see process_image) and save it to ``dest_dir``.
 
-    Returns the stored file name: ``<uuid hex>.<extension of the verified format>``.
+    Returns the stored file name: ``<prefix><uuid hex>.<extension of the verified format>``.
     """
-    return save_processed_image(process_image(file, max_bytes=max_bytes, **options), dest_dir)
+    return save_processed_image(
+        process_image(file, max_bytes=max_bytes, **options), dest_dir, prefix
+    )
 
 
 def delete_stored_image(directory, filename, keep=()):

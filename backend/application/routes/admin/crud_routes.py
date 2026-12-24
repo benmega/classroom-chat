@@ -1,7 +1,7 @@
 import math
 from datetime import date, datetime, timezone
 
-from application.constants import RESERVED_CLASSROOM_IDS
+from application.constants import RESERVED_CLASSROOM_IDS, SQLITE_MAX_INT
 from application.decorators.admin_required import admin_only
 from application.extensions import db
 from application.models.banned_words import BannedWords
@@ -9,7 +9,11 @@ from application.models.challenge import Challenge
 from application.models.classroom import Classroom
 from application.models.user import User
 from application.services import moderation_service
-from application.services.challenge_slug import SlugRenameError, rename_challenge_slug
+from application.services.challenge_slug import (
+    SlugRenameError,
+    rename_challenge_slug,
+    slug_taken,
+)
 from application.utilities.db_helpers import (
     banned_word_exists,
     log_user_removal,
@@ -156,6 +160,10 @@ def _parse_temporal(py_type, raw):
     return parsed
 
 
+def _fits_sqlite(number):
+    return -SQLITE_MAX_INT - 1 <= number <= SQLITE_MAX_INT
+
+
 def _from_query(column, raw):
     """Convert a query-string value to the column's Python type. Raises ValueError."""
     py_type = _py_type(column)
@@ -166,7 +174,10 @@ def _from_query(column, raw):
             return False
         raise ValueError(raw)
     if py_type in (int, float):
-        return py_type(raw)
+        number = py_type(raw)
+        if py_type is int and not _fits_sqlite(number):
+            raise ValueError(raw)
+        return number
     if py_type in (date, datetime):
         return _parse_temporal(py_type, raw)
     return raw
@@ -182,6 +193,8 @@ def _coerce_values(columns, values):
         py_type = _py_type(columns[key])
         if py_type in (int, float) and value is not None:
             is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+            if isinstance(value, int) and not _fits_sqlite(value):
+                raise _ApiError(f"'{key}' is out of range")
             if not is_number or not math.isfinite(value):
                 raise _ApiError(f"'{key}' must be a finite number")
             if py_type is int and value != int(value):
@@ -210,9 +223,12 @@ def _int_arg(name, default):
     if raw in (None, ""):
         return default
     try:
-        return int(raw)
+        number = int(raw)
     except ValueError:
         raise _ApiError(f"{name} must be an integer") from None
+    if not _fits_sqlite(number):
+        raise _ApiError(f"{name} is out of range")
+    return number
 
 
 def _page_window():
@@ -380,6 +396,8 @@ def create(resource):
         raise _ApiError("Reserved classroom id", 400)
     if isinstance(item, BannedWords) and banned_word_exists(item.word):
         raise _ApiError("Word already banned", 409)
+    if isinstance(item, Challenge) and item.slug and slug_taken(item.slug):
+        raise _ApiError("Challenge with this slug already exists", 409)
     db.session.add(item)
     _commit()
     _banned_words_changed(item)

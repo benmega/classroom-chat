@@ -60,7 +60,8 @@ def matching_step(secret, code, after_step=None, now=None):
     Steps up to ``after_step`` (the last one used) are skipped, so a code works once.
     """
     code = "".join(str(code or "").split())
-    if len(code) != 6 or not code.isdigit():
+    # isdigit() alone accepts digits of other scripts, which compare_digest raises on
+    if len(code) != 6 or not (code.isascii() and code.isdigit()):
         return None
     totp = pyotp.TOTP(secret)
     current = int(time.time() if now is None else now) // totp.interval
@@ -119,6 +120,9 @@ def finish(code):
         raise TwoFactorError("Log in again.", expired=True)
 
     secret = new_secret or user.totp_secret
+    if not secret:  # the authenticator was reset since the password step
+        session.pop(PENDING_KEY, None)
+        raise TwoFactorError("Log in again.", expired=True)
     step = matching_step(secret, code, None if new_secret else user.totp_last_step)
     if step is None or not _claim(user, step, new_secret):
         raise TwoFactorError("Wrong code.")

@@ -71,6 +71,11 @@ PLACEHOLDER_SECRETS = frozenset({
 })
 
 
+# Shorter than this, a signing key can be guessed offline from one session cookie.
+# Only warned about: refusing to start could fail a deploy (see create_app).
+MIN_SECRET_KEY_LENGTH = 32
+
+
 def reject_placeholder_secret(name, value):
     """Raise RuntimeError if ``value`` is an obvious placeholder (the value is never logged)."""
     normalized = (value or "").strip().strip("'\"").lower()

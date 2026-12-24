@@ -103,6 +103,8 @@ export const useProjectManagement = () => {
     const nextLocalFileIdRef = useRef(1);
     const submitInFlightRef = useRef(false);
     const initialTemplateIdRef = useRef(null);
+    // The video link as loaded, so a save only sends one the student changed
+    const loadedVideoUrlRef = useRef(null);
     const templateChangedRef = useRef(false);
     // Set by any edit the student makes, so Cancel can ask before dropping it
     const isDirtyRef = useRef(false);
@@ -171,6 +173,7 @@ export const useProjectManagement = () => {
 
                 if (projectRes && projectRes.data.status === 'success') {
                     const p = projectRes.data.data.project;
+                    loadedVideoUrlRef.current = p.video_url || '';
                     setProjectData({
                         name: p.name || '',
                         description: p.description || '',
@@ -515,6 +518,8 @@ export const useProjectManagement = () => {
 
         const formData = new FormData();
         Object.entries(projectData).forEach(([key, value]) => {
+            // An upload may have finished since the page loaded: an untouched link must not replace its URL
+            if (key === 'video_url' && projectId && value === loadedVideoUrlRef.current) return;
             if (value !== undefined && value !== null) {
                 formData.append(key, value);
             }
