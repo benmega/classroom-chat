@@ -9,3 +9,5 @@ pytest-cov==5.0.0
 factory_boy==3.3.3
 # conftest.py wires a LoginManager into the test app; the app itself does not use Flask-Login.
 Flask-Login~=0.6.3
+# tests/app/test_app.py parses a limit string; Flask-Limiter brings the package in.
+limits>=3.13
