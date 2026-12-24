@@ -5,6 +5,7 @@ Summary: Unit tests for student file submission routes and the admin
 mark-reviewed endpoint, including the teacher_note field.
 """
 
+import re
 from io import BytesIO
 
 import pytest
@@ -276,6 +277,17 @@ def test_submission_has_no_classroom_when_the_student_is_in_several(client, init
         "payload.exe. .",
         "no_extension",
         "trailing_dot.",
+        # The checks see the name without its folders and unseen characters
+        "payload.exe\t",
+        "payload.exe\u200b",
+        "payload.exe\u3000",
+        "payload.e\u200bxe",
+        "folder.txt/payload",
+        # The form parser reads two as one
+        "folder.txt\\\\payload",
+        # The extension becomes part of the stored path
+        "payload.t-t",
+        "payload." + "x" * 17,
     ],
 )
 def test_submit_work_rejects_blocked_and_extensionless_names(client, init_db, filename):
@@ -301,6 +313,10 @@ def test_submit_work_rejects_blocked_and_extensionless_names(client, init_db, fi
         ("../../etc/notes.txt", "notes.txt"),
         ("a\u202eb?.txt", "ab_.txt"),
         (".docx", "submission.docx"),
+        ("essay.pdf\u3000", "essay.pdf"),
+        ("main.c++", "main.c++"),
+        ("Main.C#", "Main.C#"),
+        ("C:\\\\Users\\\\kid\\\\essay.PDF", "essay.PDF"),
         ("x" * 300 + ".txt", "x" * 251 + ".txt"),
     ],
 )
@@ -317,6 +333,8 @@ def test_submission_keeps_the_name_the_student_gave_the_file(client, init_db, se
 
     assert response.status_code == 201
     assert response.get_json()["data"]["submission"]["original_filename"] == shown
+    extension = re.escape(shown.rpartition(".")[2].lower())
+    assert re.fullmatch(rf"submissions/[0-9a-f]{{32}}\.{extension}", Submission.query.one().stored_path)
 
 
 def test_submit_work_refuses_an_empty_file(client, init_db):

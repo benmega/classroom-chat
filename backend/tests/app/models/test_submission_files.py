@@ -202,6 +202,20 @@ def test_every_admin_delete_path_removes_the_files(client, student, path):
     assert kept.exists()
 
 
+def test_the_admin_download_stays_inside_the_upload_folder(client, student):
+    inside_id, _ = _submit(student)
+    # Its name starts with the upload folder's name
+    sibling = f"../{Path(Config.UPLOAD_FOLDER).name}-other"
+    outside_id, _ = _submit(student, f"{sibling}/{uuid.uuid4().hex}.pdf")
+    client = _admin_client(client)
+
+    def download(submission_id):
+        return client.get(f"/api/admin/submissions/{submission_id}/download")
+
+    assert download(inside_id).data == b"homework"
+    assert download(outside_id).status_code == 403
+
+
 def test_the_admin_inbox_still_deletes_a_submission_and_its_file(client, student):
     submission_id, file = _submit(student)
     kept_id, kept = _submit(student)

@@ -25,6 +25,9 @@ from sqlalchemy.exc import IntegrityError
 
 submission_bp = Blueprint("submission", __name__)
 
+# The extension becomes part of the stored path. The + and # are those of c++ and c#.
+_EXTENSION = re.compile(r"[a-z0-9+#]{1,16}")
+
 
 @submission_bp.route("", methods=["POST"])
 @require_login
@@ -35,9 +38,10 @@ def submit_work():
     if not file or not file.filename:
         return {"error": "No file provided"}, 400
 
-    filename = file.filename.rstrip(". ")
-    extension = file_extension(file.filename)
-    if not extension:
+    # The checks are made on the very name the teacher downloads the file under
+    original_filename = _display_filename(file.filename)
+    extension = file_extension(original_filename)
+    if not _EXTENSION.fullmatch(extension):
         return {"error": "Invalid file type"}, 400
 
     if extension in Config.SUBMISSION_BLOCKED_EXTENSIONS:
@@ -88,7 +92,6 @@ def submit_work():
     # Only a student in exactly one class has an unambiguous classroom
     classroom_id = user.classrooms[0].id if len(user.classrooms) == 1 else None
 
-    original_filename = _display_filename(filename, extension)
     note = request.form.get("note", "")[:500]
 
     submission = Submission(
@@ -116,11 +119,12 @@ def submit_work():
     return {"submission": submission.to_dict()}, 201
 
 
-def _display_filename(filename, extension):
+def _display_filename(filename):
     """The student's own name for the file, in any script, to list and to download as.
 
     The stored path is a uuid, so this only drops folders, control and
-    text-direction characters, and replaces what Windows refuses in a name.
+    text-direction characters, and trailing dots and spaces, and replaces what
+    Windows refuses in a name. "" when the name has no extension.
     """
     name = re.split(r"[\\/]", filename)[-1]
     name = "".join(
@@ -129,10 +133,12 @@ def _display_filename(filename, extension):
         # Zero-width (non-)joiners are format characters that some scripts need
         if ch in "\u200c\u200d" or not unicodedata.category(ch).startswith("C")
     )
-    stem, _, suffix = re.sub(r'[<>:"|?*]', "_", name).rpartition(".")
-    stem = stem.strip(" .")
-    if not stem:
-        return f"submission.{extension}"[:255]
+    # Also the wide space of a Chinese or Japanese keyboard and the no-break space
+    name = re.sub(r'[<>:"|?*]', "_", name).rstrip(". \u3000\u00a0")
+    stem, dot, suffix = name.rpartition(".")
+    if not dot:
+        return ""
+    stem = stem.strip(" .") or "submission"
     return f"{stem[: max(254 - len(suffix), 1)]}.{suffix}"[:255]
 
 
