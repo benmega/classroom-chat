@@ -129,8 +129,12 @@ describe('CertificationsList', () => {
             const { rerender } = render(<CertificationsList certificates={certs} />, { wrapper: MemoryRouter });
             expect(screen.queryByRole('link', submit)).not.toBeInTheDocument();
 
+            // An admin reading someone else's profile counts as owner, but has no page to submit from
             rerender(<CertificationsList certificates={certs} isOwner />);
-            expect(screen.getByRole('link', submit)).toHaveAttribute('href', '/submit-work#certificate');
+            expect(screen.queryByRole('link', submit)).not.toBeInTheDocument();
+
+            rerender(<CertificationsList certificates={certs} isOwner submitPath="/course-progress/student1" />);
+            expect(screen.getByRole('link', submit)).toHaveAttribute('href', '/course-progress/student1');
         });
 
         it('shows nothing to visitors when none is approved', () => {
