@@ -16,9 +16,9 @@ The tracked `pre-push` hook runs Ruff (`backend/`), mypy and ESLint (`frontend/`
 
 ## Branching
 
-- Work on a feature branch and open a PR against `main`; reference its issue with `Fixes #<number>`. Bugs are tracked in GitHub Issues and handled with `gh` ([issue_resolver_guide.md](issue_resolver_guide.md), which also covers the agent workflows).
-- Branches flow `working`, then `main`, then `deploy`. `tests.yml` and `lint.yml` run on every PR and on pushes to `main` and `working`.
-- A push to `deploy` runs `deploy.yml` (EC2) and `deploy-frontend.yml` (S3 and CloudFront), each gated on `tests.yml` and `lint.yml`.
+- Cut a feature branch from `main` and open a PR against `main`; reference its issue with `Fixes #<number>`. Bugs are tracked in GitHub Issues and handled with `gh` ([issue_resolver_guide.md](issue_resolver_guide.md), which also covers the agent workflows).
+- `tests.yml` and `lint.yml` run on every PR and on pushes to `main`.
+- To release, push `main` to `deploy`. That runs `deploy.yml` (EC2) and `deploy-frontend.yml` (S3 and CloudFront), each gated on `tests.yml` and `lint.yml`.
 - Dependabot opens weekly dependency PRs (`.github/dependabot.yml`).
 
 ## Things that surprise people

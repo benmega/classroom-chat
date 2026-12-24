@@ -1,11 +1,11 @@
 name: Tests
 
 on:
-  # Pushes run on the long-lived branches only; every other branch is tested by its
+  # Pushes run on main only; every other branch is tested by its
   # pull_request run, so a push to a PR branch is not tested twice. Pull requests are
   # tested whatever their base branch is (feature branches get stacked on each other).
   push:
-    branches: [ main, working ]
+    branches: [ main ]
   pull_request:
   # Allow other workflows (e.g. deploy) to require this as a gate.
   workflow_call:
@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the run in flight. A run on main, working or the
+# A newer push to a pull request cancels the run in flight. A run on main or the
 # deploy gate is never cancelled once it has started (a newer push only replaces a run that
 # is still queued behind it).
 # github.workflow is the calling workflow's name when this file is reused, so the two

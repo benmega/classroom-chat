@@ -96,7 +96,7 @@ Uploaded files go to `userData/` at the repository root (git-ignored).
 
 ## Deployment
 
-Branches flow `working`, then `main`, then `deploy`. A push to `deploy` runs `tests.yml` and `lint.yml`, then two workflows. `deploy.yml` moves the EC2 host to the tested commit over SSH, writes `backend/.env` from GitHub secrets and runs `deploy.sh`: install, nginx config, DNS, database backup, migrations, seeds, restart and a health check, with automatic rollback. `deploy-frontend.yml` builds the frontend and syncs it to S3, then invalidates CloudFront. The details and the one-time server setup are in [docs/infrastructure_and_devops.md](docs/infrastructure_and_devops.md).
+PRs merge into `main`, and a release is a push of `main` to `deploy`. That push runs `tests.yml` and `lint.yml`, then two workflows. `deploy.yml` moves the EC2 host to the tested commit over SSH, writes `backend/.env` from GitHub secrets and runs `deploy.sh`: install, nginx config, DNS, database backup, migrations, seeds, restart and a health check, with automatic rollback. `deploy-frontend.yml` builds the frontend and syncs it to S3, then invalidates CloudFront. The details and the one-time server setup are in [docs/infrastructure_and_devops.md](docs/infrastructure_and_devops.md).
 
 ## Where to read next
 

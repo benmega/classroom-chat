@@ -47,7 +47,7 @@ Student-test coverage is listed in [student_tests.md](student_tests.md#11-adding
 
 ## CI
 
-Workflows are in `.github/workflows/`. `tests.yml` and `lint.yml` run on every pull request and on pushes to `main` and `working`; a newer push to a pull request cancels the older run. Both are reusable: they are the test and lint gates of both deploy workflows. Python and Node versions come from `.python-version` and `frontend/.nvmrc`.
+Workflows are in `.github/workflows/`. `tests.yml` and `lint.yml` run on every pull request and on pushes to `main`; a newer push to a pull request cancels the older run. Both are reusable: they are the test and lint gates of both deploy workflows. Python and Node versions come from `.python-version` and `frontend/.nvmrc`.
 
 | Workflow | Runs |
 |-|-|
