@@ -20,6 +20,8 @@ _HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 def get_store_items():
     user_id = session.get("user")
     current_user = db.session.get(User, user_id)
+    if not current_user:
+        return jsonify({"message": "User not found"}), 401
     items = StoreItem.query.all()
 
     # Get user's purchases
@@ -52,6 +54,8 @@ def get_store_items():
 def purchase_item(item_id):
     user_id = session.get("user")
     current_user = db.session.get(User, user_id)
+    if not current_user:
+        return jsonify({"message": "User not found"}), 401
 
     item = db.session.get(StoreItem, item_id)
     if not item:
@@ -125,6 +129,8 @@ def configure_perk():
 
     user_id = session.get("user")
     current_user = db.session.get(User, user_id)
+    if not current_user:
+        return jsonify({"message": "User not found"}), 401
 
     data = request.get_json(silent=True)
     if not isinstance(data, dict):

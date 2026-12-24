@@ -175,11 +175,14 @@ def handle_project_review(project_id):
         if project.packets_awarded and project.packets_awarded > 0:
             student = project.user
             if student:
-                # Never retract below zero
-                retract = min(project.packets_awarded, student.packets or 0.0)
-                student.add_packets(
-                    -retract, reason=f"Project sent back: {project.name}"
-                )
+                note = f"Project sent back: {project.name}"
+                if not student.add_packets(
+                    -project.packets_awarded, min_balance=0.0, reason=note
+                ):
+                    # Part of it is spent already: take what is left. The refused update
+                    # holds the write lock, so nobody else can spend it meanwhile.
+                    db.session.refresh(student, ["packets"])
+                    student.add_packets(-(student.packets or 0.0), reason=note)
 
         project.packets_awarded = 0.0
         project.status = "rejected"

@@ -439,6 +439,24 @@ def test_seed_gives_a_perk_key_to_an_item_without_one(init_db):
     assert db.session.get(StoreItem, item.id).perk_key == "auto_bitshift"
 
 
+@pytest.mark.parametrize(
+    "method, path, body",
+    [
+        ("get", "/api/shop/items", None),
+        ("post", "/api/shop/purchase/1", None),
+        ("put", "/api/shop/configure", {"perk_name": "chat_font_color", "value": "#fff"}),
+    ],
+)
+def test_a_session_of_a_removed_user_is_a_401(client, init_db, method, path, body):
+    with client.session_transaction() as sess:
+        sess["user"] = 987654
+
+    resp = client.open(path, method=method, json=body)
+
+    assert resp.status_code == 401
+    assert resp.get_json() == {"message": "User not found"}
+
+
 @pytest.mark.parametrize("body", [[1], "text", 5, None])
 def test_configure_perk_rejects_a_body_that_is_not_an_object(client, init_db, body):
     user = User(username="odd_body", packets=1.0, is_approved=True)
