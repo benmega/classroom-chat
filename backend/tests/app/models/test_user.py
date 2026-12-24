@@ -4,6 +4,7 @@ Type: py
 Summary: Unit tests for user model.
 """
 
+import random
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
@@ -98,6 +99,18 @@ def test_user_connection_code(add_sample_user):
     assert len(code) == 6
     code2 = user.get_connection_code()
     assert code == code2  # Cached
+
+
+def test_connection_codes_do_not_come_from_the_seedable_generator(add_sample_user):
+    user = add_sample_user("testuser_seed", "pwd")
+    codes = []
+    for _ in range(2):
+        random.seed(1)
+        codes.append(user.generate_connection_code())
+    random.seed()
+
+    assert codes[0] != codes[1]
+    assert [len(code) for code in codes] == [6, 6]
 
 
 def test_user_set_online(add_sample_user, init_db):

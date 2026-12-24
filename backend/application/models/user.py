@@ -507,11 +507,12 @@ class User(db.Model):
 
     def generate_connection_code(self):
         """Generate a unique 6-character alphanumeric connection code."""
-        import random
+        import secrets
         import string
 
+        chars = string.ascii_uppercase + string.digits
         while True:
-            code = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+            code = "".join(secrets.choice(chars) for _ in range(6))
             if User.query.filter_by(connection_code=code).first() is None:
                 return code
 

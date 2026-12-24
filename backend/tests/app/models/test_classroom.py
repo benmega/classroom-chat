@@ -1,3 +1,5 @@
+import random
+
 import sqlalchemy as sa
 from application.extensions import db
 from application.models.classroom import Classroom, user_classrooms
@@ -32,6 +34,17 @@ def test_classroom_methods(app):
         assert d["name"] == "Test Classroom"
         assert d["language"] == "Python"
         assert d["student_count"] == 0
+
+
+def test_join_codes_do_not_come_from_the_seedable_generator(init_db):
+    codes = []
+    for _ in range(2):
+        random.seed(1)
+        codes.append(Classroom.generate_join_code())
+    random.seed()
+
+    assert codes[0] != codes[1]
+    assert [len(code) for code in codes] == [5, 5]
 
 
 def _enroll(user, classroom):

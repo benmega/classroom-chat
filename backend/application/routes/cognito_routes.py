@@ -79,6 +79,12 @@ def get_boto_client():
     return boto3.client("cognito-idp", region_name=region, config=_BOTO_CONFIG)
 
 
+def _json_body():
+    """The request's JSON object. Any other body is {}, which the routes answer as missing fields."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 def _service_unavailable():
     """The answer when Cognito cannot be reached (connection failure, timeout)."""
     current_app.logger.exception("Cognito request failed")
@@ -130,8 +136,9 @@ def sync_cognito_user(email, cognito_sub):
                 return None
             user.cognito_sub = cognito_sub
         else:
-            # Usernames are stored lower-cased, so look names up that way too
-            base_username = email.split("@")[0].lower()
+            # Usernames are stored lower-cased, so look names up that way too. Cut to fit
+            # the 50-character column, counter included.
+            base_username = email.split("@")[0].lower()[:40]
             username = base_username
             counter = 1
             # A reserved name is skipped like a taken one
@@ -158,7 +165,7 @@ def sync_cognito_user(email, cognito_sub):
 @cognito_bp.route("/register", methods=["POST"])
 @limiter.limit("10 per minute", key_func=get_remote_address)
 def register():
-    data = request.json
+    data = _json_body()
     email = data.get("email")
     password = data.get("password")
 
@@ -192,8 +199,9 @@ def register():
 
 
 @cognito_bp.route("/verify", methods=["POST"])
+@limiter.limit("10 per minute", key_func=get_remote_address)
 def verify():
-    data = request.json
+    data = _json_body()
     email = data.get("email")
     code = data.get("code")
 
@@ -231,7 +239,7 @@ def verify():
 @cognito_bp.route("/resend", methods=["POST"])
 @limiter.limit("5 per minute", key_func=get_remote_address)
 def resend():
-    data = request.json
+    data = _json_body()
     email = data.get("email")
 
     if not email:
@@ -259,7 +267,7 @@ def resend():
 @cognito_bp.route("/login", methods=["POST"])
 @limiter.limit("20 per minute", key_func=get_remote_address)
 def login():
-    data = request.json
+    data = _json_body()
     email = data.get("email")
     password = data.get("password")
 
@@ -327,7 +335,7 @@ def login():
 @cognito_bp.route("/forgot-password", methods=["POST"])
 @limiter.limit("5 per minute", key_func=get_remote_address)
 def forgot_password():
-    data = request.json
+    data = _json_body()
     email = data.get("email")
     if not email:
         return jsonify({"error": "Missing email"}), 400
@@ -357,8 +365,9 @@ def forgot_password():
 
 
 @cognito_bp.route("/confirm-forgot-password", methods=["POST"])
+@limiter.limit("10 per minute", key_func=get_remote_address)
 def confirm_forgot_password():
-    data = request.json
+    data = _json_body()
     email = data.get("email")
     code = data.get("code")
     new_password = data.get("new_password")

@@ -1514,8 +1514,10 @@ def test_users_on_one_address_get_independent_buckets():
         ("/user/login", 10),
         ("/user/signup", 5),
         ("/api/auth/cognito/register", 10),
+        ("/api/auth/cognito/verify", 10),
         ("/api/auth/cognito/login", 20),
         ("/api/auth/cognito/forgot-password", 5),
+        ("/api/auth/cognito/confirm-forgot-password", 10),
     ],
 )
 def test_credential_routes_stay_keyed_by_address(rate_limited_app, path, limit):
