@@ -125,6 +125,7 @@ describe('Activity Component', () => {
     release(page([item(2), item(3)], 2, false));
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('2 more loaded'));
-    expect(screen.getByRole('heading', { name: 'Challenge 2' }).closest('.activity-item')).toHaveFocus();
+    // Focus moves in an effect, which can run after the text is already on screen
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Challenge 2' }).closest('.activity-item')).toHaveFocus());
   });
 });
