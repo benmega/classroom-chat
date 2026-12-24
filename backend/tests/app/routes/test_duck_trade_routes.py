@@ -357,6 +357,26 @@ def test_submit_trade_exception_handling(
         assert response.get_json() == {"status": "error", "message": "Server Error"}
 
 
+def test_submit_trade_stands_when_the_achievement_check_fails(
+    client, sample_user_with_ducks, monkeypatch
+):
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("application.services.achievement_engine.evaluate_user", boom)
+    _login(client, sample_user_with_ducks)
+
+    response = client.post(
+        "/duck_trade/submit_trade",
+        json={"digital_ducks": 2, **_places(2)},
+        headers=AJAX,
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["new_awards"] == []
+    assert DuckTradeLog.query.filter_by(status="pending").count() == 1
+
+
 def test_submit_trade_existing_trade_ajax(client, sample_user_with_ducks, test_app):
     with test_app.app_context():
         DuckTradeLog.query.filter_by(user_id=sample_user_with_ducks.id).delete()

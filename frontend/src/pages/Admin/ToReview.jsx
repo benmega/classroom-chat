@@ -33,6 +33,7 @@ import adminCache from '../../utils/adminCache';
 import { getApiUrl } from '../../utils/apiUrl';
 import { getErrorMessage } from '../../utils/apiError';
 import { showConfirm } from '../../utils/confirm';
+import { downloadFile } from '../../utils/downloadFile';
 import { formatStaticUrl } from '../../utils/formatters';
 import { safeUrl } from '../../utils/safeUrl';
 import { groupProjectFiles, primaryModelFile, projectFileUrl } from '../../utils/projectFiles';
@@ -425,6 +426,14 @@ const ToReview = () => {
             toast.error(getErrorMessage(error, 'Failed to reject certificate.'));
         } finally {
             setIsProcessing(null);
+        }
+    };
+
+    const handleCertificateDownload = async (url, fallbackName) => {
+        try {
+            await downloadFile(url, fallbackName);
+        } catch (error) {
+            toast.error(error.message);
         }
     };
 
@@ -1015,13 +1024,14 @@ const ToReview = () => {
                         )}
 
                         <div className="card-actions mt-auto">
-                            <a 
-                                href={getApiUrl(`/api/achievements/download_certificate/${c.id}`)} 
+                            <button
+                                type="button"
                                 className="btn-secondary flex-center gap-6"
                                 title="Download PDF File"
+                                onClick={() => handleCertificateDownload(`/api/achievements/download_certificate/${c.id}`, `certificate_${c.id}.pdf`)}
                             >
                                 <Download size={16} /> PDF
-                            </a>
+                            </button>
                             <button
                                 className="btn-reject"
                                 onClick={() => handleCertificateReview(c.id, 'reject')}
@@ -1422,12 +1432,13 @@ const ToReview = () => {
                 <div className="review-content-pane">
                     {activeTab === 'certificates' && displayItems.length > 0 && (
                         <div className="bulk-actions-bar" style={{ display: 'flex', gap: '12px', marginBottom: '16px', justifyContent: 'flex-end' }}>
-                            <a 
-                                href={getApiUrl("/api/achievements/admin/certificates/download_all")}
+                            <button
+                                type="button"
                                 className="btn-secondary"
+                                onClick={() => handleCertificateDownload('/api/achievements/admin/certificates/download_all', 'all_pending_certificates.zip')}
                             >
                                 <Download size={16} /> Download All
-                            </a>
+                            </button>
                             <button 
                                 className="btn-approve"
                                 onClick={handleApproveAllCertificates}

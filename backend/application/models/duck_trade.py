@@ -54,14 +54,6 @@ class DuckTradeLog(db.Model):
         )
         return result.rowcount == 1
 
-    def approve(self):
-        self.status = "approved"
-        db.session.commit()
-
-    def reject(self):
-        self.status = "rejected"
-        db.session.commit()
-
     def to_dict(self):
         return {
             "id": self.id,

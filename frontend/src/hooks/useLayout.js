@@ -11,7 +11,6 @@ export const useLayout = () => {
     const {
         user,
         isAuthenticated,
-        hamburgerProgress,
         unreadCount,
         setUnreadCount,
         setLastReadMessageId,
@@ -187,7 +186,6 @@ export const useLayout = () => {
         isGuestPage,
         isChatPage,
         location,
-        hamburgerProgress,
         activityUnreadCount
     };
 };

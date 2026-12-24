@@ -46,7 +46,6 @@ describe('Layout Component', () => {
         isGuestPage: false,
         isChatPage: false,
         location: { pathname: '/' },
-        hamburgerProgress: 0,
         activityUnreadCount: 0,
     };
 
@@ -213,7 +212,6 @@ describe('Layout skip link and focus handling', () => {
         isGuestPage: false,
         isChatPage: false,
         location: { pathname: '/profile' },
-        hamburgerProgress: 0,
         activityUnreadCount: 0,
     };
 

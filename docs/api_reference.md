@@ -25,7 +25,7 @@ Routes decorated with `@api_response` return `{"status": "success" | "error", "d
 | `GET /user/api/auth/status` | public | Current user, or the signed-out answer |
 | `POST /user/api/auth/tutorial/complete` | login | Marks the onboarding tutorial done |
 | `POST /api/session/heartbeat` | login | Presence heartbeat; 401 without a session or when the account is gone. Plain |
-| `POST /api/auth/cognito/register`, `/verify`, `/login`, `/forgot-password`, `/confirm-forgot-password` | public | Parent sign-in through AWS Cognito; 503 when Cognito is not configured. Register, resend, login and forgot-password are rate limited per address. Plain |
+| `POST /api/auth/cognito/register`, `/verify`, `/login`, `/forgot-password`, `/confirm-forgot-password` | public | Parent sign-in through AWS Cognito; 503 when Cognito is not configured, 429 when Cognito throttles, 502 when it fails for a reason other than what was sent. Register, resend, login and forgot-password are rate limited per address. Plain |
 | `GET`, `POST /dev-login`, `/api/dev-login` | local only | Log in as `admin`, `student` or `parent` without credentials. Registered only when `FLASK_ENV` is `development` or `testing`; also requires DEBUG and a localhost client |
 
 ## Profile, projects, uploads (`/user`)
@@ -104,11 +104,11 @@ Chat runs over Socket.IO (`backend/application/socket_events.py`): the client em
 | `GET /all` | login | All achievements with the user's progress; evaluates new awards |
 | `GET /check` | login | Evaluate awards and skills now |
 | `POST /add`, `PUT /edit/<id>` | admin | Create or edit an achievement and its badge |
-| `POST /submit_certificate` | login | Submit a certificate URL for review |
-| `GET /view_certificate/<id>`, `/download_certificate/<id>` | public | Certificate PDF; public by design, so certificates can be shared |
+| `POST /submit_certificate` | login | Submit a certificate URL for review, with an optional PDF (`400` when it is not a readable one) |
+| `GET /view_certificate/<id>`, `/download_certificate/<id>` | public | Certificate PDF. An approved one is public by design, so it can be shared; a pending or rejected one is only for its owner and admins. `404` when there is no file |
 | `GET /admin/certificates` | admin | Review queue. Enveloped |
 | `POST /admin/certificates/reviewed/<id>`, `/reject/<id>`, `/reviewed/all` | admin | Review actions |
-| `GET /admin/certificates/download_all` | admin | Archive of all certificates |
+| `GET /admin/certificates/download_all` | admin | Zip of the pending certificates; `missing.txt` in it lists those without a file, `404` when none has one |
 | `GET /admin/certificate_templates`, `/admin/certificate_templates/<course_id>/view` | admin | Certificate templates per course |
 | `POST /admin/certificate_templates/<course_id>/upload`, `/test_generate` | admin | Replace a template; render a test certificate |
 
@@ -158,7 +158,7 @@ All `admin`. Modules are in `backend/application/routes/admin/`; routes are plai
 
 | Module | Endpoints |
 | :--- | :--- |
-| `dashboard_routes.py` | `GET /dashboard`, `/logs`, `/transactions`, `/export/transactions` (both take `currency`: `ducks` by default, `packets` or `all`), `/review_counts` (all but the export enveloped) |
+| `dashboard_routes.py` | `GET /dashboard`, `/logs`, `/transactions`, `/export/transactions` (both take `currency`: `ducks` by default, `packets` or `all`; and the filters `type`, `search`, `date`), `/review_counts` (all but the export enveloped). Transaction dates and the chart's are read in the caller's zone, `tz` (IANA name), else at `tz_offset` minutes behind UTC |
 | `user_mgmt.py` | Users: `GET /users`, `GET`, `PUT`, `POST /user/<id>` (`pronouns`: `she/her`, `he/him`, `they/them` or blank; only admin responses carry it), `POST /create_user`, `/remove_user`, `/reset_password`, `/adjust_ducks`, `/adjust_packets`, `/approve_user/<id>`, `/reject_user/<id>`, `/user/<id>/toggle-chat`, `GET /pending_users`, `/student_activity`. Connect codes: `GET /user/<id>/connection_card`, `/classrooms/<id>/connection_cards`. Classrooms: `GET /classrooms`, `GET`, `PUT`, `DELETE /classrooms/<id>`, `GET /classrooms/<id>/join-code`, `POST /classrooms/<id>/join-code/regenerate`, `POST /classrooms/<id>/enroll`, `/unenroll`. Parents: `GET /parents/<id>/children`, `POST /parents/<id>/link/<student_id>`, `/unlink/<student_id>`, `GET /students/<id>/parents`, `/parents/connections`. Progress: `POST /user/<id>/pass_chapter_preview`, `/pass_chapter`, `/generate_certificate` |
 | `project_routes.py` | `GET /manage-projects`; `POST /handle-project-review/<id>`; `POST /generate-project-comment/<id>` (parent-facing comment drafted with OpenAI from the project's code, video transcript and the student's pronouns, they/them when none are on record; returns `data.comment`, saves nothing; 60/hour; 503 without `OPENAI_API_KEY`, 502 when OpenAI fails); `POST /assign-project` (optional `project_type`, else the matching template's type, else `code`; any other value is 400) |
 | `challenge_mgmt.py` | `POST /challenges/bulk_add`, `/challenges/add`, `PUT /challenges/edit/<id>`, `/challenges/reorder`, `DELETE /challenges/<id>`, `GET /challenges/<course_id>`, `/challenges/all_grouped` (enveloped) |

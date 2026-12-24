@@ -1100,6 +1100,40 @@ def test_project_rejection_and_resubmission_lifecycle(client, sample_admin, samp
     assert project_id not in final_pending_ids
 
 
+def test_a_resubmitted_project_is_queued_by_when_it_came_back(client, sample_admin, sample_user):
+    from datetime import datetime
+
+    from application.models.project import Project
+
+    long_ago = datetime(2025, 3, 1)
+    waiting = Project(name="Waiting", user_id=sample_user.id, created_at=datetime(2025, 6, 1))
+    sent_back = Project(
+        name="Sent back",
+        user_id=sample_user.id,
+        status="rejected",
+        created_at=long_ago,
+        submitted_at=long_ago,
+    )
+    db.session.add_all([sent_back, waiting])
+    db.session.commit()
+    assert waiting.submitted_at is not None  # stamped at creation
+    waiting.submitted_at = None  # a row from before the column
+    db.session.commit()
+
+    with client.session_transaction() as sess:
+        sess["user"] = sample_user.id
+    resp = client.post(f"/user/project/edit/{sent_back.id}", data={"name": "Sent back"})
+    assert resp.status_code == 200
+
+    login_as_admin(client, sample_admin)
+    queue = client.get("/api/admin/manage-projects?filter=pending").get_json()["data"]["projects"]
+
+    assert [p["name"] for p in queue] == ["Sent back", "Waiting"]
+    assert queue[0]["submitted_at"] > queue[0]["created_at"]
+    # A project from before the column has no time of submission to report
+    assert queue[1]["submitted_at"] is None
+
+
 def test_parent_child_endpoints(client, test_app, sample_admin):
     """Test the admin parent-student connection retrieval and listing endpoints."""
     from application.models.user import User
@@ -1315,6 +1349,8 @@ def test_export_transactions_pages_through_every_row_newest_first(
     reasons = [row[3] for row in rows[1:]]
     assert reasons == ["Row 5", "Row 4", "Row 3", "Row 2", "Row 1"]
     assert {row[1] for row in rows[1:]} == {sample_user.username}
+    # Marked as UTC, as on the transactions page, or a spreadsheet reads it as local time
+    assert all(row[4].endswith("Z") for row in rows[1:])
     ids = [int(row[0]) for row in rows[1:]]
     assert ids == sorted(ids, reverse=True)
     # Pages of 2, 2 and 1 rows: the users come with each page (joinedload), none one by one
@@ -1398,11 +1434,28 @@ def test_handle_project_review_errors(client, sample_admin, sample_user, test_ap
     )
     assert resp.status_code == 400
 
-    resp2 = client.post(
-        f"/api/admin/handle-project-review/{p_id}",
-        json={"action": "approve", "packet_reward": "invalid_number"},
-    )
-    assert resp2.status_code == 200  # Defaults to 0.006
+    url = f"/api/admin/handle-project-review/{p_id}"
+    for fields in (
+        {"action": "approve", "packet_reward": "invalid_number"},
+        {"action": "approve", "packet_reward": -0.5},
+        {"action": "approve", "packet_reward": "nan"},
+        {"action": "approve", "packet_reward": "inf"},
+        {"action": "approve", "packet_reward": None},
+        {"action": "approve", "packet_reward": True},
+        {"action": "approve", "teacher_comment": {"a": 1}},
+        {"action": "reject", "teacher_comment": 42},
+    ):
+        resp = client.post(url, json=fields)
+        assert resp.status_code == 400, fields
+    with test_app.app_context():
+        project = db.session.get(Project, p_id)
+        assert (project.status, project.packets_awarded) == ("pending", 0.0)
+
+    # No reward named: the default
+    assert client.post(url, json={"action": "approve", "teacher_comment": " Good "}).status_code == 200
+    with test_app.app_context():
+        project = db.session.get(Project, p_id)
+        assert (project.packets_awarded, project.teacher_comment) == (0.006, "Good")
 
 
 def test_handle_project_review_rejects_a_body_that_is_not_a_json_object(
@@ -1450,6 +1503,20 @@ def test_assign_project_rejects_a_body_that_is_not_a_json_object(
 
     with test_app.app_context():
         assert Project.query.count() == before
+
+
+@pytest.mark.parametrize("user_id", [999999, "abc", 1.5, True, 10**30])
+def test_assign_project_needs_an_existing_student(client, sample_admin, user_id):
+    from application.models.project import Project
+
+    login_as_admin(client, sample_admin)
+    before = Project.query.count()
+
+    for target in (user_id, sample_admin.id):
+        resp = client.post("/api/admin/assign-project", json={"user_id": target, "name": "Orphan"})
+        assert resp.status_code == 400
+        assert resp.get_json()["message"] == "Choose an existing student."
+    assert Project.query.count() == before
 
 
 def test_assign_project(client, sample_admin, sample_user, test_app):
@@ -1602,6 +1669,37 @@ def test_pronouns_stay_out_of_what_other_users_are_sent(sample_user, test_app):
         user.pronouns = "he/him"
         project = db.session.get(Project, _make_project_for_comment(user))
         assert "he/him" not in str([user.to_dict(), user.to_dict_auth(), project.to_dict()])
+
+
+def test_admin_save_keeps_the_email_and_the_latest_challenge(client, sample_admin, sample_user):
+    """The dashboard sends its whole form back and replaces its user with the answer."""
+    from tests.factories import ChallengeLogFactory
+
+    login_as_admin(client, sample_admin)
+    url = f"/api/admin/user/{sample_user.id}"
+    sample_user.email = "someone@example.com"
+    ChallengeLogFactory(user_id=sample_user.id, challenge_slug="no-such-challenge")
+    db.session.commit()
+
+    loaded = client.get(url).get_json()["user"]
+    assert loaded["email"] == "someone@example.com"
+
+    saved = client.put(url, json={"email": loaded["email"], "bio": "Hi"}).get_json()
+    saved = saved["data"]["user"]
+    for field in (
+        "email",
+        "most_recently_completed_challenge_course",
+        "most_recently_completed_challenge_name",
+    ):
+        assert saved[field] == loaded[field]
+    assert saved["most_recently_completed_challenge_name"] == "no-such-challenge"
+
+    # Emptying the field is still how an admin removes an address
+    assert client.put(url, json={"email": ""}).get_json()["data"]["user"]["email"] is None
+
+    # Nobody else is sent it
+    user = db.session.get(User, sample_user.id)
+    assert "email" not in user.to_dict()
 
 
 def test_generate_project_comment_without_api_key(

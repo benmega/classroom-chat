@@ -20,7 +20,7 @@ describe('useLogout', () => {
 
     beforeEach(() => {
         warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        useAuthStore.setState({ user: { id: 1, role: 'admin' }, isAuthenticated: true, hamburgerProgress: 0.5 });
+        useAuthStore.setState({ user: { id: 1, role: 'admin' }, isAuthenticated: true });
     });
 
     afterEach(() => {

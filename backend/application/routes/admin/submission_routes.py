@@ -73,7 +73,12 @@ def mark_submission_reviewed(submission_id):
         return {"error": "Submission not found"}, 404
 
     data = request.get_json(silent=True) or {}
-    note = (data.get("teacher_note") or "").strip()[:500]
+    if not isinstance(data, dict):
+        return {"error": "Request body must be a JSON object"}, 400
+    note = data.get("teacher_note") or ""
+    if not isinstance(note, str):
+        return {"error": "teacher_note must be text"}, 400
+    note = note.strip()[:500]
 
     submission.status = "reviewed"
     if note:

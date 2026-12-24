@@ -72,7 +72,9 @@ def validate_quiz_data(data, name="quiz"):
                 fail(f"question {number}: option letters must be a single character")
             if not _text(text):
                 fail(f"question {number}: option {letter} needs text")
-        if row.get("answer") not in options:
+        answer = row.get("answer")
+        # A list or object is unhashable: "in" alone would raise TypeError instead
+        if not isinstance(answer, str) or answer not in options:
             fail(f"question {number}: answer must be one of the options")
         for field in ("explanation", "diagram_html"):
             if not _optional_text(row.get(field)):
@@ -124,21 +126,18 @@ def seed_quizzes(data_dir=None):
     }
     for data in load_quiz_files(data_dir):
         quiz = Quiz.query.filter_by(slug=data["slug"]).first()
+        # A field a file no longer has is cleared, not kept from an earlier load
+        fields = {field: data.get(field) for field in _QUIZ_FIELDS}
+        fields["sort_order"] = data.get("sort_order", 0)
         if quiz is None:
             quiz = Quiz(slug=data["slug"])
             db.session.add(quiz)
             stats["quizzes_inserted"] += 1
             changed = False
         else:
-            changed = any(
-                field in data and getattr(quiz, field) != data[field]
-                for field in _QUIZ_FIELDS
-            )
-        for field in _QUIZ_FIELDS:
-            if field in data:
-                setattr(quiz, field, data[field])
-        if quiz.sort_order is None:
-            quiz.sort_order = 0
+            changed = any(getattr(quiz, field) != value for field, value in fields.items())
+        for field, value in fields.items():
+            setattr(quiz, field, value)
         if changed:
             stats["quizzes_updated"] += 1
 

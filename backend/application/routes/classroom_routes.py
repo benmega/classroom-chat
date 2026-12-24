@@ -41,8 +41,9 @@ def join_classroom():
     if user.role in ("parent", "observer"):
         return "Parents and observers cannot join classrooms via a join code.", 403
 
-    data = request.get_json(silent=True) or {}
-    code = (data.get("code") or "").strip().upper()
+    data = request.get_json(silent=True)
+    code = data.get("code") if isinstance(data, dict) else None
+    code = code.strip().upper() if isinstance(code, str) else ""
     if not code:
         return "Join code is required.", 400
     if len(code) > _MAX_CODE_LENGTH:

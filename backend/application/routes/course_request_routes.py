@@ -2,6 +2,7 @@
 
 from application.extensions import db
 from application.models.classroom import Classroom
+from application.models.course import Course
 from application.models.course_instance import CourseInstance
 from application.models.course_instance_request import CourseInstanceRequest
 from application.utilities.db_helpers import find_user
@@ -10,6 +11,16 @@ from flask import Blueprint, jsonify, request, session
 course_request_bp = Blueprint(
     "course_request", __name__, url_prefix="/api/course-requests"
 )
+
+
+def _body_error(data, fields):
+    """A message when the body is not an object or one of ``fields`` is not text, else None."""
+    if not isinstance(data, dict):
+        return "Request body must be a JSON object."
+    for field in fields:
+        if data.get(field) is not None and not isinstance(data[field], str):
+            return f"{field} must be text."
+    return None
 
 
 @course_request_bp.route("/submit", methods=["POST"])
@@ -26,6 +37,9 @@ def submit_request():
         return jsonify({"success": False, "message": "Only students can request courses"}), 403
 
     data = request.get_json() or {}
+    problem = _body_error(data, ("course_instance_id", "requested_course_id", "url"))
+    if problem:
+        return jsonify({"success": False, "message": problem}), 400
     course_instance_id = data.get("course_instance_id")
     requested_course_id = data.get("requested_course_id")
     url = data.get("url")
@@ -102,6 +116,9 @@ def approve_request(request_id):
         return jsonify({"success": False, "message": "Forbidden"}), 403
 
     data = request.get_json() or {}
+    problem = _body_error(data, ("classroom_id", "course_id"))
+    if problem:
+        return jsonify({"success": False, "message": problem}), 400
     classroom_id = data.get("classroom_id")
     course_id = data.get("course_id")
 
@@ -132,6 +149,11 @@ def approve_request(request_id):
             }
         ), 409
     if not existing:
+        # SQLite does not enforce the foreign keys, and the page's lists can be stale
+        if db.session.get(Classroom, classroom_id) is None:
+            return jsonify({"success": False, "message": "Classroom not found"}), 404
+        if db.session.get(Course, course_id) is None:
+            return jsonify({"success": False, "message": "Course not found"}), 404
         new_instance = CourseInstance(
             id=req.course_instance_id, classroom_id=classroom_id, course_id=course_id
         )

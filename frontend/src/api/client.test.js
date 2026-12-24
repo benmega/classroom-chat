@@ -18,7 +18,6 @@ describe('api client', () => {
     useAuthStore.setState({
       user: { id: 1, username: 'testuser' },
       isAuthenticated: true,
-      hamburgerProgress: 0.5,
       unreadCount: 3,
       activityUnreadCount: 2,
     });
@@ -44,7 +43,6 @@ describe('api client', () => {
     await vi.waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(false));
     const state = useAuthStore.getState();
     expect(state.user).toBeNull();
-    expect(state.hamburgerProgress).toBe(0);
     // Nothing of the previous session is left behind for whoever signs in next
     expect(state.unreadCount).toBe(0);
     expect(state.activityUnreadCount).toBe(0);

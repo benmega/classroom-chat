@@ -7,6 +7,7 @@ Summary: Database helper functions for users, messages, and conversations.
 import logging
 
 from application.models.banned_words import BannedWords
+from application.models.course import Course
 from application.models.message import Message
 from application.models.user import DEFAULT_CHAT_FONT_COLOR, User, db
 from flask import abort, session
@@ -75,6 +76,20 @@ def resolve_course_id(course_identifier):
     if not course_identifier:
         return course_identifier
     return NODE_MAP.get(course_identifier.lower().strip(), course_identifier)
+
+def challenge_course_id(raw, stored=None):
+    """``raw`` as a challenge stores its course: a chapter slug such as cs-1 becomes
+    the course id, which is what claims compare. Blank is None.
+
+    Raises ValueError for an id that names no course, unless the row already has it.
+    """
+    course_id = resolve_course_id(str(raw or "").strip())
+    if not course_id:
+        return None
+    if course_id != stored and db.session.get(Course, course_id) is None:
+        raise ValueError(f"Unknown course: {course_id}")
+    return course_id
+
 
 def get_canonical_course_slug(course_identifier):
     if not course_identifier:

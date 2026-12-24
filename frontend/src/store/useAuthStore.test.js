@@ -38,14 +38,6 @@ describe('useAuthStore', () => {
     expect(state.isAuthenticated).toBe(false);
     expect(state.isLoading).toBe(true);
     expect(state.isServerOffline).toBe(false);
-    expect(state.hamburgerProgress).toBe(0);
-  });
-
-  it('setHamburgerProgress sets progress and saves to localStorage if user exists', () => {
-    useAuthStore.setState({ user: { username: 'testuser' } });
-    useAuthStore.getState().setHamburgerProgress(0.5);
-    expect(useAuthStore.getState().hamburgerProgress).toBe(0.5);
-    expect(localStorage.getItem('hamburger_override_testuser')).toBe('0.5');
   });
 
   it('checkAuth sets user when logged in', async () => {
@@ -151,16 +143,10 @@ describe('useAuthStore', () => {
     const cognitoLogin = () => useAuthStore.getState().loginParentCognito('parent@test.com', 'password');
 
     beforeEach(() => {
-      // An override saved by an earlier test would win over the progress computed from the challenges
-      localStorage.removeItem('hamburger_override_testuser');
-      useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false, hamburgerProgress: 0 });
+      useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
       server.use(
         http.post('*/api/auth/cognito/login', () => HttpResponse.json({ success: true, role: 'parent' }))
       );
-    });
-
-    afterEach(() => {
-      localStorage.removeItem('hamburger_override_testuser');
     });
 
     it('sets the user and session when the sign-in and the user read both succeed, never showing the loader', async () => {
@@ -296,14 +282,13 @@ describe('useAuthStore', () => {
 
   it('logout does not reject on a server error, so callers still navigate away', async () => {
     server.use(http.post('*/user/logout', () => new HttpResponse(null, { status: 500 })));
-    useAuthStore.setState({ isAuthenticated: true, user: { id: 1 }, hamburgerProgress: 0.4 });
+    useAuthStore.setState({ isAuthenticated: true, user: { id: 1 } });
 
     await expect(useAuthStore.getState().logout()).resolves.toBeUndefined();
 
     const state = useAuthStore.getState();
     expect(state.isAuthenticated).toBe(false);
     expect(state.user).toBeNull();
-    expect(state.hamburgerProgress).toBe(0);
   });
 
   it('logout warns that the server may still hold the session when the request fails', async () => {
@@ -329,7 +314,6 @@ describe('useAuthStore', () => {
     useAuthStore.setState({
       user: { id: 1, username: 'testuser' },
       isAuthenticated: true,
-      hamburgerProgress: 0.7,
       unreadCount: 4,
       lastReadMessageId: 99,
       activityUnreadCount: 2,
@@ -340,7 +324,6 @@ describe('useAuthStore', () => {
     const state = useAuthStore.getState();
     expect(state.user).toBeNull();
     expect(state.isAuthenticated).toBe(false);
-    expect(state.hamburgerProgress).toBe(0);
     expect(state.unreadCount).toBe(0);
     expect(state.lastReadMessageId).toBeNull();
     expect(state.activityUnreadCount).toBe(0);
@@ -441,20 +424,14 @@ describe('useAuthStore', () => {
     const signedIn = { id: 1, username: 'testuser', role: 'student', duck_balance: 5 };
 
     beforeEach(() => {
-      // An override saved by an earlier test would win over the progress computed from the challenges
-      localStorage.removeItem('hamburger_override_testuser');
-      useAuthStore.setState({ user: signedIn, isAuthenticated: true, isLoading: false, hamburgerProgress: 0.3 });
+      useAuthStore.setState({ user: signedIn, isAuthenticated: true, isLoading: false });
       resetSocket.mockClear();
     });
 
-    afterEach(() => {
-      localStorage.removeItem('hamburger_override_testuser');
-    });
-
-    it('swaps in the fresh user and recomputes the hamburger progress', async () => {
+    it('swaps in the fresh user', async () => {
       server.use(
         http.get('*/user/api/auth/status', () => HttpResponse.json({
-          data: { logged_in: true, user: { ...signedIn, duck_balance: 9, completed_challenges_count: 4 } },
+          data: { logged_in: true, user: { ...signedIn, duck_balance: 9 } },
         }))
       );
 
@@ -464,15 +441,6 @@ describe('useAuthStore', () => {
       expect(state.user.duck_balance).toBe(9);
       expect(state.user).not.toBe(signedIn);
       expect(state.isAuthenticated).toBe(true);
-      expect(state.hamburgerProgress).toBeCloseTo(0.4);
-    });
-
-    it('applies a saved hamburger override like checkAuth does', async () => {
-      localStorage.setItem('hamburger_override_testuser', '0.8');
-
-      await useAuthStore.getState().refreshUser();
-
-      expect(useAuthStore.getState().hamburgerProgress).toBe(0.8);
     });
 
     it('never shows the loader', async () => {
@@ -501,7 +469,6 @@ describe('useAuthStore', () => {
       expect(state.isAuthenticated).toBe(true);
       expect(state.user).toBe(signedIn);
       expect(state.isServerOffline).toBe(false);
-      expect(state.hamburgerProgress).toBe(0.3);
       expect(resetSocket).not.toHaveBeenCalled();
     });
 

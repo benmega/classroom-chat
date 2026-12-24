@@ -24,6 +24,7 @@ from flask import (
     send_from_directory,
     session,
 )
+from sqlalchemy.exc import SQLAlchemyError
 
 notes_bp = Blueprint("notes", __name__)
 
@@ -75,8 +76,14 @@ def _store_note(file, owner):
     if db_filename:
         # 3. Save to Database
         new_note = Note(user_id=owner.id, filename=db_filename)
-        db.session.add(new_note)
-        db.session.commit()
+        try:
+            db.session.add(new_note)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception("Could not record an uploaded note")
+            _discard_stored_note(db_filename, s3_client if s3_key else None)
+            return jsonify({"status": "error", "error": "Upload failed"}), 500
 
         return jsonify(
             {
@@ -87,6 +94,17 @@ def _store_note(file, owner):
         )
 
     return jsonify({"status": "error", "error": "Upload failed"}), 500
+
+
+def _discard_stored_note(filename, s3_client):
+    """Removes a stored note that got no row: nothing else could ever delete it. Best effort."""
+    try:
+        if s3_client:
+            s3_client.delete_object(Bucket=current_app.config["S3_NOTES_BUCKET"], Key=filename)
+        else:
+            os.remove(os.path.join(current_app.config["UPLOAD_FOLDER"], "notes", filename))
+    except Exception:
+        current_app.logger.exception("Could not remove the stored file of a failed note upload")
 
 
 @notes_bp.route("/upload", methods=["POST"])

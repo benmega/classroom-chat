@@ -185,7 +185,7 @@ def get_student_report(student_id):
 def connect_via_code():
     """Instantly links the authenticated parent to a student using their connection code."""
     data = request.json or {}
-    raw_code = data.get("code", "")
+    raw_code = data.get("code", "") if isinstance(data, dict) else ""
     # Codes are generated upper case
     code = raw_code.strip().upper() if isinstance(raw_code, str) else ""
 
@@ -445,6 +445,8 @@ def contact_teacher():
         return {"error": "Access denied. Parent account required."}, 403
 
     data = request.json or {}
+    if not isinstance(data, dict):
+        return "Request body must be a JSON object.", 400
     if not isinstance(data.get("subject") or "", str) or not isinstance(data.get("body") or "", str):
         return "Subject and body must be text.", 400
     subject = (data.get("subject") or "").strip()

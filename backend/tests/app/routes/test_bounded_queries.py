@@ -455,6 +455,53 @@ def test_dashboard_chart_sums_each_local_day(client, init_db, sample_admin, samp
     assert sum(chart["earned"]) == 5.5
 
 
+@pytest.fixture
+def either_side_of_daylight_saving(init_db, sample_user):
+    """Two entries half an hour from New York midnight: one in winter time, one in summer."""
+    db.session.add_all(
+        [
+            # 23:30 on 14 January (UTC-5) and 00:30 on 15 July (UTC-4)
+            DuckTransaction(user_id=sample_user.id, amount=3, timestamp=datetime(2025, 1, 15, 4, 30)),
+            DuckTransaction(user_id=sample_user.id, amount=7, timestamp=datetime(2025, 7, 15, 4, 30)),
+        ]
+    )
+    db.session.commit()
+
+
+@pytest.mark.parametrize("tz_offset", [240, 300])
+def test_dashboard_chart_dates_each_entry_with_the_offset_of_its_day(
+    client, sample_admin, either_side_of_daylight_saving, tz_offset
+):
+    query = f"?days=all&tz=America/New_York&tz_offset={tz_offset}"
+
+    chart = dashboard(client, sample_admin, query)["chart_data"]
+
+    earned = {day: amount for day, amount in zip(chart["dates"], chart["earned"], strict=True) if amount}
+    assert earned == {"2025-01-14": 3, "2025-07-15": 7}
+
+
+@pytest.mark.parametrize("day, amounts", [("2025-01-14", [3]), ("2025-07-15", [7]), ("2025-07-14", [])])
+def test_transactions_of_a_date_use_the_offset_of_that_date(
+    client, sample_admin, either_side_of_daylight_saving, day, amounts
+):
+    log_in(client, sample_admin)
+
+    page = client.get(f"/api/admin/transactions?date={day}&tz=America/New_York&tz_offset=240")
+
+    assert [tx["amount"] for tx in page.get_json()["data"]["transactions"]] == amounts
+
+
+@pytest.mark.parametrize("tz", ["Not/AZone", "../etc/passwd", "America"])
+def test_an_unusable_zone_name_falls_back_to_the_offset(
+    client, sample_admin, either_side_of_daylight_saving, tz
+):
+    log_in(client, sample_admin)
+
+    page = client.get(f"/api/admin/transactions?date=2025-01-14&tz={tz}&tz_offset=300")
+
+    assert [tx["amount"] for tx in page.get_json()["data"]["transactions"]] == [3]
+
+
 def test_dashboard_all_time_follows_the_history(client, init_db, sample_admin, sample_user):
     db.session.add(
         DuckTransaction(

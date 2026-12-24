@@ -10,6 +10,7 @@ from application.routes.admin.user_mgmt import (
     MAX_ADMIN_ADJUSTMENT,
     MAX_INITIAL_DUCKS,
 )
+from sqlalchemy.exc import IntegrityError
 from tests.factories import ClassroomFactory, UserFactory
 
 
@@ -256,6 +257,41 @@ def test_create_parent_and_admin_user(client, sample_admin, init_db):
     )
     assert resp.status_code == 400
     assert "Invalid role" in resp.get_json()["message"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"username": 123}, {"password": 12345}, {"role": ["student"]}, {"ducks": float("inf")}],
+)
+def test_create_user_refuses_input_of_the_wrong_type(client, sample_admin, init_db, fields):
+    login_as_admin(client, sample_admin)
+
+    resp = client.post(
+        "/api/admin/create_user",
+        json={"username": "typed_user", "password": "password123", **fields},
+    )
+
+    assert resp.status_code == 400
+    assert User.query.filter_by(username="typed_user").first() is None
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [(RuntimeError("boom"), 500), (IntegrityError("INSERT", {}, Exception("unique")), 409)],
+)
+def test_create_user_logs_a_failure(client, test_app, sample_admin, init_db, error, status):
+    login_as_admin(client, sample_admin)
+
+    with (
+        patch("application.routes.admin.user_mgmt.save_new_user", side_effect=error),
+        patch.object(test_app.logger, "exception") as logged,
+    ):
+        resp = client.post(
+            "/api/admin/create_user", json={"username": "typed_user", "password": "password123"}
+        )
+
+    assert resp.status_code == status
+    logged.assert_called_once()
 
 
 def test_create_user_rejects_initial_ducks_above_the_cap(

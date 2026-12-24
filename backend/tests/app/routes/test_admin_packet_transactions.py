@@ -126,6 +126,19 @@ def test_export_packets_and_both(client, sample_admin, ledgers):
     assert ducks[0] == "ID,User,Amount,Reason,Timestamp"
 
 
+def test_export_holds_what_the_page_is_filtered_to(client, sample_admin, ledgers):
+    login_as_admin(client, sample_admin)
+
+    def reasons(query):
+        lines = client.get(f"/api/admin/export/transactions{query}").data.decode().splitlines()
+        return [line.split(",")[3] for line in lines[1:]]
+
+    assert reasons("?currency=all&type=spent") == ["Trade", "Purchased Chat Font Color"]
+    assert reasons("?currency=all&search=project") == ["Project approved: Pong"]
+    assert reasons("?currency=all&date=2026-11-30") == []
+    assert len(reasons("?currency=all&date=2026-12-01")) == 5
+
+
 def test_add_packets_logs_the_change(test_app, sample_user):
     with test_app.app_context():
         user = db.session.get(User, sample_user.id)

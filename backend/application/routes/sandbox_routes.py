@@ -114,7 +114,12 @@ def toggle_classroom_sandbox(class_id):
     if not classroom:
         return jsonify({"error": "Classroom not found"}), 404
 
-    data = request.get_json(silent=True) or {}
+    # No body toggles; a body that is not an object is a mistake, not a toggle
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
     if "sandbox_active" in data:
         is_active = data["sandbox_active"]
         if not isinstance(is_active, bool):

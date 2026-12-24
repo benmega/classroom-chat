@@ -3,7 +3,7 @@
 from application.extensions import db
 from application.models.duck_trade import DuckTradeLog
 from application.models.user import User
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, current_app, jsonify, request, session
 
 duck_trade = Blueprint("duck_trade", __name__)
 
@@ -129,9 +129,10 @@ def submit_trade():
         db.session.add(trade)
         db.session.commit()
 
-        from application.services.achievement_engine import evaluate_user
+        # The trade is committed: a failed achievement check must not report it as failed
+        from application.services.achievement_engine import evaluate_user_safely
 
-        new_awards = evaluate_user(user)
+        new_awards = evaluate_user_safely(user)
         awards_payload = [
             {
                 "id": a.id,
@@ -150,4 +151,5 @@ def submit_trade():
 
     except Exception:
         db.session.rollback()
+        current_app.logger.exception("Could not submit a trade")
         return jsonify({"status": "error", "message": "Server Error"}), 500

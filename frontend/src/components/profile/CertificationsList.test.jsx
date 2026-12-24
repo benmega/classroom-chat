@@ -71,7 +71,7 @@ describe('CertificationsList', () => {
             { id: 5, status: 'approved', submitted_at: '2023-01-01T00:00:00Z', file_path: null, achievement: { name: 'Plain Cert', slug: 'plain' } },
             { id: 6, status: 'approved', submitted_at: '2023-01-01T00:00:00Z', file_path: 'x', achievement: { name: 'Linked Cert', slug: 'linked' } },
         ];
-        render(<CertificationsList certificates={certs} />, { wrapper: MemoryRouter });
+        render(<CertificationsList certificates={certs} isOwner />, { wrapper: MemoryRouter });
 
         await user.tab();
         expect(screen.getByRole('link', { name: 'Submit Certificate' })).toHaveFocus();
@@ -115,6 +115,15 @@ describe('CertificationsList', () => {
             expect(screen.getByText('Earned Cert')).toBeInTheDocument();
             expect(screen.queryByText('Waiting Cert')).not.toBeInTheDocument();
             expect(screen.queryByText('Refused Cert')).not.toBeInTheDocument();
+        });
+
+        it('offers only the owner the link to submit one', () => {
+            const submit = { name: 'Submit Certificate' };
+            const { rerender } = render(<CertificationsList certificates={certs} />, { wrapper: MemoryRouter });
+            expect(screen.queryByRole('link', submit)).not.toBeInTheDocument();
+
+            rerender(<CertificationsList certificates={certs} isOwner />);
+            expect(screen.getByRole('link', submit)).toHaveAttribute('href', '/submit-work#certificate');
         });
 
         it('shows nothing to visitors when none is approved', () => {

@@ -3,6 +3,7 @@ import client from '../api/client';
 import toast from 'react-hot-toast';
 import { getErrorMessage } from '../utils/apiError';
 import adminCache from '../utils/adminCache';
+import { timeZoneParams } from '../utils/timeZone';
 
 export const useAdminDashboard = () => {
     const [timeframe, setTimeframe] = useState(7);
@@ -39,8 +40,8 @@ export const useAdminDashboard = () => {
         }
         setIsRefreshing(true);
         try {
-            const tzOffset = new Date().getTimezoneOffset();
-            const response = await client.get(`/api/admin/dashboard?days=${days}&tz_offset=${tzOffset}`);
+            const zone = new URLSearchParams(timeZoneParams());
+            const response = await client.get(`/api/admin/dashboard?days=${days}&${zone}`);
             if (!isLatest()) return;
             if (response.data.status === 'success') {
                 setDashboardData(response.data.data);
