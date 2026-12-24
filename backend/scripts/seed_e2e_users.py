@@ -24,15 +24,14 @@ with app.app_context():
     for u in users_to_create:
         user = User.query.filter_by(username=u["username"]).first()
         if not user:
-            new_user = User(username=u["username"], role=u["role"], is_approved=True)
-            new_user.set_password(u["password"])
-            db.session.add(new_user)
+            user = User(username=u["username"], role=u["role"], is_approved=True)
+            user.set_password(u["password"])
+            db.session.add(user)
             print(f"Created user {u['username']}")
         else:
             print(f"User {u['username']} already exists")
-    # The first-visit tour is a modal that would cover the pages the specs click on.
-    names = [u["username"] for u in users_to_create]
-    User.query.filter(User.username.in_(names)).update({"has_seen_tutorial": True})
+        # The first-visit tour is a modal that would cover the pages the specs click on.
+        user.has_seen_tutorial = True
     db.session.commit()
 
     parent = User.query.filter_by(username="test_parent").first()
