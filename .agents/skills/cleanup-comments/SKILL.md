@@ -24,9 +24,9 @@ Iterate through the identified files and evaluate comments based on these criter
 3. **Approval**: Present a summary of the count and nature of removals before applying.
 
 ## Phase 4: Verification
-1. **Static Analysis**: Run linting tools (`eslint`, `flake8`, etc.) to catch syntax errors.
+1. **Static Analysis**: Run `ruff check .` (from `backend/`) and `npm run lint` (from `frontend/`) to catch syntax errors.
 2. **Functional Testing**: Verify that the application logic remains identical.
-3. **Report**: Document the number of files cleaned and the type of improvements made.
+3. **Report**: Tell the user the number of files cleaned and the type of improvements made.
 
 ---
 

@@ -16,7 +16,7 @@ Example: "Refine the dashboard cards. Iterate 5 times."
 
 1.  **Context**:
     - Identify the target URL or component.
-    - Read the guidelines ("Flat with strategic glassmorphism"). If the user's feedback conflicts with them, tell the user and update `AESTHETIC_GUIDELINES.md` to the new preference before continuing.
+    - Read the guidelines ("modern flat": solid surfaces, glass only on floating layers). If the user's feedback conflicts with them, tell the user and update `AESTHETIC_GUIDELINES.md` to the new preference before continuing.
     - Keep the playful copy, emoji and Easter eggs ([PERSONALITY_GUIDE.md](../../../PERSONALITY_GUIDE.md)); restyle only.
 2.  **Authentication**: if the target needs a session, log in via the [login skill](../login/SKILL.md).
 3.  **Loop** (default 3 iterations, or until the critics report no violations):

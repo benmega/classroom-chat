@@ -14,7 +14,7 @@ Review a provided series of commits, commit messages, and code diffs from a merg
 **Input Variables**
 You will be provided with:
 
-* `{target_branch}`: The base branch (e.g., `main` or `master`).
+* `{target_branch}`: The base branch (e.g., `working` or `main`).
 * `{source_branch}`: The branch that was merged (e.g., `deploy-gunicorn`).
 * `{commit_history}`: A list of commits, including authors, timestamps, and commit messages.
 * `{code_diffs}`: The actual code changes (diffs) introduced by the branch.

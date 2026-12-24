@@ -17,12 +17,12 @@ This workflow focuses on improving code quality, maintainability, and architectu
     -   **Magic Numbers/Strings**: Replace hardcoded values with named constants or CSS variables.
     -   **Prop Drilling**: Identify deeply nested components that could benefit from Context or State Management.
     -   **Component Splitting**: Break down large components into smaller, reusable pieces.
-    -   **Styling Inconsistency**: Convert inline styles to CSS modules or standardized global classes.
+    -   **Styling Inconsistency**: Move inline styles into the component's `.css` file or the shared classes in `index.css`.
     -   **Missing Error Handling**: Add `try-catch` blocks or descriptive error messages to asynchronous operations.
 
 3.  **Refactoring Pattern**:
     -   **Architecture Consistency**: Ensure all refactors align with the patterns defined in [frontend_design.md](../../../docs/frontend_design.md) and [backend_design.md](../../../docs/backend_design.md).
-    -   **Constants**: Move shared strings and configurations to `src/constants/` or `config/`.
+    -   **Constants**: Move shared strings and configurations to `frontend/src/constants/` or `backend/application/config.py`.
     -   **Utils/Hooks**: Extract logic that is used in more than one place into a custom hook or utility function.
     -   **Styling**: Ensure all colors and spacing use the CSS variables defined in [variables.css](../../../frontend/src/assets/css/variables.css).
     -   **Personality Preservation**: DO NOT formalize casual language or remove fun features. Always refer to [PERSONALITY_GUIDE.md](../../../PERSONALITY_GUIDE.md) to ensure the whimsical tone is preserved.
@@ -39,5 +39,5 @@ This workflow focuses on improving code quality, maintainability, and architectu
     -   **Manual Check**: If the refactor involves data flow, login and perform a manual check of the affected feature.
 
 6.  **Reporting**:
-    -   Document exactly what was cleaned (e.g., "Extracted 3 sub-components from Dashboard.jsx", "Standardized button colors").
+    -   Tell the user exactly what was cleaned (e.g., "Extracted 3 sub-components from Dashboard.jsx", "Standardized button colors").
     -   Highlight any remaining "deep" technical debt that was too complex for a single pass.
