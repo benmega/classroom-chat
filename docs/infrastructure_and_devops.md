@@ -398,7 +398,8 @@ with `NoSuchTableError: users`).
   schema (`backend/tests/schemas/legacy_b2fd06ed54ab.sql`, no rows) to head and compares it with the
   models, checks that a database built from the models and stamped needs no migration, and that there is
   one head. The comparison includes CHECK constraints and the `WHERE` clause of partial indexes, which
-  Alembic's autogenerate skips. It does not compare column types or server defaults.
+  Alembic's autogenerate skips. It does not compare column types or server defaults; the `flask db check`
+  that `tests.yml` runs on the same upgraded schema compares the types.
 - No raw-SQL or one-off database scripts (ad hoc `sqlite3` files, `ALTER TABLE` snippets). Steps 2 and
   7 are the only raw SQL writes in `deploy.sh`; do not add more.
 - A one-time data fix is an Alembic data migration. Data every install needs is an idempotent upsert in

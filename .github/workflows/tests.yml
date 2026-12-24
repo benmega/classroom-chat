@@ -56,25 +56,41 @@ jobs:
 
       - name: Check Alembic Migration Heads
         env:
+          FLASK_APP: main.py
           FLASK_ENV: testing
         run: |
-          HEAD_COUNT=$(python -m flask db heads | grep "(head)" | wc -l)
-          if [ "$HEAD_COUNT" -gt 1 ]; then
-            echo "ERROR: Multiple Alembic migration heads detected:"
-            python -m flask db heads
-            echo "Please run 'flask db merge heads' and commit the merge migration to resolve the branch."
+          # Not piped into grep: a pipe would hide a failure of the flask command.
+          HEADS=$(python -m flask db heads)
+          HEAD_COUNT=$(grep -c "(head)" <<< "$HEADS" || true)
+          if [ "$HEAD_COUNT" -ne 1 ]; then
+            echo "ERROR: Expected exactly one Alembic migration head, found $HEAD_COUNT:"
+            echo "$HEADS"
+            echo "If there are several, run 'flask db merge heads' and commit the merge migration to resolve the branch."
             exit 1
           fi
-          echo "Alembic heads check passed. Only one head detected."
+          echo "Alembic heads check passed. Only one head detected: $HEADS"
 
       # Static checks over the route and migration files (plain AST/text scans; no app or
-      # database is started, so no environment is needed). `flask db check` is deliberately not
-      # run here: it cannot pass until the migration chain is repaired (#60).
+      # database is started, so no environment is needed).
       - name: Check admin route guards and migrations
         run: |
           python scripts/check_admin_auth.py
           python scripts/lint_migrations.py
           python scripts/validate_migrations.py
+
+      # deploy.sh runs the same upgrade and check on the production database and rolls the deploy
+      # back when the check fails. The database here starts as an old schema that the migrations
+      # bring to head, because one built from the models would always match them.
+      - name: Check that the migrations match the models
+        env:
+          FLASK_APP: main.py
+          FLASK_ENV: development
+          DEV_DATABASE_URI: sqlite:///${{ runner.temp }}/migrated.db
+        run: |
+          sqlite3 "$RUNNER_TEMP/migrated.db" < tests/schemas/legacy_b2fd06ed54ab.sql
+          python -m flask db stamp b2fd06ed54ab
+          python -m flask db upgrade
+          python -m flask db check
 
       # The coverage flags live here, not in pytest.ini addopts, so local runs stay fast.
       # The floor is about two points under the measured 94.3% (backend/.coveragerc lists the
