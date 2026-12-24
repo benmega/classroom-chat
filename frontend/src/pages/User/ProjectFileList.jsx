@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { File as FileIcon, Trash2, Undo2, X } from 'lucide-react';
 import { formatFileSize } from '../../utils/projectFiles';
 
@@ -26,12 +26,21 @@ const ProjectFileList = ({
     onToggleRemoveExisting,
     emptyText = 'No files yet.',
 }) => {
+    const blockRef = useRef(null);
+    // The row goes, and its button with it: hand focus to the next row first, or to the list's own block
+    const removePending = (event, id) => {
+        const row = event.currentTarget.closest('li');
+        const neighbour = row.nextElementSibling || row.previousElementSibling;
+        (neighbour?.querySelector('button') || blockRef.current).focus();
+        onRemovePending(id);
+    };
+
     // A pending file with the path of a saved one replaces it on save
     const pendingPaths = new Set(pendingFiles.map((entry) => entry.path));
     const removedCount = existingFiles.filter((file) => removedFileIds.has(file.id)).length;
 
     return (
-        <div className="project-file-list-block">
+        <div className="project-file-list-block" ref={blockRef} tabIndex={-1} role="group" aria-label={label}>
             {existingFiles.length === 0 && pendingFiles.length === 0 ? (
                 <p className="project-file-empty">{emptyText}</p>
             ) : (
@@ -66,7 +75,7 @@ const ProjectFileList = ({
                             <button
                                 type="button"
                                 className="project-file-action"
-                                onClick={() => onRemovePending(entry.id)}
+                                onClick={(event) => removePending(event, entry.id)}
                                 aria-label={`Remove new file ${entry.path}`}
                             >
                                 <X size={14} /> Remove

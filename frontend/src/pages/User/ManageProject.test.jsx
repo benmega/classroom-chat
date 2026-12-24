@@ -26,6 +26,15 @@ window.URL.createObjectURL = vi.fn(() => 'blob:mock-url');
 
 const ProfilePage = () => <div data-testid="profile-page">Profile Page</div>;
 
+const renderCreatePage = async () => {
+    render(
+        <MemoryRouter initialEntries={['/manage-project']}>
+            <ManageProject />
+        </MemoryRouter>
+    );
+    await screen.findByLabelText('Project Name');
+};
+
 describe('ManageProject', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -207,6 +216,36 @@ describe('ManageProject', () => {
         expect(screen.getByRole('heading', { name: 'Cover Image' })).toBeInTheDocument();
     });
 
+    it('has one stable heading, and labels the preview, whose title is not a heading', async () => {
+        await renderCreatePage();
+
+        fireEvent.change(screen.getByLabelText('Project Name'), { target: { value: 'My Robot' } });
+
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New project');
+        const preview = screen.getByRole('region', { name: 'Project preview' });
+        expect(within(preview).getByText('My Robot')).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'My Robot' })).not.toBeInTheDocument();
+    });
+
+    it('moves focus to the step that Next and Back open, so it is not lost with the pressed button', async () => {
+        await renderCreatePage();
+        const press = (name) => {
+            const button = screen.getByRole('button', { name });
+            button.focus();
+            fireEvent.click(button);
+        };
+
+        press(/Next/i);
+        expect(screen.getByRole('group', { name: 'Media' })).toHaveFocus();
+        press(/Next/i);
+        // Next is gone on the last step
+        expect(screen.queryByRole('button', { name: /Next/i })).not.toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Code & Files' })).toHaveFocus();
+        press(/Back/i);
+        press(/Back/i);
+        expect(screen.getByRole('group', { name: 'Core Info' })).toHaveFocus();
+    });
+
     it('gives Next and the submit button separate DOM nodes, so Next cannot submit the form', async () => {
         // A browser applies a click's default action after React has updated the DOM. Were one node to
         // serve both buttons, the click on Next that reveals the submit button would land on a node that
@@ -246,6 +285,20 @@ describe('ManageProject', () => {
         const videoFile = new File(['vid'], 'demo.mp4', { type: 'video/mp4' });
         fireEvent.change(videoInput, { target: { files: [videoFile] } });
         expect(screen.getByText('Selected: demo.mp4')).toBeInTheDocument();
+        // The phone layout hides the word, so the button needs an icon
+        expect(screen.getByRole('button', { name: 'Remove selected video' }).querySelector('svg')).not.toBeNull();
+    });
+
+    it('announces that the project is loading', async () => {
+        render(
+            <MemoryRouter initialEntries={['/manage-project']}>
+                <ManageProject />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('status')).toHaveTextContent('Loading project...');
+        await screen.findByLabelText('Project Name');
+        expect(screen.queryByText('Loading project...')).not.toBeInTheDocument();
     });
 
     it('creates project successfully and navigates to profile', async () => {

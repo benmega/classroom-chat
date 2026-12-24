@@ -109,6 +109,24 @@ describe('DigitalNotebook', () => {
             expect(screen.getByRole('button', { name: 'Delete note 1' })).toBeInTheDocument();
         });
 
+        it('moves focus to the note that took the deleted one\'s place, then to the panel', () => {
+            const props = {
+                isOwner: true, fileInputRef: React.createRef(), cameraInputRef: React.createRef(),
+                onFileUpload: vi.fn(), onDeleteNote: vi.fn(), setSlideshowIndex: vi.fn(),
+            };
+            const { rerender } = render(<DigitalNotebook notes={notes} {...props} />);
+
+            const first = screen.getByRole('button', { name: 'Delete note 1' });
+            first.focus();
+            fireEvent.click(first);
+            rerender(<DigitalNotebook notes={[notes[1]]} {...props} />);
+            expect(screen.getByRole('button', { name: 'Delete note 1' })).toHaveFocus();
+
+            fireEvent.click(screen.getByRole('button', { name: 'Delete note 1' }));
+            rerender(<DigitalNotebook notes={[]} {...props} canUpload />);
+            expect(screen.getByRole('region', { name: 'Digital Notebook' })).toHaveFocus();
+        });
+
         it('keeps delete but hides upload and scan for an admin viewing someone else', () => {
             renderNotebook({ isOwner: true, canUpload: false });
 
@@ -156,6 +174,25 @@ describe('DigitalNotebook', () => {
 
             fireEvent.change(input, { target: { files: [new File(['x'], 'note.png', { type: 'image/png' })] } });
             expect(onFileUpload).toHaveBeenCalledWith(expect.anything(), 'upload');
+        });
+
+        // Profile.css draws the ring on `label:has(+ input:focus-visible)`: the input must follow its label.
+        it('puts each file input straight after the label that shows its focus', () => {
+            vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile');
+            renderNotebook({ isOwner: true, canUpload: true });
+
+            ['camera-upload-input', 'file-upload-input'].forEach((id) => {
+                const input = document.getElementById(id);
+                expect(input.previousElementSibling).toBe(document.querySelector(`label.btn-icon[for="${id}"]`));
+                expect(input).not.toHaveAttribute('tabindex');
+            });
+        });
+
+        it('leaves no invisible tab stop for the camera input on desktop, where a button scans', () => {
+            renderNotebook({ isOwner: true, canUpload: true });
+
+            expect(document.getElementById('camera-upload-input')).toHaveAttribute('tabindex', '-1');
+            expect(document.getElementById('file-upload-input')).not.toHaveAttribute('tabindex');
         });
 
         it('keeps the file inputs focusable (visually hidden, not display:none)', () => {

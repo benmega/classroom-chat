@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { StickyNote, Camera, Upload, Trash2, Loader2 } from 'lucide-react';
 import SmartImage from '../common/SmartImage';
 import CameraModal from './CameraModal';
@@ -6,6 +6,23 @@ import CameraModal from './CameraModal';
 const DigitalNotebook = ({ notes, isOwner, canUpload, isUploading = false, onFileUpload, onDeleteNote, setSlideshowIndex, fileInputRef, cameraInputRef }) => {
     const [isCameraOpen, setIsCameraOpen] = useState(false);
     const closeCamera = useCallback(() => setIsCameraOpen(false), []);
+    // The note being deleted and where it sat: once it is gone, focus moves to whatever took its place
+    const deletingRef = useRef(null);
+    const sectionRef = useRef(null);
+    useEffect(() => {
+        const deleting = deletingRef.current;
+        if (!deleting || notes?.some((note) => note.id === deleting.id)) return;
+        deletingRef.current = null;
+        // Leave focus alone if the user has moved on while the request ran
+        if (document.activeElement && document.activeElement !== document.body) return;
+        const buttons = sectionRef.current?.querySelectorAll('.delete-note');
+        const next = buttons?.[Math.min(deleting.index, buttons.length - 1)];
+        (next || sectionRef.current)?.focus();
+    }, [notes]);
+    const deleteNote = (id, index) => {
+        deletingRef.current = { id, index };
+        onDeleteNote(id);
+    };
     
     // Desktop browsers don't natively support <input capture="environment"> so we must use a WebRTC modal fallback.
     const isMobile = /Mobi|Android/i.test(navigator.userAgent);
@@ -17,7 +34,7 @@ const DigitalNotebook = ({ notes, isOwner, canUpload, isUploading = false, onFil
     };
 
     return (
-        <section className="dashboard-panel panel-notebook">
+        <section className="dashboard-panel panel-notebook" ref={sectionRef} tabIndex={-1} aria-label="Digital Notebook">
             <div className="panel-header between">
                 <h2><StickyNote size={20} /> Digital Notebook</h2>
                 {canUpload && (
@@ -39,7 +56,7 @@ const DigitalNotebook = ({ notes, isOwner, canUpload, isUploading = false, onFil
                             Programmatic clicks (via button onClick) will also strip the capture intent on iOS. Always use 
                             <label htmlFor="..."> to trigger the hidden file input on mobile.
                         */}
-                        <input id="camera-upload-input" type="file" ref={cameraInputRef} disabled={isUploading} onChange={(e) => onFileUpload(e, 'camera')} style={{ position: 'absolute', width: '1px', height: '1px', padding: 0, margin: '-1px', overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }} accept="image/*" capture aria-label="Scan note" />
+                        <input id="camera-upload-input" type="file" ref={cameraInputRef} disabled={isUploading} tabIndex={isMobile ? undefined : -1} onChange={(e) => onFileUpload(e, 'camera')} style={{ position: 'absolute', width: '1px', height: '1px', padding: 0, margin: '-1px', overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }} accept="image/*" capture aria-label="Scan note" />
                         
                         <label className="btn-icon" htmlFor="file-upload-input" title="Upload Note" aria-label="Upload note" aria-busy={isUploading} aria-disabled={isUploading} style={{ cursor: isUploading ? 'default' : 'pointer', opacity: isUploading ? 0.5 : 1 }}>
                             {isUploading ? <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> : <Upload size={18} />}
@@ -60,7 +77,7 @@ const DigitalNotebook = ({ notes, isOwner, canUpload, isUploading = false, onFil
                                 />
                             </button>
                             {isOwner && (
-                                <button className="delete-note" onClick={() => onDeleteNote(note.id)} aria-label={`Delete note ${idx + 1}`}>
+                                <button className="delete-note" onClick={() => deleteNote(note.id, idx)} aria-label={`Delete note ${idx + 1}`}>
                                     <Trash2 size={14} />
                                 </button>
                             )}

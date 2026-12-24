@@ -92,6 +92,19 @@ describe('AdminTestNew', () => {
             expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/admin/tests');
         });
 
+        it('asks before Cancel discards typed work', async () => {
+            showConfirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+            renderPage();
+            await userEvent.type(field('Title'), 'Loops');
+
+            await userEvent.click(screen.getByRole('link', { name: 'Cancel' }));
+            expect(showConfirm).toHaveBeenCalledWith('Discard this test?', expect.anything());
+            expect(screen.queryByTestId('where')).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('link', { name: 'Cancel' }));
+            expect(await screen.findByTestId('where')).toHaveTextContent('/admin/tests');
+        });
+
         it('cannot remove the only question', () => {
             renderPage();
 

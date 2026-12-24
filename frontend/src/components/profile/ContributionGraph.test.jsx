@@ -1,4 +1,5 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect } from 'vitest';
 import ContributionGraph from './ContributionGraph';
 
@@ -67,5 +68,42 @@ describe('ContributionGraph', () => {
 
         expect(container.querySelectorAll('.month-label')).toHaveLength(0);
         expect(container.querySelector('.graph-footer')).not.toBeNull();
+    });
+
+    it('names the grid with its range and totals, and each day with its count', () => {
+        render(<ContributionGraph data={data} />);
+
+        expect(screen.getByRole('grid', { name: 'Activity, 2026-01-04 to 2026-01-11: 4 challenges on 2 days' })).toBeInTheDocument();
+        expect(screen.getByRole('gridcell', { name: '3 challenges on 2026-01-05' })).toBeInTheDocument();
+        expect(screen.getByText('4 challenges on 2 days')).toBeInTheDocument();
+    });
+
+    it('has one tab stop, on the latest day, and moves between days with the arrow keys', async () => {
+        const { container } = render(<ContributionGraph data={data} />);
+        const [, first, latest, , second] = cells(container);
+        expect(cells(container).filter((c) => c.tabIndex === 0)).toEqual([latest]);
+
+        await userEvent.tab();
+        expect(latest).toHaveFocus();
+        await userEvent.keyboard('{ArrowLeft}');
+        expect(first).toHaveFocus();
+        await userEvent.keyboard('{ArrowDown}');
+        expect(second).toHaveFocus();
+        // Past the grid or onto a padding cell: stay put.
+        await userEvent.keyboard('{ArrowRight}{ArrowDown}');
+        expect(second).toHaveFocus();
+        await userEvent.keyboard('{ArrowUp}{End}');
+        expect(latest).toHaveFocus();
+        await userEvent.keyboard('{Home}');
+        expect(first).toHaveFocus();
+        expect(cells(container).filter((c) => c.tabIndex === 0)).toEqual([first]);
+    });
+
+    it('writes out the count of a tapped day', async () => {
+        const { container } = render(<ContributionGraph data={data} />);
+
+        await userEvent.click(cells(container)[4]);
+
+        expect(container.querySelector('.graph-summary')).toHaveTextContent('3 challenges on 2026-01-05');
     });
 });

@@ -22,4 +22,5 @@ The three test-result routes (`/tests/results/:attemptId`, `/parent/tests/result
 
 Old `/admin/*` URLs (`students`, `parents`, `connections`, `analytics`, `projects`, `certificates`,
 `pending-*`, `standard-projects`, `add-*`, `documents`, `review`) redirect to `users`, `dashboard`,
-`to-review` or `library`; `/user/profile/:slug` redirects to `/profile/:slug`; unknown paths redirect to `/`.
+`to-review` or `library`; `/user/profile/:slug` redirects to `/profile/:slug`, `/edit-profile` to `/settings`,
+and `/submit-work` and `/challenges/submit` to `/`. Unknown paths show the not-found page.

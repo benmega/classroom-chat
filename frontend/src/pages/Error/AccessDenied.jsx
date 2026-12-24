@@ -7,11 +7,13 @@ import './AccessDenied.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useGoBack from '../../hooks/useGoBack';
 
-const AccessDenied = () => {
+// `as`: a page already inside the layout's <main> passes "div"
+const AccessDenied = ({ as = 'main' }) => {
+  const Root = as;
   useDocumentTitle('Access denied');
   const goBack = useGoBack('/chat');
   return (
-    <div className="access-denied-page">
+    <Root className="access-denied-page">
       <div className="access-denied-page-card">
         
         <img 
@@ -44,7 +46,7 @@ const AccessDenied = () => {
           </button>
         </div>
       </div>
-    </div>
+    </Root>
   );
 };
 

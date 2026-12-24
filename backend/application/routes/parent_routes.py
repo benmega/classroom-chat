@@ -5,8 +5,10 @@ from application.decorators.api_response import api_response
 from application.decorators.login_required import require_login
 from application.extensions import db, limiter
 from application.models.connection_attempt import ConnectionAttempt
+from application.models.message import Message
+from application.models.parent_message import ParentMessage
 from application.models.user import User
-from application.utilities.helper_functions import to_utc_iso, utcnow_naive
+from application.utilities.helper_functions import clean_client_request_id, to_utc_iso, utcnow_naive
 from flask import Blueprint, request, session
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -451,6 +453,17 @@ def contact_teacher():
         return "Subject and body must be text.", 400
     subject = (data.get("subject") or "").strip()
     body = (data.get("body") or "").strip()
+    client_request_id = clean_client_request_id(data.get("client_request_id"))
+    sent = {"message": "Your message has been sent to the teacher."}
+
+    def already_sent():
+        return client_request_id and Message.query.filter_by(
+            user_id=user_obj.id, client_request_id=client_request_id
+        ).first()
+
+    # A resend of a message that was stored (the answer got lost): do not store it twice
+    if already_sent():
+        return sent
 
     if len(subject) > 255:
         return "Subject is too long (max 255 characters).", 400
@@ -465,10 +478,8 @@ def contact_teacher():
         return "No teacher accounts found. Please contact your school directly.", 404
 
     # Compose the message content
-    child_names = (
-        ", ".join(child.nickname or child.username for child in user_obj.children)
-        or "unknown student"
-    )
+    student_names = ParentMessage.current_student_names(user_obj)
+    child_names = ", ".join(student_names) or "unknown student"
     parent_name = user_obj.nickname or user_obj.username
     full_content = (
         f"📩 **Parent Message** from {parent_name} (re: {child_names})\n\n"
@@ -477,17 +488,14 @@ def contact_teacher():
     )
 
     # Record the message in the dedicated ParentMessage model for admin review
-    from application.extensions import db as _db
-    from application.models.message import Message
-    from application.models.parent_message import ParentMessage
-
     parent_msg = ParentMessage(
         parent_id=user_obj.id,
         subject=subject or None,
         body=body,
+        student_names=student_names,
         status="pending",
     )
-    _db.session.add(parent_msg)
+    db.session.add(parent_msg)
 
     # Use the existing Message model to create a system message visible to admins
     msg = Message(
@@ -495,12 +503,19 @@ def contact_teacher():
         content=full_content,
         is_global=False,
         message_type="text",
+        client_request_id=client_request_id,
     )
     # Target all admin users
     for admin in admins:
         msg.target_users.append(admin)
 
-    _db.session.add(msg)
-    _db.session.commit()
+    db.session.add(msg)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # The same request committed while this one was running
+        db.session.rollback()
+        if not already_sent():
+            raise
 
-    return {"message": "Your message has been sent to the teacher."}
+    return sent

@@ -7,7 +7,7 @@ import { getErrorMessage } from '../../utils/apiError';
 import { showConfirm } from '../../utils/confirm';
 import useAuthStore from '../../store/useAuthStore';
 import DiagramFrame from '../../components/quiz/DiagramFrame';
-import Skeleton from '../../components/common/Skeleton';
+import Skeleton, { SkeletonGroup } from '../../components/common/Skeleton';
 import './TakeTest.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useMediaQuery from '../../hooks/useMediaQuery';
@@ -26,6 +26,15 @@ const formatClock = (totalSeconds) => {
     const mm = String(minutes).padStart(2, '0');
     const ss = String(seconds).padStart(2, '0');
     return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+};
+
+// The deadline on this device's clock: the time the server says is left, added to the local now.
+// Comparing the server's deadline with Date.now() directly would end the test early on a fast clock.
+const localDeadline = ({ deadline, server_now: serverNow }) => {
+    const end = Date.parse(deadline);
+    if (Number.isNaN(end)) return null;
+    const offset = Date.now() - Date.parse(serverNow);
+    return Number.isNaN(offset) ? end : end + offset;
 };
 
 // Counts up from the elapsed time the server already holds, or down to the deadline when there is one.
@@ -73,7 +82,7 @@ const TakeTest = () => {
     const { slug } = useParams();
     const navigate = useNavigate();
 
-    const [phase, setPhase] = useState('loading'); // loading | ready | blocked | expired
+    const [phase, setPhase] = useState('loading'); // loading | ready | blocked
     const [blockedMessage, setBlockedMessage] = useState('');
     const [attempt, setAttempt] = useState(null);
     const [answers, setAnswers] = useState({});
@@ -83,6 +92,7 @@ const TakeTest = () => {
     const [submitting, setSubmitting] = useState(false);
     const [paletteOpen, setPaletteOpen] = useState(false);
     const phone = useMediaQuery('(max-width: 800px)');
+    const paletteToggleRef = useRef(null);
 
     const attemptIdRef = useRef(null);
     const answersRef = useRef({});
@@ -197,7 +207,7 @@ const TakeTest = () => {
                 lastElapsedRef.current = state.elapsed_seconds || 0;
                 baseMsRef.current = Date.now() - lastElapsedRef.current * 1000;
                 lockedRef.current = false;
-                setAttempt(state);
+                setAttempt({ ...state, deadlineMs: localDeadline(state) });
                 setAnswers(answersRef.current);
                 setFlagged(flaggedRef.current);
                 setIndex(0);
@@ -289,10 +299,8 @@ const TakeTest = () => {
                 goToResult(id);
             } catch (error) {
                 const status = error?.response?.status;
-                if (status === 409 && error.response.data?.expired) {
-                    lockedRef.current = true;
-                    setPhase('expired');
-                } else if (status === 409) {
+                // A late submit is graded, not refused, so 409 only means it was already submitted
+                if (status === 409) {
                     goToResult(id);
                 } else {
                     submittingRef.current = false;
@@ -330,20 +338,17 @@ const TakeTest = () => {
 
     if (phase === 'loading') {
         return (
-            <div className="take-test-page" aria-busy="true" aria-label="Loading">
+            <SkeletonGroup label="Loading test" className="take-test-page">
                 <Skeleton height="28px" borderRadius="6px" />
                 <Skeleton height="160px" borderRadius="8px" style={{ marginTop: '1rem' }} />
-            </div>
+            </SkeletonGroup>
         );
     }
     if (phase === 'blocked') return <Notice>{blockedMessage}</Notice>;
-    if (phase === 'expired') return <Notice>Time expired</Notice>;
     if (!question) return <Notice>No questions</Notice>;
 
     const isFlagged = flagged.includes(question.number);
     const selected = answers[question.number] || null;
-    const parsedDeadline = attempt.deadline ? new Date(attempt.deadline).getTime() : null;
-    const deadlineMs = Number.isNaN(parsedDeadline) ? null : parsedDeadline;
     const promptId = `take-test-prompt-${question.number}`;
 
     const renderDots = (afterPick) =>
@@ -385,18 +390,21 @@ const TakeTest = () => {
                             {SAVE_LABELS[saveState]}
                         </span>
                     )}
-                    <Clock baseMs={baseMsRef.current} deadlineMs={deadlineMs} onExpire={autoSubmit} />
+                    <Clock baseMs={baseMsRef.current} deadlineMs={attempt.deadlineMs} onExpire={autoSubmit} />
                 </div>
             </header>
 
             <div className="take-test-layout">
                 <section className="take-test-card" aria-label={`Question ${index + 1} of ${total}`}>
-                    <div className="take-test-meta">
-                        <span className="take-test-count">{index + 1} of {total}</span>
-                        {question.domain && <span className="take-test-domain">{question.domain}</span>}
-                    </div>
+                    {/* Persists across questions, so a screen reader reads each new one. */}
+                    <div aria-live="polite" aria-atomic="true">
+                        <div className="take-test-meta">
+                            <span className="take-test-count">{index + 1} of {total}</span>
+                            {question.domain && <span className="take-test-domain">{question.domain}</span>}
+                        </div>
 
-                    <p id={promptId} className="take-test-prompt">{question.prompt}</p>
+                        <p id={promptId} className="take-test-prompt">{question.prompt}</p>
+                    </div>
 
                     {question.diagram_html && (
                         <div className="take-test-diagram">
@@ -429,7 +437,7 @@ const TakeTest = () => {
                             type="button"
                             className="btn-secondary"
                             onClick={() => setIndex((i) => Math.max(0, i - 1))}
-                            disabled={index === 0}
+                            aria-disabled={index === 0}
                         >
                             Prev
                         </button>
@@ -445,7 +453,7 @@ const TakeTest = () => {
                             type="button"
                             className="btn-secondary"
                             onClick={() => setIndex((i) => Math.min(total - 1, i + 1))}
-                            disabled={index === total - 1}
+                            aria-disabled={index === total - 1}
                         >
                             Next
                         </button>
@@ -456,6 +464,7 @@ const TakeTest = () => {
                     <aside className="take-test-side">
                         <div className="take-test-side-bar">
                             <button
+                                ref={paletteToggleRef}
                                 type="button"
                                 className="btn-secondary take-test-progress-toggle"
                                 aria-expanded={paletteOpen}
@@ -471,7 +480,11 @@ const TakeTest = () => {
                         </div>
                         {paletteOpen && (
                             <nav id="take-test-palette" className="take-test-palette" aria-label="Questions">
-                                {renderDots(() => setPaletteOpen(false))}
+                                {renderDots(() => {
+                                    // The picked dot goes away with the palette: keep focus on its toggle.
+                                    paletteToggleRef.current?.focus({ preventScroll: true });
+                                    setPaletteOpen(false);
+                                })}
                             </nav>
                         )}
                     </aside>

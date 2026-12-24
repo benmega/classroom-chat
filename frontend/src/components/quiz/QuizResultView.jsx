@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, Flag } from 'lucide-react';
+import { Check, ChevronDown, Flag, Minus, X } from 'lucide-react';
 import useMediaQuery from '../../hooks/useMediaQuery';
 import { safeDate } from '../../utils/formatters';
 import DuckIcon from '../Icons/DuckIcon';
@@ -43,6 +43,9 @@ function AnswerGrid({ review, onJump, phone = false }) {
                         >
                             <span className="test-result-tile-number">
                                 {q.number}
+                                {/* Phones show only the key, so a mark tells wrong from skipped */}
+                                {phone && state === 'wrong' && <X size={10} aria-hidden="true" />}
+                                {phone && state === 'skipped' && <Minus size={10} aria-hidden="true" />}
                                 {q.flagged && <Flag size={10} aria-hidden="true" />}
                             </span>
                             <span className="test-result-tile-letters">

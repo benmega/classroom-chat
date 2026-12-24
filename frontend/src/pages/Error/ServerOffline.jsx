@@ -141,7 +141,7 @@ const ServerOffline = () => {
   }, []);
 
   return (
-    <div className="server-offline-container">
+    <main className="server-offline-container">
       <div className="glass-panel server-offline-card">
         <img 
           src="/sleeping_duck.gif" 
@@ -204,7 +204,7 @@ const ServerOffline = () => {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 };
 

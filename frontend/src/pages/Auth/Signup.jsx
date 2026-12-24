@@ -1,18 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useSearchParams, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { User, Lock, UserPlus, CheckCircle, Mail, ShieldCheck, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import client from '../../api/client';
+import useAuthStore from '../../store/useAuthStore';
 import { getErrorMessage } from '../../utils/apiError';
 import toast from 'react-hot-toast';
 import './Auth.css';
-import useMediaQuery from '../../hooks/useMediaQuery';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 
 const Signup = () => {
     useDocumentTitle('Sign up');
     const [searchParams] = useSearchParams();
     const location = useLocation();
-    const isNarrow = useMediaQuery('(max-width: 400px)');
+    const navigate = useNavigate();
+    const { login, loginParentCognito } = useAuthStore();
     const roleParam = searchParams.get('role');
     const defaultRole = roleParam === 'parent' ? 'parent' : 'student';
     
@@ -29,6 +30,12 @@ const Signup = () => {
     
     const [isLoading, setIsLoading] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
+    const successHeadingRef = useRef(null);
+
+    // The form and its focused button are gone: move focus to what replaced them
+    useEffect(() => {
+        if (isSuccess) successHeadingRef.current?.focus();
+    }, [isSuccess]);
 
     useEffect(() => {
         if (roleParam === 'student' || roleParam === 'parent') {
@@ -42,6 +49,47 @@ const Signup = () => {
             toast.success('Verification code sent to your email!');
         } catch (error) {
             toast.error(getErrorMessage(error, 'Could not send the code.'));
+        }
+    };
+
+    // Parents go back to what sent them here, or on to a connection code that was waiting for an account
+    const parentDestination = () => {
+        const pendingCode = localStorage.getItem('pendingConnectionCode');
+        return location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : '/parent/dashboard');
+    };
+
+    // Moving through the router, not by loading the page, keeps a toast raised on the way out
+    const goToLogin = () => navigate('/login', { state: location.state });
+
+    // The signup was refused because the account exists: try to log in with what was typed
+    const logInExistingParent = async () => {
+        const result = await loginParentCognito(email, password);
+        if (result.success) {
+            toast.success('Account found! Logging you in...');
+            navigate(parentDestination(), { replace: true });
+        } else if (result.unconfirmed) {
+            await resendCode();
+            setCode('');
+            setMode('verify');
+        } else {
+            toast.error(result.error || 'Account exists. Please log in.');
+            goToLogin();
+        }
+    };
+
+    const logInExistingStudent = async () => {
+        const result = await login(username, password);
+        if (result.success) {
+            toast.success('Account found! Logging you in...');
+            navigate(location.state?.from || '/', { replace: true });
+        } else if (result.twoFactor) {
+            // The code step lives on the login page
+            toast.success('Account found! Please log in.');
+            goToLogin();
+        } else {
+            // A wrong password and an account still awaiting approval each come with their own reason
+            toast.error(`Account exists. ${result.error}`);
+            goToLogin();
         }
     };
 
@@ -74,40 +122,26 @@ const Signup = () => {
         } catch (error) {
             const errorMsg = getErrorMessage(error, '');
             if (selectedRole === 'parent' && errorMsg.includes('already exists')) {
-                try {
-                    const loginRes = await client.post('/api/auth/cognito/login', { email, password });
-                    if (loginRes.data.success) {
-                        toast.success('Account found! Logging you in...');
-                        const pendingCode = localStorage.getItem('pendingConnectionCode');
-                        const fromPath = location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : null);
-                        window.location.href = fromPath || '/parent/dashboard';
-                        return;
-                    }
-                } catch (loginError) {
-                    if (loginError?.response?.data?.code === 'UserNotConfirmed') {
-                        await resendCode();
-                        setCode('');
-                        setMode('verify');
-                    } else {
-                        toast.error(getErrorMessage(loginError, 'Account exists. Please log in.'));
-                        setTimeout(() => window.location.href = '/login', 1500);
-                    }
-                }
+                await logInExistingParent();
             } else if (selectedRole !== 'parent' && error.response?.status === 409 && errorMsg === 'Username already exists.') {
-                try {
-                    await client.post('/user/login', { username, password });
-                    toast.success('Account found! Logging you in...');
-                    window.location.href = location.state?.from || '/';
-                    return;
-                } catch {
-                    toast.error('Account exists, but password was incorrect. Please log in.');
-                    setTimeout(() => window.location.href = '/login', 1500);
-                }
+                await logInExistingStudent();
             } else {
                 toast.error(errorMsg || 'Signup failed.');
             }
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    // Apart from the verify call: once the code is accepted, a failed login is not a failed verification,
+    // and the used code must not be offered again
+    const logInVerified = async () => {
+        const result = await loginParentCognito(email, password);
+        if (result.success) {
+            navigate(parentDestination(), { replace: true });
+        } else {
+            toast.error('Email verified, but logging in failed. Please log in.');
+            goToLogin();
         }
     };
 
@@ -118,12 +152,7 @@ const Signup = () => {
             const res = await client.post('/api/auth/cognito/verify', { email, code });
             if (res.data.success) {
                 toast.success('Email verified! Logging you in...');
-                const loginRes = await client.post('/api/auth/cognito/login', { email, password });
-                if (loginRes.data.success) {
-                    const pendingCode = localStorage.getItem('pendingConnectionCode');
-                    const fromPath = location.state?.from || (pendingCode ? `/parent/connect?code=${pendingCode}` : null);
-                    window.location.href = fromPath || '/parent/dashboard';
-                }
+                await logInVerified();
             }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Verification failed.'));
@@ -157,7 +186,7 @@ const Signup = () => {
                 {isSuccess ? (
                     <div className="auth-success-message">
                         <CheckCircle size={48} className="success-icon" />
-                        <h2>Request Submitted!</h2>
+                        <h2 ref={successHeadingRef} tabIndex={-1}>Request Submitted!</h2>
                         <p>Your account is now awaiting administrator approval. You'll be able to log in once an admin has reviewed your registration.</p>
                         <Link to="/login" state={location.state} className="auth-button success">
                             Back to Login
@@ -176,6 +205,8 @@ const Signup = () => {
                                     aria-label="Verification code"
                                     autoComplete="one-time-code"
                                     id="verificationCode"
+                                    // eslint-disable-next-line jsx-a11y/no-autofocus
+                                    autoFocus
                                     className="auth-input"
                                 />
                                 <ShieldCheck className="input-icon" size={18} />
@@ -265,8 +296,9 @@ const Signup = () => {
                                     value={password} 
                                     onChange={(e) => setPassword(e.target.value)} 
                                     required
-                                    placeholder={selectedRole === 'parent' && !isNarrow ? "Password (min 8 chars)" : "Password"}
+                                    placeholder="Password"
                                     aria-label="Password"
+                                    aria-describedby="password-hint"
                                     autoComplete="new-password"
                                     className="auth-input has-password-toggle"
                                 />
@@ -281,6 +313,7 @@ const Signup = () => {
                                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>
                             </div>
+                            <p id="password-hint" className="auth-hint">At least 8 characters</p>
                         </div>
                         
                         <div className="form-group">
@@ -301,7 +334,7 @@ const Signup = () => {
                                     type="button" 
                                     className="toggle-password-btn"
                                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                    aria-label="Show password"
+                                    aria-label="Show confirm password"
                                     aria-pressed={showConfirmPassword}
                                 >
                                     {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}

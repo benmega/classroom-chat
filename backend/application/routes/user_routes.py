@@ -9,6 +9,7 @@ from io import BytesIO
 from application.config import Config
 from application.decorators.api_response import api_response
 from application.extensions import csrf, db, limiter
+from application.models.achievements import UserAchievement
 from application.models.project import (
     DEFAULT_PROJECT_TYPE,
     INVALID_PROJECT_TYPE_MESSAGE,
@@ -19,6 +20,7 @@ from application.models.project_file import PROJECT_FILES_DIR, ProjectFile
 from application.models.project_template import ProjectTemplate
 from application.models.skill import Skill
 from application.models.user import MIN_PASSWORD_LENGTH, User, save_new_user
+from application.models.user_certificate import UserCertificate
 from application.services import two_factor
 from application.utilities.db_helpers import is_reserved_username
 from application.utilities.helper_functions import allowed_file, get_s3_client, utcnow_naive
@@ -315,8 +317,8 @@ def profile():
         User.query.options(
             selectinload(User.skills),
             selectinload(User.projects),
-            selectinload(User.certificates),
-            selectinload(User.achievements),
+            selectinload(User.certificates).selectinload(UserCertificate.achievement),
+            selectinload(User.achievements).selectinload(UserAchievement.achievement),
             selectinload(User.notes),
         )
         .filter_by(id=user_id)
@@ -345,8 +347,8 @@ def view_user_profile(slug):
         User.query.options(
             selectinload(User.skills),
             selectinload(User.projects),
-            selectinload(User.certificates),
-            selectinload(User.achievements),
+            selectinload(User.certificates).selectinload(UserCertificate.achievement),
+            selectinload(User.achievements).selectinload(UserAchievement.achievement),
             selectinload(User.notes),
         )
         .filter_by(slug=slug)
@@ -360,6 +362,33 @@ def view_user_profile(slug):
         }
 
     return redirect(f"/profile/{slug}")
+
+
+@user.route("/profile/<slug>/course-progress", methods=["GET"])
+@api_response
+def view_course_progress(slug):
+    # Public like the profile it is cut from: what the learning-path pages read,
+    # without the skills, notes and contribution grid of the whole profile
+    target = (
+        User.query.options(
+            selectinload(User.projects),
+            selectinload(User.certificates).selectinload(UserCertificate.achievement),
+            selectinload(User.achievements).selectinload(UserAchievement.achievement),
+        )
+        .filter_by(slug=slug)
+        .first_or_404()
+    )
+    return {
+        "target": {
+            "id": target.id,
+            "slug": target.slug,
+            "active_track": target.active_track,
+            "projects": [p.to_dict() for p in target.projects],
+            "certificates": [c.to_dict() for c in target.certificates],
+            "achievements": [a.to_dict() for a in target.achievements],
+            "course_progress": target.get_course_progress_data(),
+        }
+    }
 
 
 @user.route("/edit_profile", methods=["GET", "POST"])

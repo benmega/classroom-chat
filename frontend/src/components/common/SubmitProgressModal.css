@@ -41,6 +41,11 @@
     display: none;
 }
 
+/* No padding here, so hidden overflow cuts the lifted, ringed edge off a focused input */
+.form-card-compact {
+    overflow: visible;
+}
+
 /* Accent line matching Premium standard */
 .form-card::before {
     content: '';

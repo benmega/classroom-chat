@@ -100,4 +100,25 @@ describe('JoinClassroom Component', () => {
       expect(toast.error).toHaveBeenCalledWith('Invalid classroom code');
     });
   });
+
+  it('says so when the student was already in the classroom', async () => {
+    client.post.mockResolvedValueOnce({ data: { data: { already_enrolled: true, classroom: { name: 'CS 101' } } } });
+    render(<JoinClassroom compact={false} onJoined={mockOnJoined} />);
+
+    fireEvent.change(screen.getByLabelText('Classroom join code'), { target: { value: 'AB3C9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+
+    expect(await screen.findByText('You are already in')).toBeInTheDocument();
+    expect(screen.queryByText('Joined')).not.toBeInTheDocument();
+  });
+
+  it('enables Join only for a full 5-character code', () => {
+    render(<JoinClassroom compact={false} />);
+    const input = screen.getByLabelText('Classroom join code');
+
+    fireEvent.change(input, { target: { value: 'AB3C' } });
+    expect(screen.getByRole('button', { name: 'Join' })).toBeDisabled();
+    fireEvent.change(input, { target: { value: 'AB3C9' } });
+    expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
+  });
 });

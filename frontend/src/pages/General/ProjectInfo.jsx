@@ -190,19 +190,21 @@ const ProjectInfo = () => {
                             </div>
                         </div>
 
-                        <div className="learning-goals-card">
-                            <h3 className="project-section-title">
-                                <CheckCircle2 size={20} /> What You Will Learn
-                            </h3>
-                            <ul className="goals-list">
-                                {goals.map((goal, idx) => (
-                                    <li key={idx} className="goal-item">
-                                        <CheckCircle2 size={16} className="goal-check-icon" />
-                                        <span>{goal}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
+                        {goals.length > 0 && (
+                            <div className="learning-goals-card">
+                                <h3 className="project-section-title">
+                                    <CheckCircle2 size={20} /> What You Will Learn
+                                </h3>
+                                <ul className="goals-list">
+                                    {goals.map((goal, idx) => (
+                                        <li key={idx} className="goal-item">
+                                            <CheckCircle2 size={16} className="goal-check-icon" />
+                                            <span>{goal}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                     </div>
 
                     <div className="project-sidebar-content">
@@ -245,15 +247,17 @@ const ProjectInfo = () => {
                                 </div>
                             </div>
 
-                            <div className="info-item">
-                                <div className="info-icon-box">
-                                    <Code2 size={20} />
+                            {concepts.length > 0 && (
+                                <div className="info-item">
+                                    <div className="info-icon-box">
+                                        <Code2 size={20} />
+                                    </div>
+                                    <div className="info-text-box">
+                                        <span className="info-label">Concepts Covered</span>
+                                        <span className="info-value">{concepts.join(', ')}</span>
+                                    </div>
                                 </div>
-                                <div className="info-text-box">
-                                    <span className="info-label">Concepts Covered</span>
-                                    <span className="info-value">{concepts.join(', ')}</span>
-                                </div>
-                            </div>
+                            )}
                         </div>
                     </div>
                 </div>

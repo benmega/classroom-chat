@@ -14,7 +14,7 @@ class Achievement(db.Model):  # type: ignore[name-defined,misc]
     description = db.Column(db.String(256), nullable=True)
     requirement_value = db.Column(db.String(128), nullable=True)
     source = db.Column(db.String(255), nullable=True)
-    users = db.relationship("UserAchievement", backref="achievement", lazy=True)
+    users = db.relationship("UserAchievement", back_populates="achievement", lazy=True)
 
     def to_dict(self):
         return {
@@ -42,6 +42,9 @@ class UserAchievement(db.Model):  # type: ignore[name-defined,misc]
         db.Integer, db.ForeignKey("achievement.id"), nullable=False, index=True
     )
     earned_at = db.Column(db.DateTime, default=utcnow_naive)
+
+    # Declared here (not as a backref) so queries can name it before the mappers are configured
+    achievement = db.relationship("Achievement", back_populates="users")
 
     __table_args__ = (db.UniqueConstraint("user_id", "achievement_id"),)
 

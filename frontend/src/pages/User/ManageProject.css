@@ -318,9 +318,11 @@ label.file-upload-btn:has(input:focus-visible) {
     transition: all 0.4s ease;
 }
 
-.preview-section-core h1 {
+.preview-section-core .preview-title {
+    font-family: var(--font-heading);
     font-size: 2.5rem;
     font-weight: 800;
+    letter-spacing: -0.025em;
     color: var(--text-primary);
     margin: 0 0 1rem 0;
 }
@@ -345,7 +347,7 @@ label.file-upload-btn:has(input:focus-visible) {
     font-style: italic;
 }
 
-/* Chained under the page to outrank .preview-section-core h1 and .preview-desc without !important */
+/* Chained under the page to outrank .preview-title and .preview-desc without !important */
 .manage-project-page .placeholder-text {
     color: var(--text-muted);
 }
@@ -559,7 +561,7 @@ label.file-upload-btn:has(input:focus-visible) {
     .preview-section-core {
         padding: 1.5rem; /* Shrunk from 2.5rem */
     }
-    .preview-section-core h1 {
+    .preview-section-core .preview-title {
         font-size: 1.75rem; /* Shrunk from 2.5rem */
         margin-bottom: 0.75rem;
     }

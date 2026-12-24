@@ -374,12 +374,10 @@
     align-items: center;
     justify-content: center;
     transition: color 0.2s;
-    opacity: 0.6;
 }
 
 .menu-btn:hover {
     color: var(--text-primary);
-    opacity: 1;
 }
 
 .child-menu-dropdown {
@@ -472,8 +470,10 @@
     animation: pulse-dot 2s ease-in-out infinite;
 }
 
+/* A ring, not a filled dot: the difference must not rest on colour alone */
 .activity-dot--idle {
-    background: var(--gray-400);
+    background: var(--bg-primary);
+    box-shadow: inset 0 0 0 2px var(--gray-500);
 }
 
 @keyframes pulse-dot {

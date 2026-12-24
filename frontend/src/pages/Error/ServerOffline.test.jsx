@@ -42,6 +42,11 @@ describe('ServerOffline', () => {
         vi.useRealTimers();
     });
 
+    it('has a main landmark', () => {
+        render(<ServerOffline />);
+        expect(screen.getByRole('main')).toContainElement(wakeButton());
+    });
+
     it('shows the sleeping screen with a wake-up button', () => {
         render(<ServerOffline />);
 

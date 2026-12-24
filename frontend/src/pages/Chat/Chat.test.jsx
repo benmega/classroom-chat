@@ -889,3 +889,33 @@ describe('Chat reply bar', () => {
     expect(screen.getByText('Private reply')).toBeInTheDocument();
   });
 });
+
+describe('Chat message limit', () => {
+  const render500 = (length, overrides = {}) => {
+    useFeedLogic.mockReturnValue(buildFeedLogic({ newMessage: 'a'.repeat(length), ...overrides }));
+    renderWithProviders(<Chat />);
+    return screen.getByRole('textbox', { name: 'Write a message' });
+  };
+  const paste = (field, text) => fireEvent.paste(field, { clipboardData: { getData: () => text } });
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('counts down as a student nears the limit', () => {
+    expect(render500(480)).toHaveAccessibleDescription('20 left');
+  });
+
+  it('shows no count well below the limit', () => {
+    render500(100);
+    expect(screen.queryByText(/left$/)).not.toBeInTheDocument();
+  });
+
+  it('says when a paste is cut short', () => {
+    paste(render500(0), 'b'.repeat(700));
+    expect(toast.error).toHaveBeenCalledWith('Message shortened to 500 characters.');
+  });
+
+  it('stays quiet for a paste that fits', () => {
+    paste(render500(0), 'b'.repeat(500));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});

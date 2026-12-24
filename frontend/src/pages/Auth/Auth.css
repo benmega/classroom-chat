@@ -130,6 +130,12 @@
     transition: var(--transition-fast);
 }
 
+.auth-hint {
+    margin: 0.4rem 0 0;
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+
 /* The next three rules are scoped under .auth-container so they outrank the global form-control rules
    in index.css (and the .form-group input rules that leak in from other pages) without !important. */
 .auth-container .auth-input {

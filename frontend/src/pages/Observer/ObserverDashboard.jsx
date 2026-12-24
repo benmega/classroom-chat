@@ -43,6 +43,13 @@ const ObserverDashboard = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    // Crossing the phone breakpoint changes the page size: stay with the first student that was on screen
+    const [pagedBy, setPagedBy] = useState(perPage);
+    if (pagedBy !== perPage) {
+        setPagedBy(perPage);
+        setPage(Math.floor(((page - 1) * pagedBy) / perPage) + 1);
+    }
+
     useEffect(() => {
         const timer = setTimeout(() => {
             setDebouncedSearch(searchInput.trim());
@@ -89,6 +96,9 @@ const ObserverDashboard = () => {
 
     const rangeEnd = Math.min(page * perPage, totalStudents);
     const rangeStart = totalStudents === 0 ? 0 : (page - 1) * perPage + 1;
+    // aria-disabled rather than disabled: a disabled button drops the focus it holds
+    const noPrevious = page <= 1 || isLoading;
+    const noNext = page >= totalPages || isLoading;
 
     return (
         <div className="observer-dashboard animate-page-entry">
@@ -182,7 +192,7 @@ const ObserverDashboard = () => {
                                 </div>
 
                                 {student.current_activity && (
-                                    <div className="observer-activity" title={student.current_activity}>
+                                    <div className="observer-activity">
                                         <Activity size={14} aria-hidden="true" />
                                         <span className="observer-activity-text">{student.current_activity}</span>
                                     </div>
@@ -210,6 +220,7 @@ const ObserverDashboard = () => {
                                     <Link
                                         to={`/parent/report/${student.id}`}
                                         className="observer-action-btn primary"
+                                        aria-label={`Progress Report for ${displayName}`}
                                     >
                                         <BarChart2 size={14} aria-hidden="true" />
                                         Progress Report
@@ -218,6 +229,7 @@ const ObserverDashboard = () => {
                                         <Link
                                             to={`/parent/course-progress/${student.slug}`}
                                             className="observer-action-btn secondary"
+                                            aria-label={`Learning Path for ${displayName}`}
                                         >
                                             <Map size={14} aria-hidden="true" />
                                             Learning Path
@@ -238,16 +250,16 @@ const ObserverDashboard = () => {
                     <button
                         type="button"
                         className="observer-page-btn"
-                        disabled={page <= 1 || isLoading}
-                        onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                        aria-disabled={noPrevious}
+                        onClick={() => { if (!noPrevious) setPage(page - 1); }}
                     >
                         <ChevronLeft size={16} aria-hidden="true" /> Previous
                     </button>
                     <button
                         type="button"
                         className="observer-page-btn"
-                        disabled={page >= totalPages || isLoading}
-                        onClick={() => setPage((prev) => prev + 1)}
+                        aria-disabled={noNext}
+                        onClick={() => { if (!noNext) setPage(page + 1); }}
                     >
                         Next <ChevronRight size={16} aria-hidden="true" />
                     </button>

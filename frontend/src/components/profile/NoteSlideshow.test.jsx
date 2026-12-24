@@ -30,7 +30,8 @@ describe('NoteSlideshow', () => {
 
         const dialog = screen.getByRole('dialog', { name: 'Note viewer' });
         expect(dialog).toHaveAttribute('aria-modal', 'true');
-        expect(screen.getByRole('img', { name: 'Note full view' })).toHaveAttribute('src', '/notes/two.png');
+        expect(screen.getByRole('img', { name: 'Note 2 of 2' })).toHaveAttribute('src', '/notes/two.png');
+        expect(screen.getByRole('status')).toHaveTextContent('Note 2 of 2');
     });
 
     it('does not hide its controls inside a button role', () => {
@@ -65,7 +66,7 @@ describe('NoteSlideshow', () => {
         it('closes when the dark backdrop is clicked, but not when the picture is', () => {
             const { onClose } = renderSlideshow();
 
-            fireEvent.click(screen.getByRole('img', { name: 'Note full view' }));
+            fireEvent.click(screen.getByRole('img', { name: 'Note 1 of 2' }));
             fireEvent.click(document.querySelector('.slide-content'));
             expect(onClose).not.toHaveBeenCalled();
 
@@ -141,7 +142,7 @@ describe('NoteSlideshow', () => {
             rerender(<NoteSlideshow notes={notes} currentIndex={1} onClose={onClose} onPrev={onPrev} onNext={onNext} />);
 
             expect(next).toHaveFocus();
-            expect(screen.getByRole('img', { name: 'Note full view' })).toHaveAttribute('src', '/notes/two.png');
+            expect(screen.getByRole('img', { name: 'Note 2 of 2' })).toHaveAttribute('src', '/notes/two.png');
         });
     });
 });

@@ -6,7 +6,7 @@ import { getErrorMessage } from '../../utils/apiError';
 import './JoinClassroom.css';
 
 /**
- * JoinClassroom — sits at the top of the Submit Work page.
+ * JoinClassroom — the join-code card, shown in the profile's "Join a classroom" dialog.
  *
  * Props:
  *   compact    {boolean} — if true, renders a subtle single-line prompt instead
@@ -17,7 +17,7 @@ const JoinClassroom = ({ compact = false, onJoined }) => {
     const [code, setCode] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [expanded, setExpanded] = useState(!compact);
-    const [success, setSuccess] = useState(null); // { name: '...' } after joining
+    const [success, setSuccess] = useState(null); // { name: '...', alreadyEnrolled } after joining
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -31,7 +31,7 @@ const JoinClassroom = ({ compact = false, onJoined }) => {
         try {
             const res = await client.post('/api/classroom/join', { code: trimmed });
             const classroom = res.data?.data?.classroom || res.data?.classroom || {};
-            setSuccess(classroom);
+            setSuccess({ ...classroom, alreadyEnrolled: Boolean((res.data?.data || res.data)?.already_enrolled) });
             setCode('');
             
             if (onJoined) onJoined(classroom);
@@ -46,7 +46,7 @@ const JoinClassroom = ({ compact = false, onJoined }) => {
         return (
             <div className="join-classroom-success">
                 <CheckCircle size={16} className="join-success-icon" />
-                <span>Joined <strong>{success.name || 'classroom'}</strong></span>
+                <span>{success.alreadyEnrolled ? 'You are already in' : 'Joined'} <strong>{success.name || 'classroom'}</strong></span>
             </div>
         );
     }
@@ -95,7 +95,7 @@ const JoinClassroom = ({ compact = false, onJoined }) => {
                 <button
                     type="submit"
                     className="join-code-btn"
-                    disabled={isSubmitting || code.trim().length < 1}
+                    disabled={isSubmitting || code.trim().length !== 5}
                 >
                     {isSubmitting ? <Loader2 size={14} className="spin" /> : 'Join'}
                 </button>

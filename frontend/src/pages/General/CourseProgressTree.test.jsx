@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -554,7 +555,7 @@ describe('CourseProgressTree - chapter certificates', () => {
 
   it('fills in certificates from the profile when the target is a report card', async () => {
     mockParams.slug = 'student-1';
-    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({
+    server.use(http.get('*/user/profile/student-1/course-progress', () => HttpResponse.json({
       data: {
         target: {
           id: 10,
@@ -604,6 +605,32 @@ describe('CourseProgressTree - chapter certificates', () => {
       state: expect.not.objectContaining({ openSubmit: true }),
     });
   });
+
+  it('opens the claim popover when "Submit Work" is followed from the tree itself', async () => {
+    useAuthStore.setState({ user: { id: 10, role: 'student', username: 'student1' }, isAuthenticated: true });
+    const seen = {
+      course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } },
+      target: { id: 10, certificates: [], achievements: [] },
+    };
+    mockLocation.state = seen;
+    // A new location re-renders the mounted page; it does not remount it.
+    const Harness = () => {
+      const [, setCount] = useState(0);
+      return (
+        <>
+          <button type="button" onClick={() => { mockLocation.state = { ...seen, openSubmit: true }; setCount(c => c + 1); }}>navigate</button>
+          <CourseProgressTree />
+        </>
+      );
+    };
+    const { container } = renderWithProviders(<Harness />);
+    await screen.findByRole('button', { name: /claim ducks/i });
+    expect(container.querySelector('.submit-challenge-popover')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'navigate' }));
+
+    await waitFor(() => expect(container.querySelector('.submit-challenge-popover')).not.toBeNull());
+  });
 });
 
 describe('CourseProgressTree - opened directly', () => {
@@ -619,7 +646,7 @@ describe('CourseProgressTree - opened directly', () => {
 
   it('shows a loading state, not the error panel or a locked tree, while the profile loads', async () => {
     let release;
-    server.use(http.get('*/user/profile/student-1', async () => {
+    server.use(http.get('*/user/profile/student-1/course-progress', async () => {
       await new Promise(r => { release = r; });
       return HttpResponse.json({ data: { target: { id: 10, certificates: [], course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } } } } });
     }));
@@ -635,9 +662,38 @@ describe('CourseProgressTree - opened directly', () => {
   });
 
   it('shows the error panel when the profile cannot be loaded', async () => {
-    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    server.use(http.get('*/user/profile/student-1/course-progress', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
     renderWithProviders(<CourseProgressTree />);
 
     expect(await screen.findByText('No Progress Data')).toBeInTheDocument();
+  });
+});
+
+describe('CourseProgressTree - map buttons at their limits', () => {
+  beforeEach(() => {
+    mockLocation.pathname = '/';
+    mockLocation.state = { course_progress: { codecombat: { breakdown: [] }, ozaria: { breakdown: [] } } };
+    useAuthStore.setState({ user: null, isAuthenticated: false });
+  });
+
+  it('stay focusable instead of dropping the keyboard', () => {
+    const { container } = renderWithProviders(<CourseProgressTree />);
+    const map = () => container.querySelector('.zoomable-map-wrapper').style.transform;
+
+    for (const name of ['Zoom In', 'Zoom Out']) {
+      const button = screen.getByTitle(name);
+      button.focus();
+      for (let i = 0; i < 20; i++) fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveFocus();
+    }
+    expect(map()).toContain('scale(0.35)');
+
+    const reset = screen.getByTitle('Reset View');
+    reset.focus();
+    fireEvent.click(reset);
+    expect(reset).toHaveAttribute('aria-disabled', 'true');
+    expect(reset).toHaveFocus();
   });
 });

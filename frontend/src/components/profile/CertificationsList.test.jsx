@@ -71,12 +71,19 @@ describe('CertificationsList', () => {
             { id: 5, status: 'approved', submitted_at: '2023-01-01T00:00:00Z', file_path: null, achievement: { name: 'Plain Cert', slug: 'plain' } },
             { id: 6, status: 'approved', submitted_at: '2023-01-01T00:00:00Z', file_path: 'x', achievement: { name: 'Linked Cert', slug: 'linked' } },
         ];
-        render(<CertificationsList certificates={certs} isOwner />, { wrapper: MemoryRouter });
+        render(<CertificationsList certificates={certs} isOwner submitPath="/course-progress/student1" />, { wrapper: MemoryRouter });
 
         await user.tab();
         expect(screen.getByRole('link', { name: 'Submit Certificate' })).toHaveFocus();
         await user.tab();
         expect(screen.getByRole('link', { name: /Linked Cert/ })).toHaveFocus();
+    });
+
+    it('has no "+" without a submit path', () => {
+        const certs = [{ id: 10, status: 'approved', file_path: 'x', achievement: { name: 'Any Cert', slug: 'any' } }];
+        render(<CertificationsList certificates={certs} />, { wrapper: MemoryRouter });
+
+        expect(screen.queryByRole('link', { name: 'Submit Certificate' })).not.toBeInTheDocument();
     });
 
     it('formats the submitted date as month and year', () => {

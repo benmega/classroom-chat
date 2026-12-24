@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Mail, ArrowRight } from 'lucide-react';
 import client from '../../api/client';
 import { getErrorMessage } from '../../utils/apiError';
@@ -9,7 +9,9 @@ import useDocumentTitle from '../../hooks/useDocumentTitle';
 
 const ForgotPassword = () => {
     useDocumentTitle('Forgot password');
-    const [selectedRole, setSelectedRole] = useState('student');
+    const location = useLocation();
+    // "Change email" on the reset page comes back to the parent form
+    const [selectedRole, setSelectedRole] = useState(location.state?.role === 'parent' ? 'parent' : 'student');
     const [email, setEmail] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();

@@ -89,6 +89,19 @@ const Chat = ({ filterClassroomId = null }) => {
 
   // Nobody would receive the post. A file, a reply or a Live post still has someone to reach.
   const needsClass = Boolean(hasNoClass) && !targetLive && !replyTo && !file;
+  const charCountId = React.useId();
+  const maxLength = user?.role === 'admin' ? 4000 : 500;
+  const charsLeft = maxLength - (newMessage?.length ?? 0);
+  const showCharCount = charsLeft <= 50;
+
+  // The browser drops whatever does not fit without a word
+  const handlePaste = (e) => {
+    const el = e.target;
+    if (el.readOnly) return;
+    const pasted = (e.clipboardData?.getData('text') ?? '').replace(/\r\n/g, '\n');
+    const kept = el.value.length - (el.selectionEnd - el.selectionStart);
+    if (kept + pasted.length > maxLength) toast.error(`Message shortened to ${maxLength} characters.`);
+  };
 
   const [isArcadeModalOpen, setIsArcadeModalOpen] = useState(false);
   const [sandboxStatusMap, setSandboxStatusMap] = useState({});
@@ -313,14 +326,21 @@ const Chat = ({ filterClassroomId = null }) => {
                   value={newMessage}
                   onChange={handleTextareaChange}
                   onKeyDown={handleTextareaKeyDown}
+                  onPaste={handlePaste}
                   placeholder={cooldown > 0 ? `Please wait ${cooldown}s...` : (file ? `Add a note for your submission...` : `What's on your mind, ${user?.nickname || user?.username || 'Student'}?`)}
                   className="feed-input-field"
                   aria-label="Write a message"
-                  aria-describedby={replyTo && !file ? replyTargetId : undefined}
+                  aria-describedby={[replyTo && !file && replyTargetId, showCharCount && charCountId]
+                    .filter(Boolean).join(' ') || undefined}
                   rows={2}
-                  maxLength={user?.role === 'admin' ? 4000 : 500}
+                  maxLength={maxLength}
                   readOnly={cooldown > 0}
                 />
+                {showCharCount && (
+                  <span id={charCountId} className={`feed-char-count${charsLeft <= 0 ? ' at-limit' : ''}`}>
+                    {charsLeft < 0 ? `${-charsLeft} over` : `${charsLeft} left`}
+                  </span>
+                )}
                 
                 <div className="feed-toolbar">
                   <div className="feed-targeting">
@@ -443,9 +463,12 @@ const Chat = ({ filterClassroomId = null }) => {
                       <Send size={18} /> <span className={cooldown > 0 ? 'send-wait' : 'send-label'}>{cooldown > 0 ? `Wait (${cooldown}s)` : 'Post'}</span>
                     </button>
                     <span className="sr-only" role="status">
-                      {replyTo && !file
-                        ? `Replying to ${replyTo.user_name || 'Unknown'}: ${replyTo.content}`
-                        : (cooldown > 0 ? 'Wait to post again' : '')}
+                      {[
+                        replyTo && !file
+                          ? `Replying to ${replyTo.user_name || 'Unknown'}: ${replyTo.content}`
+                          : (cooldown > 0 ? 'Wait to post again' : ''),
+                        charsLeft <= 0 ? 'Character limit reached' : '',
+                      ].filter(Boolean).join('. ')}
                     </span>
                   </div>
                 </div>

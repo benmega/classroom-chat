@@ -243,7 +243,7 @@ describe('CourseLevelBreakdown - 3D per-project status and actions', () => {
 
   it('fetches the profile for projects when navigation state has none', async () => {
     let profileCalls = 0;
-    server.use(http.get('*/user/profile/student-1', () => {
+    server.use(http.get('*/user/profile/student-1/course-progress', () => {
       profileCalls += 1;
       return HttpResponse.json({
         data: { target: { id: 10, projects: [{ id: 31, name: 'Whatever', template_id: 12, status: 'pending', link: 'x' }] } },
@@ -383,7 +383,7 @@ describe('CourseLevelBreakdown - chapter certificate panel', () => {
   });
 
   it('fetches the profile for certificates when navigation state has none', async () => {
-    server.use(http.get('*/user/profile/student-1', () => HttpResponse.json({
+    server.use(http.get('*/user/profile/student-1/course-progress', () => HttpResponse.json({
       data: { target: { id: 10, achievements: [], certificates: [{ id: 7, status: 'pending', achievement: { slug } }] } },
     })));
     mockLocation.pathname = '/course-progress/student-1/breakdown';
@@ -393,5 +393,19 @@ describe('CourseLevelBreakdown - chapter certificate panel', () => {
       { route: '/course-progress/student-1/breakdown' }
     );
     expect(await screen.findByText('Submitted — waiting for teacher')).toBeInTheDocument();
+  });
+});
+
+describe('CourseLevelBreakdown - heading outline', () => {
+  it('puts the panels under h2 and their parts under h3', () => {
+    renderBreakdown(tinkercadNode);
+
+    for (const name of ['Next Project', 'Projects']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+    }
+    for (const name of ['Summary', 'Skills']) {
+      expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('heading', { level: 4 })).not.toBeInTheDocument();
   });
 });

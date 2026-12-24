@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen, fireEvent, render } from '@testing-library/react';
+import { screen, fireEvent, render, act } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import Profile from './index';
 import { useProfile } from '../../hooks/useProfile';
@@ -10,7 +10,15 @@ vi.mock('../../hooks/useProfile', () => ({
 
 // Mock subcomponents to avoid rendering errors or needing heavy state setup
 vi.mock('../../components/profile/ProfileHeader', () => ({
-  default: () => <div data-testid="profile-header">ProfileHeader</div>
+  default: ({ onJoinClassroomClick }) => (
+    <div data-testid="profile-header">
+      ProfileHeader
+      <button type="button" onClick={onJoinClassroomClick}>Open join dialog</button>
+    </div>
+  )
+}));
+vi.mock('../General/JoinClassroom', () => ({
+  default: ({ onJoined }) => <button type="button" onClick={() => onJoined({})}>Finish joining</button>
 }));
 vi.mock('../../components/profile/CourseProgress', () => ({
   default: () => <div data-testid="course-progress">CourseProgress</div>
@@ -189,5 +197,30 @@ describe('Profile Page Component', () => {
     expect(screen.getByTestId('project-modal')).toBeInTheDocument();
     expect(screen.getByTestId('note-slideshow')).toBeInTheDocument();
     expect(screen.getByTestId('pfp-crop-modal')).toBeInTheDocument();
+  });
+
+  it('refreshes in place after joining a classroom, and leaves no timer behind', () => {
+    vi.useFakeTimers();
+    const refreshProfile = vi.fn();
+    useProfile.mockReturnValue({ isLoading: false, profileData: defaultProfileData, isOwner: false, refreshProfile });
+    const view = render(
+      <BrowserRouter>
+        <Profile />
+      </BrowserRouter>
+    );
+    const dialog = () => screen.queryByRole('dialog', { name: 'Join a classroom' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open join dialog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish joining' }));
+    expect(refreshProfile).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1500));
+    expect(dialog()).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open join dialog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish joining' }));
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 });

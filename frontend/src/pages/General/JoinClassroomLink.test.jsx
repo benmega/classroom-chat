@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import JoinClassroomLink from './JoinClassroomLink';
 import client from '../../api/client';
@@ -12,6 +12,16 @@ vi.mock('../../store/useAuthStore', () => ({ default: vi.fn() }));
 const renderLink = () => (
     <MemoryRouter initialEntries={['/join?code=ABC12']}>
         <JoinClassroomLink />
+    </MemoryRouter>
+);
+
+const renderRoutes = () => (
+    <MemoryRouter initialEntries={['/join?code=ABC12']}>
+        <Routes>
+            <Route path="/" element={<div>Home page</div>} />
+            <Route path="/join" element={<JoinClassroomLink />} />
+            <Route path="/course-progress/:slug" element={<div>Learning path page</div>} />
+        </Routes>
     </MemoryRouter>
 );
 
@@ -29,6 +39,28 @@ describe('JoinClassroomLink', () => {
 
         await waitFor(() => expect(screen.getByText(/Successfully joined "CS 101"/)).toBeInTheDocument());
         expect(client.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves on to the learning path after joining', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        useAuthStore.mockReturnValue({ user: { id: 1, role: 'student', slug: 'student-1' }, isAuthenticated: true });
+        client.post.mockResolvedValue({ data: { data: { classroom: { name: 'CS 101' } } } });
+        render(renderRoutes());
+
+        await screen.findByText('Joined!');
+        await act(() => vi.advanceTimersByTimeAsync(2600));
+
+        expect(screen.getByText('Learning path page')).toBeInTheDocument();
+        vi.useRealTimers();
+    });
+
+    it('goes home from "Go Back" after a failed join', async () => {
+        client.post.mockRejectedValue(new Error('nope'));
+        render(renderRoutes());
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Go Back' }));
+
+        expect(screen.getByText('Home page')).toBeInTheDocument();
     });
 
     it('shows success for an already-enrolled answer', async () => {

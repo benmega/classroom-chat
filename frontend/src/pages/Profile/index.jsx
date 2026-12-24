@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { User, Pencil } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import './Profile.css';
@@ -28,11 +28,18 @@ const Profile = () => {
     const navigate = useNavigate();
     const isPhone = useMediaQuery('(max-width: 800px)');
     const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
+    const joinCloseTimer = useRef(null);
+    useEffect(() => () => clearTimeout(joinCloseTimer.current), []);
+    const closeJoinModal = () => {
+        clearTimeout(joinCloseTimer.current);
+        setIsJoinModalOpen(false);
+    };
     const {
         profileData,
         isLoading,
         loadError,
         retryProfile,
+        refreshProfile,
         selectedProject,
         setSelectedProject,
         slideshowIndex,
@@ -71,6 +78,7 @@ const Profile = () => {
     const { target, viewer } = profileData;
     const isTargetUser = viewer?.id === target?.id;
     const editLink = isTargetUser ? '/settings' : `/admin/advanced-crud/User/${target?.id}`;
+    const submitPath = isTargetUser && target?.slug ? `/course-progress/${target.slug}` : null;
 
     return (
         <>
@@ -117,9 +125,9 @@ const Profile = () => {
 
 
 
-                    <CourseProgress target={target} />
+                    <CourseProgress target={target} submitPath={submitPath} />
                     
-                    <CertificationsList certificates={target.certificates} isOwner={isOwner} />
+                    <CertificationsList certificates={target.certificates} isOwner={isOwner} submitPath={submitPath} />
 
                     <AchievementsList achievements={target.achievements} isOwner={isOwner} />
 
@@ -185,7 +193,7 @@ const Profile = () => {
 
             <Modal
                 isOpen={isJoinModalOpen}
-                onClose={() => setIsJoinModalOpen(false)}
+                onClose={closeJoinModal}
                 title=""
                 ariaLabel="Join a classroom"
                 maxWidth="500px"
@@ -194,10 +202,9 @@ const Profile = () => {
                     <JoinClassroom 
                         compact={false} 
                         onJoined={() => {
-                            setTimeout(() => {
-                                setIsJoinModalOpen(false);
-                                window.location.reload();
-                            }, 1500);
+                            refreshProfile();
+                            // Long enough to read the confirmation
+                            joinCloseTimer.current = setTimeout(closeJoinModal, 1500);
                         }} 
                     />
                 </div>

@@ -6,9 +6,13 @@ import './NotFound.css';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import useGoBack from '../../hooks/useGoBack';
 
-const NotFound = ({ message = "The page or resource you are looking for doesn't exist or has been moved." }) => {
+const NotFound = ({
+  message = "The page or resource you are looking for doesn't exist or has been moved.",
+  homeTo = '/chat',
+  homeLabel = 'Back to Chat',
+}) => {
   useDocumentTitle('Page not found');
-  const goBack = useGoBack('/chat');
+  const goBack = useGoBack(homeTo);
   return (
     <div className="not-found-container">
       <div className="not-found-card">
@@ -31,9 +35,9 @@ const NotFound = ({ message = "The page or resource you are looking for doesn't 
         </p>
         
         <div className="not-found-actions">
-          <Link to="/chat" className="not-found-btn-home">
+          <Link to={homeTo} className="not-found-btn-home">
             <Home size={20} />
-            Back to Chat
+            {homeLabel}
           </Link>
           
           <button 

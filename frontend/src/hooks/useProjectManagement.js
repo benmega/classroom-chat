@@ -9,6 +9,8 @@ import { formatStaticUrl } from '../utils/formatters';
 import { extractVideoThumbnail } from '../utils/video';
 import { validateNewFiles, normalizeProjectPath } from '../utils/projectFiles';
 
+const NO_COVER_MESSAGE = 'Could not make a cover from this video. Upload an image instead.';
+
 const PROJECT_TYPES = ['code', '3d'];
 // The type a project or template states, or null when it states none we know (an older server sends none)
 const knownProjectType = (value) => (PROJECT_TYPES.includes(value) ? value : null);
@@ -349,6 +351,7 @@ export const useProjectManagement = () => {
                         toast.success('Generated thumbnail from video!');
                     } catch (err) {
                         console.error('Failed to extract thumbnail:', err);
+                        toast.error(NO_COVER_MESSAGE);
                     }
                 }
             }
@@ -383,6 +386,7 @@ export const useProjectManagement = () => {
                 toast.success('Generated thumbnail from recording!');
             } catch (err) {
                 console.error('Failed to extract thumbnail:', err);
+                toast.error(NO_COVER_MESSAGE);
             }
         }
     };

@@ -298,3 +298,26 @@ def test_contact_teacher_also_posts_legacy_message(client, app, sample_admin):
         assert msg is not None
         assert "Still visible to admins" in msg.content
         assert "Legacy" in msg.content
+
+
+def test_list_parent_messages_reports_the_total_and_pages(client, app, sample_admin, monkeypatch):
+    from application.routes.admin import parent_message_routes
+
+    monkeypatch.setattr(parent_message_routes, "MAX_LIST_RESULTS", 2)
+    login_as_admin(client, sample_admin)
+
+    with app.app_context():
+        parent = User(username="parent_many", role="parent")
+        parent.set_password("pass123")
+        db.session.add(parent)
+        db.session.commit()
+        for i in range(3):
+            db.session.add(ParentMessage(parent_id=parent.id, body=f"m{i}", status="pending"))
+        db.session.commit()
+
+    data = client.get("/api/admin/parent-messages").get_json()["data"]
+    assert data["total"] == 3
+    assert [m["body"] for m in data["messages"]] == ["m2", "m1"]
+
+    older = client.get("/api/admin/parent-messages?offset=2").get_json()["data"]
+    assert [m["body"] for m in older["messages"]] == ["m0"]

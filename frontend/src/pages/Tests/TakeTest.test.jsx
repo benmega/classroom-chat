@@ -94,6 +94,7 @@ describe('TakeTest', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        vi.restoreAllMocks();
     });
 
     describe('question view', () => {
@@ -101,7 +102,7 @@ describe('TakeTest', () => {
             serve();
             renderTake();
 
-            expect(screen.getByLabelText('Loading')).toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent('Loading test');
             expect(await screen.findByText('Prompt 1')).toBeInTheDocument();
             expect(starts).toEqual(['grades-3-5']);
             expect(screen.getByRole('heading', { name: 'Grades 3-5' })).toBeInTheDocument();
@@ -196,7 +197,9 @@ describe('TakeTest', () => {
             await screen.findByText('Prompt 1');
             const prev = screen.getByRole('button', { name: 'Prev' });
             const next = screen.getByRole('button', { name: 'Next' });
-            expect(prev).toBeDisabled();
+            expect(prev).toHaveAttribute('aria-disabled', 'true');
+            await userEvent.click(prev);
+            expect(screen.getByText('1 of 4')).toBeInTheDocument();
 
             await userEvent.click(next);
             expect(screen.getByText('Prompt 2')).toBeInTheDocument();
@@ -205,10 +208,27 @@ describe('TakeTest', () => {
             await userEvent.click(next);
             await userEvent.click(next);
             expect(screen.getByText('4 of 4')).toBeInTheDocument();
-            expect(next).toBeDisabled();
+            expect(next).toHaveAttribute('aria-disabled', 'true');
+            // Still focused, not dropped to the page body; pressing again does nothing.
+            expect(next).toHaveFocus();
+            await userEvent.keyboard('{Enter}');
+            expect(screen.getByText('4 of 4')).toBeInTheDocument();
 
             await userEvent.click(prev);
             expect(screen.getByText('Prompt 3')).toBeInTheDocument();
+        });
+
+        it('announces each new question from a live region that stays in place', async () => {
+            serve();
+            renderTake();
+            const region = (await screen.findByText('Prompt 1')).closest('[aria-live="polite"]');
+            expect(region).toHaveAttribute('aria-atomic', 'true');
+
+            await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+            expect(region).toBeInTheDocument();
+            expect(region).toHaveTextContent('2 of 4');
+            expect(region).toHaveTextContent('Prompt 2');
         });
 
         it('keeps each question its own answer when moving around', async () => {
@@ -238,6 +258,23 @@ describe('TakeTest', () => {
             expect(screen.getByText('Prompt 3')).toBeInTheDocument();
             expect(within(palette).getByRole('button', { name: 'Question 3, unanswered' })).toHaveAttribute('aria-current', 'step');
             expect(within(palette).getByRole('button', { name: 'Question 1, unanswered' })).not.toHaveAttribute('aria-current');
+        });
+
+        it('keeps focus on the progress toggle after a pick closes the palette on phones', async () => {
+            vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+                matches: true, media: query, addEventListener() {}, removeEventListener() {},
+            }));
+            serve();
+            renderTake();
+            await screen.findByText('Prompt 1');
+            const toggle = screen.getByRole('button', { name: '0/4' });
+            await userEvent.click(toggle);
+
+            await userEvent.click(screen.getByRole('button', { name: 'Question 3, unanswered' }));
+
+            expect(screen.getByText('Prompt 3')).toBeInTheDocument();
+            expect(screen.queryByRole('navigation', { name: 'Questions' })).not.toBeInTheDocument();
+            expect(toggle).toHaveFocus();
         });
 
         it('flags and unflags a question', async () => {
@@ -476,21 +513,6 @@ describe('TakeTest', () => {
             expect(submits[0].id).toBe('77');
             expect(submits[0].body).toEqual({});
             expect(saves).toHaveLength(1);
-            expect(screen.queryByText('Time expired')).not.toBeInTheDocument();
-        });
-
-        it('shows the expired line only when that submit fails too', async () => {
-            const { user } = await setup({
-                onSave: () => failure('Expired', 409, { expired: true }),
-                onSubmit: () => failure('Expired', 409, { expired: true }),
-            });
-
-            await user.click(optionNamed('Option A1'));
-            await act(() => vi.advanceTimersByTimeAsync(900));
-
-            expect(await screen.findByText('Time expired')).toBeInTheDocument();
-            expect(screen.getByRole('link', { name: 'Tests' })).toHaveAttribute('href', '/tests');
-            expect(submits).toHaveLength(1);
         });
 
         it('clears Not saved after a later quiet save succeeds', async () => {
@@ -587,6 +609,25 @@ describe('TakeTest', () => {
 
             expect(clock).toHaveTextContent(/^00:5\d$/);
             expect(clock).toHaveClass('take-test-clock-low');
+        });
+
+        it.each([
+            ['fast', -600_000],
+            ['slow', 600_000],
+        ])('counts the time the server says is left when the device clock is %s', async (_, serverAhead) => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            const serverNow = Date.now() + serverAhead;
+            serve({
+                attempt: makeAttempt({
+                    deadline: new Date(serverNow + 125_000).toISOString(),
+                    server_now: new Date(serverNow).toISOString(),
+                }),
+            });
+            renderTake();
+            await screen.findByText('Prompt 1');
+
+            expect(screen.getByRole('timer', { name: 'Time left' })).toHaveTextContent(/^02:0[3-5]$/);
+            expect(submits).toHaveLength(0);
         });
 
         it('submits by itself at zero without asking', async () => {
@@ -786,18 +827,6 @@ describe('TakeTest', () => {
             expect(optionNamed('Option A1')).toBeDisabled();
             await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tests/results/77'));
             expect(submits).toHaveLength(1);
-        });
-
-        it('shows the expired line when the submit is refused as late', async () => {
-            serve({ onSubmit: () => failure('Expired', 409, { expired: true }) });
-            renderTake();
-            await screen.findByText('Prompt 1');
-
-            await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
-            await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Submit' }));
-
-            expect(await screen.findByText('Time expired')).toBeInTheDocument();
-            expect(screen.getByRole('link', { name: 'Tests' })).toBeInTheDocument();
         });
 
         it('waits for a save in flight before submitting, and stops saving meanwhile', async () => {

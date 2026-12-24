@@ -188,6 +188,8 @@ const ToReview = () => {
     const [trades, setTrades] = useState(() => cachedReview?.trades || []);
     const [courseRequests, setCourseRequests] = useState(() => cachedReview?.courseRequests || []);
     const [parentMessages, setParentMessages] = useState(() => cachedReview?.parentMessages || []);
+    // The list comes a page at a time: how many pending messages the server holds beyond the loaded ones
+    const [olderMessages, setOlderMessages] = useState(() => cachedReview?.olderMessages || 0);
 
     const [classrooms, setClassrooms] = useState(() => cachedReview?.classrooms || []);
     const [courses, setCourses] = useState(() => cachedReview?.courses || []);
@@ -267,6 +269,10 @@ const ToReview = () => {
             const newParentMessages = parentMessagesRes
                 ? (parentMessagesRes.data?.data?.messages || parentMessagesRes.data?.messages || [])
                 : cached?.parentMessages;
+            const messageTotal = parentMessagesRes?.data?.data?.total;
+            const newOlderMessages = parentMessagesRes
+                ? Math.max(0, (messageTotal ?? 0) - newParentMessages.length)
+                : cached?.olderMessages;
             const clList = classroomsRes ? (classroomsRes.data.data || []) : (cached?.classrooms || []);
             const coList = coursesRes ? (coursesRes.data.data || []) : (cached?.courses || []);
 
@@ -276,6 +282,7 @@ const ToReview = () => {
             if (newTrades) setTrades(newTrades);
             if (newRequests) setCourseRequests(newRequests);
             if (newParentMessages) setParentMessages(newParentMessages);
+            if (parentMessagesRes) setOlderMessages(newOlderMessages);
             if (classroomsRes) setClassrooms(clList);
             if (coursesRes) setCourses(coList);
             setFailedSections(failed);
@@ -290,6 +297,7 @@ const ToReview = () => {
                     trades: newTrades,
                     courseRequests: newRequests,
                     parentMessages: newParentMessages,
+                    olderMessages: newOlderMessages,
                     classrooms: clList,
                     courses: coList
                 });
@@ -548,6 +556,12 @@ const ToReview = () => {
             return null;
         } catch (error) {
             const reason = getErrorMessage(error, 'Failed to process trade.');
+            // Handled elsewhere or gone: the card is stale, so drop it
+            const status = error.response?.status;
+            if (status === 404 || (status === 400 && /already been processed/i.test(reason))) {
+                adminCache.invalidate('admin_to_review');
+                setTrades(prev => prev.filter(t => t.id !== tradeId));
+            }
             if (!isBulk) toast.error(reason);
             return reason;
         } finally {
@@ -627,6 +641,24 @@ const ToReview = () => {
         }
     };
 
+    const loadOlderMessages = async () => {
+        setIsProcessing('older-messages');
+        try {
+            // Resolved messages leave both lists, so the loaded count is where the next page starts
+            const response = await client.get(`/api/admin/parent-messages?status=pending&offset=${parentMessages.length}`);
+            const page = response.data?.data?.messages || [];
+            const known = new Set(parentMessages.map(m => m.id));
+            const merged = [...parentMessages, ...page.filter(m => !known.has(m.id))];
+            setParentMessages(merged);
+            setOlderMessages(page.length ? Math.max(0, (response.data?.data?.total ?? 0) - merged.length) : 0);
+            adminCache.invalidate('admin_to_review');
+        } catch (error) {
+            toast.error(getErrorMessage(error, 'Failed to load parent messages.'));
+        } finally {
+            setIsProcessing(null);
+        }
+    };
+
     const handleResolveParentMessage = async (msgId) => {
         setIsProcessing(`message-${msgId}`);
         try {
@@ -670,8 +702,8 @@ const ToReview = () => {
 
 
     const tabs = [
-        { id: 'all', label: 'All Items', icon: Inbox, count: projects.length + certificates.length + pendingUsers.length + trades.length + courseRequests.length + parentMessages.length },
-        { id: 'messages', label: 'Parent Messages', icon: MessageSquare, count: parentMessages.length },
+        { id: 'all', label: 'All Items', icon: Inbox, count: projects.length + certificates.length + pendingUsers.length + trades.length + courseRequests.length + parentMessages.length + olderMessages },
+        { id: 'messages', label: 'Parent Messages', icon: MessageSquare, count: parentMessages.length + olderMessages },
         { id: 'projects', label: 'Projects', icon: FolderKanban, count: projects.length },
         { id: 'certificates', label: 'Certificates', icon: Award, count: certificates.length },
         { id: 'users', label: 'Account Signups', icon: Users, count: pendingUsers.length },
@@ -709,6 +741,7 @@ const ToReview = () => {
     };
 
     const displayItems = getDisplayItems();
+    const hasOlderMessages = olderMessages > 0 && (activeTab === 'all' || activeTab === 'messages');
     const failedHere = failedSections.filter(f => activeTab === 'all' || f === activeTab);
 
     const toggleSection = (key) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
@@ -1535,7 +1568,7 @@ const ToReview = () => {
                         <div className="cards-feed-wrapper">
                             {displayItems.map(item => renderCard(item))}
                         </div>
-                    ) : (
+                    ) : hasOlderMessages ? null : (
                         failedHere.length > 0 ? (
                             <div className="inbox-empty-state">
                                 <div className="empty-icon-wrap">
@@ -1554,6 +1587,15 @@ const ToReview = () => {
                                 <p>No items pending review for <strong>{tabs.find(t => t.id === activeTab)?.label}</strong>.</p>
                             </div>
                         )
+                    )}
+
+                    {hasOlderMessages && (
+                        <div className="review-older-messages">
+                            <span>Messages: {parentMessages.length} of {parentMessages.length + olderMessages}</span>
+                            <button type="button" className="btn-secondary" onClick={loadOlderMessages} disabled={isProcessing === 'older-messages'}>
+                                Load more
+                            </button>
+                        </div>
                     )}
                 </div>
             </div>

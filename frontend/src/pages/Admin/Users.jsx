@@ -44,6 +44,8 @@ const TABS = [
     { label: 'All', value: '' },
     { label: 'Students', value: 'student' },
     { label: 'Parents', value: 'parent' },
+    { label: 'Observers', value: 'observer' },
+    { label: 'Admins', value: 'admin' },
 ];
 
 const STATUS_OPTIONS = [
@@ -195,7 +197,7 @@ const Users = () => {
 
     const [activeRole, setActiveRole] = useState(() => {
         const roleParam = searchParams.get('role') ?? '';
-        return ['', 'student', 'parent'].includes(roleParam) ? roleParam : '';
+        return TABS.some(tab => tab.value === roleParam) ? roleParam : '';
     });
 
     // The list view (search, filters, sort, page) is kept in history state, not in the URL, because a

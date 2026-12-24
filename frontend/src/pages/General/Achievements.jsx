@@ -163,6 +163,7 @@ const Achievements = () => {
                             ? Math.min(100, (progressTarget.current_progress / progressTarget.requirement_value) * 100)
                             : 0;
                         const hasProgress = progressTarget.type !== 'certificate' && (!isEarned || showNextLevelProgress) && progressTarget.requirement_value;
+                        // Whose reward the footer shows: none once every level is earned.
                         const nextAchievement = !isEarned ? ach : (ach.isGrouped ? ach.nextLevel : null);
 
                         return (
@@ -194,10 +195,12 @@ const Achievements = () => {
                                     </div>
 
                                     <div className="ach-info">
+                                        {/* The lock and the tint are the only visible signs of this. */}
+                                        <span className="sr-only">{isEarned ? 'Earned' : 'Locked'}</span>
                                         <h3 className="achievement-name">{ach.name}</h3>
-                                        {nextAchievement && (
-                                            <div className={`ach-next${!isEarned ? ' ach-next-self' : ''}`} style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px', fontWeight: '600' }}>
-                                                Next: {nextAchievement.name}
+                                        {showNextLevelProgress && (
+                                            <div className="ach-next" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px', fontWeight: '600' }}>
+                                                Next: {ach.nextLevel.name}
                                             </div>
                                         )}
                                     </div>

@@ -492,7 +492,24 @@ describe('App Component', () => {
     expect(window.location.pathname).toBe('/profile/jane-doe');
   });
 
-  it('sends an unknown address to the landing page, replacing it in history so Back does not bounce', async () => {
+  it('says an unknown address is not found, and keeps the address', async () => {
+    useAuthStore.mockReturnValue({
+      isLoading: false,
+      isAuthenticated: false,
+      isServerOffline: false,
+      user: null,
+      checkAuth: vi.fn(),
+    });
+    window.history.pushState({}, 'Test page', '/no-such-page');
+
+    renderApp();
+
+    expect(await screen.findByText('Resource Not Found')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+    expect(window.location.pathname).toBe('/no-such-page');
+  });
+
+  it('redirects an old address, replacing it in history so Back does not bounce', async () => {
     useAuthStore.mockReturnValue({
       isLoading: false,
       isAuthenticated: false,
@@ -502,7 +519,7 @@ describe('App Component', () => {
     });
     const push = vi.spyOn(window.history, 'pushState');
     const replace = vi.spyOn(window.history, 'replaceState');
-    window.history.pushState({}, 'Test page', '/no-such-page');
+    window.history.pushState({}, 'Test page', '/submit-work');
     push.mockClear();
 
     renderApp();

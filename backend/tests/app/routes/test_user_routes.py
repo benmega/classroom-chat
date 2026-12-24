@@ -235,6 +235,29 @@ def test_view_user_profile_by_slug_is_public(client, init_db):
     assert response.json["data"]["target"]["username"] == sample_user.username
 
 
+def test_view_course_progress_is_the_public_profile_cut_down(client, init_db):
+    sample_user = UserFactory()
+    profile = client.get(
+        f"/user/profile/{sample_user.slug}", headers={"Accept": "application/json"}
+    ).json["data"]["target"]
+
+    response = client.get(f"/user/profile/{sample_user.slug}/course-progress")
+
+    assert response.status_code == 200
+    target = response.json["data"]["target"]
+    assert set(target) == {
+        "id",
+        "slug",
+        "active_track",
+        "projects",
+        "certificates",
+        "achievements",
+        "course_progress",
+    }
+    assert target == {key: profile[key] for key in target}
+    assert client.get("/user/profile/no-such-slug/course-progress").status_code == 404
+
+
 def test_edit_profile_get(client, init_db):
     sample_user = UserFactory()
     """Test GET request to edit profile page."""
@@ -2707,3 +2730,36 @@ def test_saving_a_project_without_a_video_link_keeps_the_uploaded_one(client, in
     db.session.refresh(project)
     assert cleared.status_code == 200
     assert project.video_url == ""
+
+
+def test_profile_loads_the_badge_catalog_rows_in_one_query(client, init_db):
+    from application.models.achievements import Achievement, UserAchievement
+    from application.models.user_certificate import UserCertificate
+    from sqlalchemy import event
+
+    user = UserFactory(role="student")
+    achievements = [Achievement(name=f"Badge {i}", slug=f"badge-{i}", type="ducks") for i in range(3)]
+    db.session.add_all(achievements)
+    db.session.commit()
+    for achievement in achievements:
+        db.session.add(UserAchievement(user_id=user.id, achievement_id=achievement.id))
+        db.session.add(UserCertificate(user_id=user.id, achievement_id=achievement.id, url="x"))
+    db.session.commit()
+    slug = user.slug
+    db.session.expunge_all()
+
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", record)
+    try:
+        response = client.get(f"/user/profile/{slug}", headers={"Accept": "application/json"})
+    finally:
+        event.remove(db.engine, "before_cursor_execute", record)
+
+    assert response.status_code == 200
+    catalog_reads = [s for s in statements if "\nFROM achievement " in s]
+    # One for the earned badges and one for the certificates, however many rows each holds
+    assert len(catalog_reads) <= 2, catalog_reads

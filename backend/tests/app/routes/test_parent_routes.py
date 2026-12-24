@@ -580,3 +580,55 @@ def test_observer_can_view_any_student_report_and_history_but_cannot_mutate(clie
     assert client.post("/api/parents/contact-teacher", json={"body": "Hello"}).status_code == 403
 
 
+
+
+def test_contact_teacher_resend_is_stored_once(client, app):
+    from application.models.message import Message
+    from application.models.parent_message import ParentMessage
+
+    with app.app_context():
+        UserFactory(role="admin")
+        parent = UserFactory(role="parent")
+        db.session.commit()
+        p_id = parent.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = p_id
+    payload = {"body": "Hello", "client_request_id": "contact-resend-1"}
+    for _ in range(2):
+        res = client.post("/api/parents/contact-teacher", json=payload)
+        assert res.status_code == 200
+        assert "sent to the teacher" in res.get_json()["data"]["message"]
+
+    with app.app_context():
+        assert ParentMessage.query.filter_by(parent_id=p_id).count() == 1
+        assert Message.query.filter_by(user_id=p_id).count() == 1
+
+
+def test_parent_message_keeps_the_names_it_was_sent_about(client, app):
+    from application.models.parent_message import ParentMessage
+
+    with app.app_context():
+        UserFactory(role="admin")
+        parent = UserFactory(role="parent")
+        first = UserFactory(role="student", nickname="First Child")
+        second = UserFactory(role="student", nickname="Second Child")
+        parent.children.append(first)
+        db.session.commit()
+        p_id, second_id = parent.id, second.id
+
+    with client.session_transaction() as sess:
+        sess["user"] = p_id
+    assert client.post("/api/parents/contact-teacher", json={"body": "Hello"}).status_code == 200
+
+    with app.app_context():
+        parent = db.session.get(User, p_id)
+        parent.children = [db.session.get(User, second_id)]
+        db.session.commit()
+        message = ParentMessage.query.filter_by(parent_id=p_id).one()
+        assert message.to_dict()["student_names"] == ["First Child"]
+
+        # A row written before the names were kept still shows the current children
+        message.student_names = None
+        db.session.commit()
+        assert message.to_dict()["student_names"] == ["Second Child"]

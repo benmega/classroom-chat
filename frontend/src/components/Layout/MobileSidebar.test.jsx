@@ -56,6 +56,16 @@ describe('MobileSidebar Component', () => {
         expect(screen.queryByText(/My Children/i)).not.toBeInTheDocument();
     });
 
+    it('points "Submit Work" at the student\'s learning path, which holds the submit popover', () => {
+        render(
+            <MemoryRouter>
+                <MobileSidebar {...defaultProps} user={{ role: 'student', username: 'student1', slug: 'student-1' }} />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('link', { name: 'Submit Work' })).toHaveAttribute('href', '/course-progress/student-1');
+    });
+
     it('renders admin navigation correctly', () => {
         render(
             <MemoryRouter>
@@ -189,6 +199,23 @@ describe('MobileSidebar keyboard and screen-reader behaviour', () => {
 
         expect(aside).not.toHaveAttribute('inert');
         expect(container.querySelector('.mobile-overlay')).not.toHaveAttribute('inert');
+    });
+
+    it('is a modal dialog while open, with the page behind it inert', async () => {
+        const { container } = render(<div><main>Page</main><Harness /></div>);
+        const page = container.querySelector('main');
+
+        await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+
+        const drawer = screen.getByRole('dialog', { name: 'Navigation' });
+        expect(drawer).toHaveAttribute('aria-modal', 'true');
+        expect(page).toHaveAttribute('inert');
+        expect(screen.getByRole('button', { name: 'Close menu' })).not.toHaveAttribute('inert');
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(page).not.toHaveAttribute('inert');
+        expect(container.querySelector('aside')).not.toHaveAttribute('role');
     });
 
     it('keeps the id the hamburger button points at with aria-controls', () => {

@@ -196,6 +196,8 @@ def test_start_creates_an_attempt_without_the_key(client, student, quiz):
     assert attempt["quiz"] == {"slug": "quiz-one", "title": "Title quiz-one", "time_limit_minutes": None}
     assert attempt["deadline"] is None
     assert attempt["started_at"].endswith("Z")
+    assert attempt["server_now"].endswith("Z")
+    assert attempt["server_now"] >= attempt["started_at"]
     assert attempt["elapsed_seconds"] == 0
     assert attempt["answers"] == {}
     assert attempt["flagged"] == []

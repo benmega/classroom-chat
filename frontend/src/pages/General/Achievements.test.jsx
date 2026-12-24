@@ -108,6 +108,19 @@ describe('Achievements', () => {
             expect(card.querySelector('.ach-progress-bar-wrapper')).toBeNull();
         });
 
+        it('says in words whether each card is earned, and never calls a locked card its own next', async () => {
+            const done = achievement('Hello World', { type: 'special', source: 'tutorial' });
+            const locked = achievement('Century', { type: 'special', source: 'ducks' });
+            serve([done, locked], [done]);
+
+            await renderLoaded();
+
+            expect(within(cardFor('Hello World')).getByText('Earned')).toHaveClass('sr-only');
+            expect(within(cardFor('Century')).getByText('Locked')).toHaveClass('sr-only');
+            expect(screen.getByRole('button', { name: /^Locked Century/ })).toBeInTheDocument();
+            expect(screen.queryByText(/Next:/)).not.toBeInTheDocument();
+        });
+
         it('locks an achievement that is not earned and shows how far along it is', async () => {
             serve([achievement('Century', { type: 'special', source: 'ducks', requirement_value: 100, current_progress: 30, reward: 12 })]);
 

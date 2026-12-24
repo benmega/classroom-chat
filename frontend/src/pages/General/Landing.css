@@ -199,8 +199,8 @@
     20%, 35% { transform: translateX(-100%); }
     40%, 55% { transform: translateX(-200%); }
     60%, 75% { transform: translateX(-300%); }
-    80%, 95% { transform: translateX(-400%); }
-    100% { transform: translateX(0); }
+    /* Ends on the last slide: the next cycle jumps to the first instead of sweeping back through them all */
+    80%, 100% { transform: translateX(-400%); }
 }
 
 .features-section {

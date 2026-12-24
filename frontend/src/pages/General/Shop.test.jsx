@@ -160,6 +160,27 @@ describe('Shop', () => {
     });
   });
 
+  it('shows the server state after a purchase whose reply never arrived', async () => {
+    let owned = false;
+    server.use(
+      http.get('*/api/shop/items', () => HttpResponse.json([
+        { id: 31, name: 'Lost Reply', description: 'desc', base_price: 10, is_purchased: owned },
+      ])),
+      http.post('*/api/shop/purchase/:id', () => {
+        owned = true;
+        return HttpResponse.error();
+      })
+    );
+
+    renderWithProviders(<Shop />);
+    fireEvent.click(await screen.findByText('10 Packets'));
+
+    expect(await screen.findByRole('button', { name: 'Owned' })).toBeInTheDocument();
+    expect(screen.queryByText('10 Packets')).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith('Failed to purchase Lost Reply');
+    expect(mockRefreshUser).toHaveBeenCalled();
+  });
+
   it('lists prices without trailing zeros', async () => {
     server.use(
       http.get('*/api/shop/items', () => {
@@ -168,13 +189,14 @@ describe('Shop', () => {
           { id: 12, name: 'Mid Item', description: 'desc', base_price: 0.05, is_purchased: false },
           { id: 13, name: 'Odd Item', description: 'desc', base_price: 0.015, is_purchased: false },
           { id: 14, name: 'Tiny Item', description: 'desc', base_price: 0.008, is_purchased: false },
+          { id: 15, name: 'Fine Item', description: 'desc', base_price: 0.0125, is_purchased: false },
         ]);
       })
     );
 
     renderWithProviders(<Shop />);
 
-    for (const price of ['0.01', '0.05', '0.015', '0.008']) {
+    for (const price of ['0.01', '0.05', '0.015', '0.008', '0.0125']) {
       expect(await screen.findByText(`${price} Packets`)).toBeInTheDocument();
     }
     expect(screen.queryByText('0.010 Packets')).not.toBeInTheDocument();
@@ -368,6 +390,33 @@ describe('Shop', () => {
   });
 
   describe('wallpaper cropping', () => {
+    const pickWallpaper = async (file) => {
+      renderWithProviders(<Shop />);
+      await screen.findByText(/Upload Wallpaper/i);
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
+    };
+
+    it('refuses a source image over 25MB without reading it', async () => {
+      const file = new File(['x'], 'huge.png', { type: 'image/png' });
+      Object.defineProperty(file, 'size', { value: 25 * 1024 * 1024 + 1 });
+
+      await pickWallpaper(file);
+
+      expect(toast.error).toHaveBeenCalledWith('That image is too large. The maximum size is 25MB.');
+      expect(screen.queryByText('Adjust Wallpaper')).not.toBeInTheDocument();
+    });
+
+    it('says so when the file cannot be read', async () => {
+      const read = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function fail() {
+        this.onerror();
+      });
+
+      await pickWallpaper(new File(['x'], 'gone.png', { type: 'image/png' }));
+
+      expect(toast.error).toHaveBeenCalledWith('Could not read that image. Please try again.');
+      read.mockRestore();
+    });
+
     const chooseWallpaper = async () => {
       renderWithProviders(<Shop />);
       await waitFor(() => {

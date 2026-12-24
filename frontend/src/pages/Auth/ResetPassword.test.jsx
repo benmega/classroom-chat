@@ -44,6 +44,25 @@ describe('ResetPassword', () => {
         expect(screen.queryByRole('textbox', { name: 'Email address' })).not.toBeInTheDocument();
     });
 
+    it('sends a new code to the same email, and offers to change it', async () => {
+        let body;
+        server.use(http.post('*/api/auth/cognito/forgot-password', async ({ request }) => {
+            body = await request.json();
+            return HttpResponse.json({ success: true });
+        }));
+        render(
+            <MemoryRouter initialEntries={['/reset-password?email=test@example.com']}>
+                <ResetPassword />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('link', { name: 'Change email' })).toHaveAttribute('href', '/forgot-password');
+        await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Verification code sent to your email!'));
+        expect(body).toEqual({ email: 'test@example.com' });
+    });
+
     it('asks for the email when none was passed', () => {
         render(
             <MemoryRouter initialEntries={['/reset-password']}>
@@ -67,7 +86,10 @@ describe('ResetPassword', () => {
         expect(passwordInput).toHaveAttribute('type', 'password');
         expect(confirmInput).toHaveAttribute('type', 'password');
 
-        const toggleBtns = screen.getAllByRole('button', { name: 'Show password' });
+        const toggleBtns = [
+            screen.getByRole('button', { name: 'Show new password' }),
+            screen.getByRole('button', { name: 'Show confirm new password' }),
+        ];
         
         fireEvent.click(toggleBtns[0]);
         expect(passwordInput).toHaveAttribute('type', 'text');
@@ -224,7 +246,9 @@ describe('ResetPassword', () => {
         it('reaches both show-password buttons with Tab and announces their state', async () => {
             const user = userEvent.setup();
             renderReset();
-            const [passwordToggle, confirmToggle] = screen.getAllByRole('button', { name: 'Show password' });
+            const passwordToggle = screen.getByRole('button', { name: 'Show new password' });
+            const confirmToggle = screen.getByRole('button', { name: 'Show confirm new password' });
+            expect(screen.getByLabelText('New password', { selector: 'input' })).toHaveAccessibleDescription('At least 8 characters');
             expect(passwordToggle).not.toHaveAttribute('tabindex');
             expect(confirmToggle).not.toHaveAttribute('tabindex');
 

@@ -477,3 +477,18 @@ def test_submit_trade_accepts_places_that_use_the_byte_row(client, sample_user_w
 
     assert response.status_code == 200
     assert DuckTradeLog.query.one().byte_ducks == [1, 0, 0, 0, 0, 0, 0, 0]
+
+
+@pytest.mark.parametrize("count", [2.9, 1.5, True])
+def test_submit_trade_does_not_cut_a_fraction_down(client, sample_user_with_ducks, count):
+    _login(client, sample_user_with_ducks)
+
+    response = client.post(
+        "/duck_trade/submit_trade",
+        json={"digital_ducks": count, **_places(int(count))},
+        headers=AJAX,
+    )
+
+    assert response.status_code == 400
+    assert response.get_json() == {"status": "error", "message": "Invalid duck count."}
+    assert DuckTradeLog.query.count() == 0

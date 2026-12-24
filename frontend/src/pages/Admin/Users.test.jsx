@@ -233,6 +233,14 @@ describe('Users Page', () => {
   });
 
 
+  it('has a tab for observers and one for admins, both reachable by URL', () => {
+    renderWithProviders(<Users />, { route: '/admin/users?role=observer' });
+
+    expect(screen.getByRole('button', { name: 'Observers' })).toHaveClass('active');
+    fireEvent.click(screen.getByRole('button', { name: 'Admins' }));
+    expect(screen.getByRole('button', { name: 'Admins' })).toHaveClass('active');
+  });
+
   it('refreshes users', () => {
     renderComponent();
     const refreshBtns = screen.queryAllByTestId("refresh-btn");

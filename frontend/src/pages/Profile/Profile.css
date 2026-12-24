@@ -25,6 +25,8 @@
 }
 
 .header-background {
+    /* Without a width, min-height times the ratio becomes a minimum width (1120px) and the card overflows */
+    width: 100%;
     aspect-ratio: 8 / 1;
     min-height: 140px;
     background: var(--gradient-primary);
@@ -320,6 +322,19 @@
 
 .panel-header svg {
     color: var(--primary-accessible);
+}
+
+/* A panel title that is also a control: looks like the heading around it */
+.panel-title-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
 }
 
 .panel-header.between {
@@ -928,6 +943,12 @@ a.cert-item:hover {
     gap: 8px;
 }
 
+/* The focused file input is clipped to 1px: the label before it carries the ring. */
+.note-actions label.btn-icon:has(+ input:focus-visible) {
+    outline: 2px solid var(--primary-accessible);
+    outline-offset: 2px;
+}
+
 :where(.profile-page, .report-card-page) .btn-icon {
     padding: 6px;
     border-radius: 4px;
@@ -1010,6 +1031,20 @@ a.cert-item:hover {
 .graph-cell.level-2 { background: var(--graph-level-2); }
 .graph-cell.level-3 { background: var(--graph-level-3); }
 .graph-cell.level-4 { background: var(--graph-level-4); }
+
+.graph-cell:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 0;
+}
+
+/* Left to right even where the report card scrolls the graph from the right. */
+.graph-summary {
+    margin: 4px 0 0;
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+    direction: ltr;
+    text-align: left;
+}
 
 .graph-footer {
     display: flex;

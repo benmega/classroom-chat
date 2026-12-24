@@ -76,6 +76,12 @@ export const useProfile = () => {
 
     const retryProfile = useCallback(() => fetchProfile(), [fetchProfile]);
 
+    // After a change made outside this hook (joining a classroom): read the profile and the user again
+    const refreshProfile = useCallback(() => {
+        fetchProfile(true);
+        refreshUser();
+    }, [fetchProfile, refreshUser]);
+
     const isOwner = !!profileData?.viewer && (profileData?.viewer?.id === profileData?.target?.id || profileData?.viewer?.role === 'admin');
 
     const handleDeleteNote = async (noteId) => {
@@ -231,6 +237,7 @@ export const useProfile = () => {
         isLoading,
         loadError,
         retryProfile,
+        refreshProfile,
         isCropperReady,
         selectedProject,
         setSelectedProject,

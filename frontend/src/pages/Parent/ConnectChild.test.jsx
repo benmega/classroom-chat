@@ -83,4 +83,14 @@ describe('ConnectChild', () => {
         await waitFor(() => expect(screen.getByText('Student account already linked!')).toBeInTheDocument());
         expect(screen.queryByText('Connection Failed')).not.toBeInTheDocument();
     });
+
+    it('announces the result in the live region that was there while it loaded', async () => {
+        client.post.mockRejectedValue({ response: { data: { error: 'Invalid connection code.' } } });
+        render(renderPage());
+        const status = screen.getByRole('status');
+        expect(status).toHaveTextContent('Connecting to student...');
+
+        await waitFor(() => expect(status).toHaveTextContent('Invalid connection code.'));
+        expect(screen.getByRole('status')).toBe(status);
+    });
 });

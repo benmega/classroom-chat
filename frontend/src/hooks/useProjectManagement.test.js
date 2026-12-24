@@ -293,6 +293,22 @@ describe('useProjectManagement', () => {
         expect(toast.success).toHaveBeenCalledWith('Generated thumbnail from video!');
     });
 
+    it('says when no cover could be made from a video', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        client.get.mockResolvedValue(null);
+        const { result } = renderHook(() => useProjectManagement());
+        await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+        extractVideoThumbnail.mockRejectedValueOnce(new Error('unsupported codec'));
+
+        const file = new File([''], 'vid.mov', { type: 'video/quicktime' });
+        await act(async () => {
+            await result.current.handleFileChange({ target: { name: 'project_video', files: [file] } });
+        });
+
+        expect(toast.error).toHaveBeenCalledWith('Could not make a cover from this video. Upload an image instead.');
+        console.error.mockRestore();
+    });
+
     it('drops the cover made from a video when the video is removed', async () => {
         client.get.mockResolvedValue(null);
         const { result } = renderHook(() => useProjectManagement());

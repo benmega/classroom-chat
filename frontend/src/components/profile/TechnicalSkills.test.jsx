@@ -40,6 +40,12 @@ describe('TechnicalSkills', () => {
         const cppCard = screen.getByText('C++').closest('.tech-skill-card');
         expect(cppCard).toHaveAttribute('title', 'Level 3: Completed 100+ challenges in C++');
 
+        // Shown on the card too, not only on hover
+        expect(pythonCard).toHaveTextContent('10+ challenges');
+        expect(gitCard).toHaveTextContent('Linked repo');
+        expect(cppCard).toHaveTextContent('100+ challenges');
+        expect(customCard).not.toHaveTextContent('challenges');
+
         const icons = screen.getAllByRole('img');
         expect(icons.length).toBeGreaterThan(0);
     });

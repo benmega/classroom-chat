@@ -158,8 +158,7 @@ const CourseLevelBreakdown = () => {
     const certSlug = selectedNode?.certSlug || nodeConfig?.certSlug || null;
 
     // The 3D section needs the student's own projects (status + "Continue project") and the
-    // certificate panel needs their certificates, which the full profile carries. Fetch the
-    // profile when we have no user at all, or when the user passed through navigation state
+    // certificate panel needs their certificates. Fetch them when we have no user at all, or when the user passed through navigation state
     // lacks the list this chapter needs. Only ever fetched once.
     const profileRequested = useRef(false);
     useEffect(() => {
@@ -168,7 +167,7 @@ const CourseLevelBreakdown = () => {
             || (!!certSlug && !Array.isArray(userObj.certificates));
         if (!needsProfile || !slug || profileRequested.current) return;
         profileRequested.current = true;
-        client.get(`/user/profile/${slug}`)
+        client.get(`/user/profile/${slug}/course-progress`)
             .then(res => {
                 const target = res.data?.data?.target;
                 if (target) {
@@ -313,9 +312,9 @@ const CourseLevelBreakdown = () => {
                 <div className="dashboard-column flex-1 d-flex flex-col gap-lg min-w-300px">
 
                     <div className="glass-panel p-1-5rem d-flex flex-col gap-md pos-rel overflow-hidden border-top-glow">
-                        <h3 className="m-0 text-primary d-flex align-center gap-sm">
+                        <h2 className="m-0 text-primary d-flex align-center gap-sm">
                             <span>{is3D ? 'Next Project' : 'Next Level'}</span>
-                        </h3>
+                        </h2>
 
                         {nextLevel ? (
                             <div
@@ -334,7 +333,7 @@ const CourseLevelBreakdown = () => {
                         ) : (
                             <div className="breakdown-done-box text-center p-1-5rem bg-success-subtle radius-md border-success" style={{ borderColor: '#10b981' }}>
                                 <Trophy className="text-success mb-0-5rem" size={32} />
-                                <h4 className="m-0 text-success font-bold breakdown-done-text">100% Done</h4>
+                                <h3 className="m-0 text-success font-bold breakdown-done-text">100% Done</h3>
                             </div>
                         )}
 
@@ -399,10 +398,10 @@ const CourseLevelBreakdown = () => {
 
                     {certState && (
                         <section className="glass-panel p-1-5rem d-flex flex-col gap-md" aria-labelledby="cert-panel-title" data-testid="cert-panel">
-                            <h3 id="cert-panel-title" className="m-0 text-primary d-flex align-center gap-sm">
+                            <h2 id="cert-panel-title" className="m-0 text-primary d-flex align-center gap-sm">
                                 <Award size={20} aria-hidden="true" />
                                 <span>Certificate</span>
-                            </h3>
+                            </h2>
                             <div className="cert-panel-body">
                                 <CertificateBadge certSlug={certSlug} state={certState.key} size="md" />
                                 <div className="d-flex flex-col gap-xs">
@@ -449,7 +448,7 @@ const CourseLevelBreakdown = () => {
                         <div className="d-flex flex-col gap-md">
 
                             <div className="breakdown-summary-text">
-                                <h4 className="text-sm font-bold text-primary mb-0-25rem">Summary</h4>
+                                <h3 className="text-sm font-bold text-primary mb-0-25rem">Summary</h3>
                                 <p className="text-secondary text-sm line-height-relaxed m-0">
                                     {courseDetails.description}
                                 </p>
@@ -476,9 +475,9 @@ const CourseLevelBreakdown = () => {
                         </div>
 
                         <div className="breakdown-skills">
-                            <h4 className="text-xs uppercase tracking-wide text-secondary mb-0-5rem d-flex align-center gap-xs">
+                            <h3 className="text-xs uppercase tracking-wide text-secondary mb-0-5rem d-flex align-center gap-xs">
                                 <span>Skills</span>
-                            </h4>
+                            </h3>
                             <ul className="skills-checklist m-0 text-sm text-secondary">
                                 {courseDetails.skills.map((skill, idx) => (
                                     <li key={idx} className="mb-4px">{skill}</li>
@@ -491,9 +490,9 @@ const CourseLevelBreakdown = () => {
             </div>
 
             <div className="glass-panel p-2rem mt-2rem">
-                <h3 className="mb-1rem text-primary d-flex align-center gap-sm">
+                <h2 className="mb-1rem text-primary d-flex align-center gap-sm">
                     <span>{is3D ? 'Projects' : 'Syllabus'}</span>
-                </h3>
+                </h2>
                 <div className="levels-grid-checklist d-flex flex-col gap-sm mt-1-5rem">
                     {syllabusRows.length > 0 ? (
                         syllabusRows.map((lvl, index) => {

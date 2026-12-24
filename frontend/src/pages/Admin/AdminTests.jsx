@@ -164,7 +164,9 @@ const AdminTests = () => {
     };
 
     const handleDelete = async (row) => {
-        const confirmed = await showConfirm(`${studentName(row.student)}, ${row.quiz?.title}`, {
+        // The first submission's reward outlives the attempt
+        const note = row.status === 'submitted' ? '. A retake pays no ducks.' : '';
+        const confirmed = await showConfirm(`${studentName(row.student)}, ${row.quiz?.title}${note}`, {
             title: 'Delete result',
             confirmText: 'Delete',
             destructive: true,

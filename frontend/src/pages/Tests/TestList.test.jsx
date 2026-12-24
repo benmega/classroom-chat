@@ -40,9 +40,9 @@ describe('TestList', () => {
         serve([quiz()]);
         renderWithProviders(<TestList />);
 
-        expect(screen.getByLabelText('Loading')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Loading tests');
         expect(await screen.findByRole('heading', { name: 'Grades 3-5' })).toBeInTheDocument();
-        expect(screen.queryByLabelText('Loading')).not.toBeInTheDocument();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 1, name: 'Tests' })).toBeInTheDocument();
     });
 
@@ -71,7 +71,7 @@ describe('TestList', () => {
         serve([quiz()]);
         renderWithProviders(<TestList />);
 
-        const action = await screen.findByRole('link', { name: 'Start' });
+        const action = await screen.findByRole('link', { name: /^Start / });
         expect(action).toHaveAttribute('href', '/tests/grades-3-5');
         expect(screen.queryByRole('link', { name: /^Result/ })).not.toBeInTheDocument();
     });
@@ -80,9 +80,9 @@ describe('TestList', () => {
         serve([quiz({ in_progress_attempt_id: 9, attempts: [{ id: 3, submitted_at: '2026-01-02T10:00:00Z', correct: 18, total: 30, score_percent: 60 }] })]);
         renderWithProviders(<TestList />);
 
-        const action = await screen.findByRole('link', { name: 'Resume' });
+        const action = await screen.findByRole('link', { name: /^Resume / });
         expect(action).toHaveAttribute('href', '/tests/grades-3-5');
-        expect(screen.queryByRole('link', { name: 'Retake' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /^Retake / })).not.toBeInTheDocument();
     });
 
     it('offers Retake after a submitted attempt and links each past attempt to its result', async () => {
@@ -94,7 +94,7 @@ describe('TestList', () => {
         })]);
         renderWithProviders(<TestList />);
 
-        expect(await screen.findByRole('link', { name: 'Retake' })).toHaveAttribute('href', '/tests/grades-3-5');
+        expect(await screen.findByRole('link', { name: /^Retake / })).toHaveAttribute('href', '/tests/grades-3-5');
         const latest = screen.getByRole('link', { name: /^Result 18\/30/ });
         expect(latest).toHaveTextContent('18/30');
         expect(latest).toHaveAttribute('href', '/tests/results/12');
@@ -110,9 +110,9 @@ describe('TestList', () => {
         })]);
         renderWithProviders(<TestList />);
 
-        const action = await screen.findByRole('button', { name: 'Retake' });
+        const action = await screen.findByRole('button', { name: /^Retake / });
         expect(action).toBeDisabled();
-        expect(screen.queryByRole('link', { name: 'Retake' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /^Retake / })).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: /^Result 18\/30/ })).toHaveAttribute('href', '/tests/results/12');
     });
 

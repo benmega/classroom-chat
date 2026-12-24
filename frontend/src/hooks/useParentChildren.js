@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import client from '../api/client';
 import useParentChildrenStore, { setParentChildren } from '../store/useParentChildrenStore';
 
@@ -7,13 +7,15 @@ const useParentChildren = (isParent) => {
     const children = useParentChildrenStore((state) => state.children);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [attempt, setAttempt] = useState(0);
+    const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
     useEffect(() => {
         if (!isParent) return;
 
         const controller = new AbortController();
+        // The last error stays until this attempt ends, so the retry control does not vanish under the finger
         setIsLoading(true);
-        setError(null);
 
         const fetchChildren = async () => {
             try {
@@ -21,6 +23,7 @@ const useParentChildren = (isParent) => {
                     signal: controller.signal,
                 });
                 setParentChildren(response.data.data?.children || response.data.children || []);
+                setError(null);
             } catch (err) {
                 if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return;
                 console.error('Failed to load children:', err);
@@ -32,9 +35,9 @@ const useParentChildren = (isParent) => {
 
         fetchChildren();
         return () => controller.abort();
-    }, [isParent]);
+    }, [isParent, attempt]);
 
-    return { children, isLoading, error };
+    return { children, isLoading, error, retry };
 };
 
 export default useParentChildren;

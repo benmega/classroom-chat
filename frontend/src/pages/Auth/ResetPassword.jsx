@@ -15,7 +15,6 @@ const ResetPassword = () => {
     const knownEmail = location.state?.email || searchParams.get('email');
     const [typedEmail, setTypedEmail] = useState('');
     const email = knownEmail || typedEmail.trim();
-    const isNarrow = useMediaQuery('(max-width: 400px)');
     const isNarrowest = useMediaQuery('(max-width: 360px)');
     
     const [code, setCode] = useState('');
@@ -27,6 +26,21 @@ const ResetPassword = () => {
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();
     
+    const [isSending, setIsSending] = useState(false);
+
+    // A code expires: send another one without starting over
+    const sendNewCode = async () => {
+        setIsSending(true);
+        try {
+            const res = await client.post('/api/auth/cognito/forgot-password', { email });
+            if (res.data.success) toast.success('Verification code sent to your email!');
+        } catch (error) {
+            toast.error(getErrorMessage(error, 'Failed to send verification code.'));
+        } finally {
+            setIsSending(false);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         
@@ -113,8 +127,9 @@ const ResetPassword = () => {
                                 value={newPassword} 
                                 onChange={(e) => setNewPassword(e.target.value)} 
                                 required
-                                placeholder={isNarrow ? "New Password" : "New Password (min 8 chars)"}
+                                placeholder="New Password"
                                 aria-label="New password"
+                                aria-describedby="new-password-hint"
                                 autoComplete="new-password"
                                 className="auth-input has-password-toggle"
                             />
@@ -123,12 +138,13 @@ const ResetPassword = () => {
                                 type="button" 
                                 className="toggle-password-btn"
                                 onClick={() => setShowPassword(!showPassword)}
-                                aria-label="Show password"
+                                aria-label="Show new password"
                                 aria-pressed={showPassword}
                             >
                                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                             </button>
                         </div>
+                        <p id="new-password-hint" className="auth-hint">At least 8 characters</p>
                     </div>
                     
                     <div className="form-group">
@@ -148,7 +164,7 @@ const ResetPassword = () => {
                                 type="button" 
                                 className="toggle-password-btn"
                                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                aria-label="Show password"
+                                aria-label="Show confirm new password"
                                 aria-pressed={showConfirmPassword}
                             >
                                 {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -173,6 +189,12 @@ const ResetPassword = () => {
                             </>
                         )}
                     </button>
+                    <button type="button" className="auth-link auth-link-no-margin" onClick={sendNewCode} disabled={!email || isLoading || isSending}>
+                        Send a new code
+                    </button>
+                    {knownEmail && (
+                        <Link to="/forgot-password" state={{ role: 'parent' }} className="auth-link auth-link-no-margin">Change email</Link>
+                    )}
                 </form>
                 
                 <div className="auth-footer mt-1-5rem">
