@@ -276,7 +276,7 @@ def delete_message(message_id):
         return jsonify({"error": "Forbidden: Login required"}), 401
 
     try:
-        msg = db.session.get(Message, message_id) if message_id <= SQLITE_MAX_INT else None
+        msg = db.session.get(Message, message_id)
         if not msg:
             return jsonify({"error": "Message not found"}), 404
 

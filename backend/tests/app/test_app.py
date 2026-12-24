@@ -3,6 +3,7 @@ import csv
 import importlib.util
 import logging
 import os
+import re
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -30,6 +31,7 @@ from application.config import (
     ProductionConfig,
     TestingConfig,
 )
+from application.constants import SQLITE_MAX_INT
 from application.extensions import db, limiter, rate_limit_key, scheduler, socketio
 from application.models.achievements import Achievement
 from application.models.challenge import Challenge
@@ -1569,6 +1571,26 @@ def test_api_errors_are_json_and_other_errors_keep_their_page(rate_limited_app):
     # Outside /api the exception still propagates (and is a 500 page in production)
     with pytest.raises(RuntimeError):
         client.get("/_test_page_boom")
+
+
+def test_an_id_no_row_can_have_is_a_404_on_every_route(client, sample_admin, test_app):
+    with client.session_transaction() as sess:
+        sess["user"] = sample_admin.id
+
+    answers = {}
+    for rule in test_app.url_map.iter_rules():
+        if "<int:" in rule.rule:
+            url = re.sub(r"<int:\w+>", str(SQLITE_MAX_INT + 1), rule.rule)
+            url = re.sub(r"<[^>]+>", "x", url)
+            for method in rule.methods - {"HEAD", "OPTIONS"}:
+                answers[method, url] = client.open(url, method=method).status_code
+
+    assert {"GET", "POST", "PUT", "DELETE"} <= {method for method, _url in answers}
+    assert {call: status for call, status in answers.items() if status != 404} == {}
+
+    # The largest id a row can have still reaches the view, which knows no such attempt
+    last = client.get(f"/api/quizzes/attempts/{SQLITE_MAX_INT}")
+    assert (last.status_code, last.get_json()["error"]) == (404, "Attempt not found")
 
 
 @pytest.mark.parametrize("length, warned", [(8, True), (31, True), (32, False), (64, False)])
