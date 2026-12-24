@@ -7,7 +7,7 @@ name: Dependency Audit
 #
 # A finding that has no fixed release yet is not hidden by loosening this step: add
 # `--ignore-vuln <ID>` to the command below with a comment naming the package, the advisory and
-# why it cannot be fixed, and remove it once a fix ships. There are none today.
+# why it cannot be fixed, and remove it once a fix ships.
 on:
   pull_request:
     paths:
@@ -52,5 +52,9 @@ jobs:
 
       # The runtime requirements are what deploy.sh installs; the test tooling in
       # requirements-dev.txt never reaches the server.
+      #
+      # Ignored: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9), Pillow up to 13.0.0. ImageMath integer divide
+      # or modulo by -1 can crash the process. No fixed release exists yet, and the app does not use
+      # ImageMath. Remove the flag when Pillow is upgraded past 13.0.0.
       - name: Audit runtime dependencies
-        run: pip-audit -r requirements.txt --progress-spinner off
+        run: pip-audit -r requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
