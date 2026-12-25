@@ -19,7 +19,7 @@ Multiple-choice tests that students take in the app. Three ship with the code (C
 
 ## 2. Taking a test
 
-- Start: `POST /api/quizzes/<slug>/attempts` creates an attempt or returns the open one (one open attempt per student per test, enforced by a partial unique index). Reopening resumes with saved answers, flags and elapsed time. An inactive test cannot be started, resumed, saved or submitted (`404`); taking a test off a student or classroom mid-attempt does not stop that attempt.
+- Start: `POST /api/quizzes/<slug>/attempts` creates an attempt or returns the open one (one open attempt per student per test, enforced by a partial unique index). Reopening resumes with saved answers, flags and elapsed time, less those of a question or option removed since. An inactive test cannot be started, resumed, saved or submitted (`404`); taking a test off a student or classroom mid-attempt does not stop that attempt.
 - Questions: one at a time with Prev/Next, a Flag toggle and a numbered palette. Options are radio buttons.
 - Autosave: `PATCH /api/quizzes/attempts/<id>` with `answers`, `flagged` and `elapsed_seconds`, sent 800 ms after the last change, every 15 s, and on `visibilitychange`/`pagehide`. One save is in flight at a time; the header shows Saving / Saved / Not saved.
 - Clock: without a limit it counts up from the server's elapsed time. With a limit it counts down the time the server says is left (`deadline` minus `server_now`, both in the attempt state), so a wrong device clock does not move it; it turns red in the last 60 s and submits itself at zero (one retry after 5 s on failure).

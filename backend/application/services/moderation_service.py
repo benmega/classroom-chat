@@ -5,9 +5,11 @@ Matching rules:
     combining marks), so they cannot be used to split a banned word.
   - Case-insensitive, with common leet-speak substitutions normalized
     (e.g. "b4d" matches a banned word "bad").
+  - Accented Latin letters, and Cyrillic and Greek look-alikes of Latin letters,
+    are folded to the plain Latin letter.
   - A short run of non-alphanumeric characters may appear between letters
-    ("b a d", "b.a.d", "b,a,d"), and Cyrillic and Greek look-alikes of Latin
-    letters are folded to the Latin letter.
+    ("b a d", "b.a.d", "b,a,d"), but such a spread-out word does not start at
+    the end of a contraction ("let's hit" is not "s hit").
   - Word boundaries are enforced so innocent words that merely contain a
     banned substring (e.g. "class", "grass") are not flagged.
 
@@ -72,10 +74,17 @@ def _now():
     return time.monotonic()
 
 
+def _plain_letter(ch: str) -> str:
+    """The Latin letter an accented or look-alike letter is read as; any other character as it is."""
+    letter = unicodedata.normalize("NFD", ch)[0].translate(_CONFUSABLES)
+    return letter if "a" <= letter <= "z" else ch
+
+
 def _clean(text: str) -> str:
     """Fold look-alike forms and strip invisible characters from the text."""
+    # NFKC joins a letter and its accent into one character, which the strip would not see
+    text = "".join(map(_plain_letter, unicodedata.normalize("NFKC", text).casefold()))
     # Case folding can itself produce combining marks (a dotted capital I), so strip last
-    text = unicodedata.normalize("NFKC", text).casefold().translate(_CONFUSABLES)
     return "".join(ch for ch in text if unicodedata.category(ch) not in _INVISIBLE_CATEGORIES)
 
 
@@ -89,7 +98,12 @@ def _compile_pattern(word: str):
     if not letters:
         return None
     body = _SEPARATOR_CLASS.join(letters)
-    return re.compile(r"(?<![a-z0-9])" + body + r"(?![a-z0-9])")
+    # A phrase keeps the gaps between its words
+    solid = _SEPARATOR_CLASS.join(map(re.escape, word.split()))
+    # Not after a letter and an apostrophe, unless the word is written solid
+    return re.compile(
+        r"(?<![a-z0-9])(?:(?<![a-z0-9]['\u2019])" + body + "|" + solid + r")(?![a-z0-9])"
+    )
 
 
 def _compile_patterns(banned_words):

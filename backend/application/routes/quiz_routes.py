@@ -6,6 +6,7 @@ Summary: Student tests API: list, start, save and submit attempts; results for t
          and who a test is assigned to.
 """
 
+from application.constants import SQLITE_MAX_INT
 from application.decorators.api_response import api_response
 from application.decorators.login_required import require_login
 from application.extensions import db, limiter
@@ -452,7 +453,7 @@ def admin_set_assignments(slug):
     ):
         return {"error": "classroom_ids must be a list of ids"}, 400
     if not isinstance(student_ids, list) or not all(
-        isinstance(i, int) and not isinstance(i, bool) for i in student_ids
+        type(i) is int and 0 < i <= SQLITE_MAX_INT for i in student_ids
     ):
         return {"error": "student_ids must be a list of ids"}, 400
     classroom_ids, student_ids = set(classroom_ids), set(student_ids)

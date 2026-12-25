@@ -1,6 +1,6 @@
 
 
-import random
+import secrets
 import string
 
 from sqlalchemy import func, select
@@ -86,7 +86,7 @@ class Classroom(db.Model):
         """Generate a unique 5-character uppercase alphanumeric join code."""
         chars = string.ascii_uppercase + string.digits
         while True:
-            code = "".join(random.choices(chars, k=5))
+            code = "".join(secrets.choice(chars) for _ in range(5))
             exists = Classroom.query.filter_by(join_code=code).first()
             if not exists:
                 return code

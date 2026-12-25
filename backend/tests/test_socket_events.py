@@ -928,6 +928,29 @@ def test_logout_ends_the_session_when_marking_offline_fails(app, sample_user, mo
         assert "user" not in sess
 
 
+@pytest.mark.parametrize("path", ["reject_user", "remove_user", "crud"])
+def test_removing_a_user_disconnects_their_sockets(app, init_db, path):
+    student = _make_student()
+    student_id, username = student.id, student.username
+    classmate, _ = _connect(app, _make_student())
+    first, _ = _connect(app, student)
+    other_device, _ = _connect(app, student)
+    admin_client = _login(app, _make_admin())
+
+    if path == "reject_user":
+        res = admin_client.post(f"/api/admin/reject_user/{student_id}")
+    elif path == "remove_user":
+        res = admin_client.post("/api/admin/remove_user", data={"username": username})
+    else:
+        res = admin_client.delete(f"/api/admin/crud/user/{student_id}")
+
+    assert res.status_code == 200, res.get_data(as_text=True)
+    assert not first.is_connected()
+    assert not other_device.is_connected()
+    assert student_id not in socket_events._active_sessions
+    assert classmate.is_connected()
+
+
 def test_disconnect_user_sockets_leaves_a_newer_socket_alone(app, sample_user, monkeypatch):
     _connect(app, sample_user)
     old_sid = next(iter(socket_events._active_sessions[sample_user.id]))

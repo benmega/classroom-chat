@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 
 import pytest
+import sqlalchemy as sa
 from application.extensions import db
 from application.models.duck_transaction import DuckTransaction
 from application.models.packet_transaction import PacketTransaction
@@ -216,3 +217,42 @@ def test_project_review_logs_award_change_and_retraction(client, sample_admin, s
         ]
         # The log adds up to the balance change: sent back, the student is where they began
         assert db.session.get(User, sample_user.id).packets == pytest.approx(starting_packets)
+
+
+def test_sending_a_project_back_takes_no_more_than_the_student_has_left(
+    client, sample_admin, sample_user, monkeypatch
+):
+    """A purchase that lands while the teacher sends the project back is not overlooked."""
+    login_as_admin(client, sample_admin)
+    sample_user.packets = 1.0
+    project = Project(name="Pong", user_id=sample_user.id, status="approved", packets_awarded=1.0)
+    db.session.add(project)
+    db.session.commit()
+    student_id = sample_user.id
+    PacketTransaction.query.delete()
+    db.session.commit()
+    real_add_packets = User.add_packets
+    purchases = [0.6]
+
+    def purchase_first(self, amount, **kwargs):
+        if purchases:
+            db.session.execute(
+                sa.update(User)
+                .where(User.id == student_id)
+                .values(packets=User.packets - purchases.pop())
+                .execution_options(synchronize_session=False)
+            )
+        return real_add_packets(self, amount, **kwargs)
+
+    monkeypatch.setattr(User, "add_packets", purchase_first)
+
+    response = client.post(
+        f"/api/admin/handle-project-review/{project.id}",
+        json={"action": "reject", "teacher_comment": "Try again"},
+    )
+
+    assert response.status_code == 200
+    db.session.expire_all()
+    assert db.session.get(User, student_id).packets == 0
+    [row] = PacketTransaction.query.all()
+    assert (row.amount, row.reason) == (pytest.approx(-0.4), "Project sent back: Pong")

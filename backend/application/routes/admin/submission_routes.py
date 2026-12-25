@@ -6,12 +6,12 @@ Summary: Admin inbox for reviewing/downloading/deleting student file submissions
 
 import os
 
-from application.config import Config
 from application.decorators.admin_required import admin_only
 from application.decorators.api_response import api_response
 from application.extensions import db
 from application.models.submission import Submission
 from application.models.user import User
+from application.utilities.stored_files import stored_file_path
 from flask import jsonify, request, send_file
 
 from .blueprint import admin_bp
@@ -48,12 +48,8 @@ def download_submission(submission_id):
     if not submission:
         return jsonify({"error": "Submission not found"}), 404
 
-    base_path = Config.UPLOAD_FOLDER
-    file_path = os.path.join(base_path, submission.stored_path)
-
-    abs_file_path = os.path.abspath(file_path)
-    abs_base_path = os.path.abspath(base_path)
-    if not abs_file_path.startswith(abs_base_path):
+    file_path = stored_file_path(submission.stored_path)
+    if file_path is None:
         return jsonify({"error": "Invalid file path"}), 403
 
     if not os.path.exists(file_path):

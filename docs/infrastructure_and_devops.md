@@ -174,7 +174,7 @@ wrong answers:
 | Heartbeat CloudWatch metric | `heartbeat` in `routes/session_routes.py` | Published synchronously by a heartbeat of a user with an open session, at most once per `CLOUDWATCH_PUBLISH_INTERVAL_SECONDS` (default 60) per process, through a CloudWatch client each process creates on its first publish. The instance id and region come from IMDSv2, else `EC2_INSTANCE_ID` and `AWS_REGION_FALLBACK`. |
 
 Rate limits are keyed by user id for logged-in requests and by client address otherwise; login, signup
-and the Cognito register, login and forgot-password routes are always keyed by address.
+and the Cognito routes are always keyed by address.
 
 Only the scheduler has an off switch. With more than one worker, start it in exactly one and set
 `SCHEDULER_ENABLED=0` in the others. By default it starts in every process that loads the app, except:

@@ -33,7 +33,7 @@ from .services.reply_service import (
     quotes_for,
     reply_audience,
 )
-from .utilities.db_helpers import save_message_to_db
+from .utilities.db_helpers import live_recipients, save_message_to_db
 from .utilities.helper_functions import (
     clean_client_request_id,
     to_utc_iso,
@@ -60,6 +60,11 @@ def _get_enrolled_classroom_ids(user_id: int) -> list:
         )
     ).fetchall()
     return [row[0] for row in rows]
+
+
+def _own_classrooms(enrolled_ids: list) -> list:
+    """The classrooms a student may post to: never the global one, whose room is everybody."""
+    return [cid for cid in enrolled_ids if cid != GLOBAL_CLASSROOM_ID]
 
 
 def _desired_rooms(user) -> set:
@@ -335,7 +340,7 @@ def handle_send_message(data):
         # Students can't send global messages
         is_global = False
         # Students can only target their own classrooms
-        enrolled_ids = _get_enrolled_classroom_ids(user.id)
+        enrolled_ids = _own_classrooms(_get_enrolled_classroom_ids(user.id))
         # Filter target_classrooms to only those the student is enrolled in
         if target_classrooms:
             target_classrooms = [
@@ -361,7 +366,7 @@ def handle_send_message(data):
                 "error": "The message you are replying to is no longer available.",
             }
         is_global, target_classrooms, target_users = reply_audience(
-            user, original, enrolled_ids
+            user, original, _own_classrooms(enrolled_ids)
         )
         target_live = False
         quote = quotes_for([original.id])[original.id]
@@ -372,7 +377,7 @@ def handle_send_message(data):
     ):
         if reply_to_id is not None:
             error = "Nobody would see this reply."
-        elif _get_enrolled_classroom_ids(user.id):
+        elif _own_classrooms(_get_enrolled_classroom_ids(user.id)):
             error = "Nobody would see this. Choose one of your classes."
         else:
             error = "Join a class before posting."
@@ -441,7 +446,7 @@ def handle_send_message(data):
         if target_live:
             # Only the ids are needed to address the rooms
             online_user_ids = db.session.scalars(
-                select(User.id).where(User.is_online.is_(True))
+                select(User.id).where(live_recipients())
             ).all()
             for online_id in online_user_ids:
                 # Basic dedup: if the user is in target_users, we already sent
