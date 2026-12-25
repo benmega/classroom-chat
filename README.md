@@ -53,7 +53,7 @@ python main.py
 npm run dev
 ```
 
-Open http://localhost:5173. Vite proxies the API and Socket.IO paths to port 8000 (`VITE_DEV_API` changes the target). Use `python main.py`, not `flask run`: Socket.IO needs `socketio.run`. On Windows, `.\run_dev.ps1` in the repository root opens both servers and opens Vite to your network, so use it only on a network you trust.
+Open http://localhost:5173. Vite proxies the API and Socket.IO paths to port 8000 (`VITE_DEV_API` changes the target). Use `python main.py`, not `flask run`: Socket.IO needs `socketio.run`. On Windows, `.\run_dev.ps1` in the repository root opens both servers; with `-Lan` it also opens the app to your network, so use that only on one you trust.
 
 The first start creates `backend/instance/dev_users.db` and the reserved classrooms, shop items and project templates. To get something to sign in with and to play with, run these from `backend/`:
 
