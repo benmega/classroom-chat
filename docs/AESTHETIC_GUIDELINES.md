@@ -15,7 +15,9 @@ Solid, flat surfaces by default, with a little glass where something floats.
 ## Building blocks
 
 - Layers: `body` is `var(--bg-secondary)`; panels and containers are a solid `var(--bg-primary)`, never transparent.
-- Buttons: `.btn-premium` (gradient-filled) or `.btn-secondary`, with `-sm` / `-lg` modifiers (`.btn-premium-sm`, `.btn-secondary-lg`). Do not write custom button CSS.
+- Buttons: `.btn-premium` (gradient-filled) or `.btn-secondary`, with `-sm` / `-lg` modifiers (`.btn-premium-sm`, `.btn-secondary-lg`). Do not write custom button CSS. Modal and dialog actions use `.btn-primary` / `.btn-danger`.
 - Cards: `.card-premium` or `.glass-panel`. `.glass-panel` is a legacy name: it is solid (`var(--bg-primary)`, 1px `var(--border-subtle)` border, `var(--transition-smooth)`) and has no blur, so do not add blur back to it.
-- Tokens: colors, fonts (`var(--font-heading)`, `var(--font-body)`), spacing and borders come from `var(--...)` in `frontend/src/assets/css/variables.css` (`var(--text-muted)` etc.), not literal values. The shared classes are in `frontend/src/index.css`.
+- Tokens: colors, fonts (`var(--font-heading)`, `var(--font-body)`), spacing and borders come from `var(--...)` in `frontend/src/assets/css/variables.css` (`var(--text-muted)` etc.), not literal values. The shared classes are in `frontend/src/index.css`. `cssContract.test.js` fails on a raw hex or `white` value in a non-admin stylesheet.
+- Status colors: `--success-color` and `--warning-color` are for fills, borders and dots. Text and icons use `--success-text` / `--warning-text`.
+- Class names: do not define one class in two page stylesheets. Scope it under the page root, e.g. `:where(.activity-page) .status-pill`. The same test enforces this.
 - Responsive: CSS Grid and Flexbox; no fixed pixel containers unless necessary.

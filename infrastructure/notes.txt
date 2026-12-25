@@ -4,20 +4,21 @@ Database Management
 For database sync and backup operations, use the db_sync.sh script:
 
   # Sync dev environment with latest production database
-  ./infrastructure/db_sync.sh sync
+  bash infrastructure/db_sync.sh sync
 
   # Restore dev database from last synced production state (rollback)
-  ./infrastructure/db_sync.sh restore
+  bash infrastructure/db_sync.sh restore
 
   # Show help
-  ./infrastructure/db_sync.sh help
+  bash infrastructure/db_sync.sh help
 
 See db_sync.sh for implementation details.
 
 The scripts use ~/.ssh/test-key.pem; set SSH_KEY=<path> to use another key.
 AWS stacks and Lambdas: docs/infrastructure_and_devops.md section 9.
 
-scp -i ~/.ssh/<your-key>.pem ubuntu@api-blossom.benmega.com:/home/ubuntu/classroom-chat/backend/instance/prod_users.db <repo>/backend/instance/backups/prod_users.db
+Do not scp the live prod_users.db: in WAL mode a plain copy can miss writes or tear. sync takes a
+consistent snapshot, keeps it as backend/instance/backups/prod_users.db and overwrites dev_users.db.
 
 
 # TO SSH

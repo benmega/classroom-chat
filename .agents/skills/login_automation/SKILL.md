@@ -5,7 +5,7 @@ description: Authenticate agents in the application. Holds the /dev-login role m
 # Login Automation Skill
 
 > [!IMPORTANT]
-> The login procedure (the default `/dev-login` path, the rules against guessing or inventing credentials, and when the standard `/login` form is allowed) lives in the [`login` skill](../login/SKILL.md). This skill only holds the reference data that skill points to.
+> The login procedure (the default `/dev-login` path, the rules against guessing or inventing credentials, and when the standard `/login` form is allowed) lives in the [`login` skill](../login/SKILL.md). This skill repeats its role map and form selectors.
 
 ## `/dev-login` Roles
 

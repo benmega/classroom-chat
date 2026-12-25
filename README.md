@@ -7,7 +7,7 @@ Why Bit Shift makes students do binary sums is in [docs/EDUCATIONAL_DESIGN.md](d
 ## What it does
 
 - **Chat**: one feed over Socket.IO, screened against an admin-managed banned-word list. Students post to their own classrooms or to whoever is online; admins can also target individual students.
-- **Ducks**: a student claims a level by sending its CodeCombat or Ozaria URL to `/challenge/submit` (from the app, or from a bookmarklet on those sites that the "Auto Challenge Claimer" perk unlocks). The level is logged and Ducks are awarded, scaled by an admin-set multiplier; one more Duck arrives with the first login of the day, or two for a student whose username ends in a number and whose password has at least 8 characters. The "Permanent Double Duck" perk doubles daily, challenge and approved-project Ducks, not achievement Ducks.
+- **Ducks**: a student claims a level by sending its CodeCombat or Ozaria URL to `/challenge/submit`, from the app or from a bookmarklet on those sites that the "Auto Challenge Claimer" perk unlocks. The level is logged and pays Ducks, scaled by an admin-set multiplier. The first login of the day pays one more Duck, or two for a student whose username ends in a number and whose password has at least 8 characters. The "Permanent Double Duck" perk doubles daily, challenge and approved-project Ducks, but not those from achievements or tests.
 - **Bit Shift**: a student turns some Ducks into binary "bit" and "byte" ducks and submits it as a trade; an admin approves (which deducts the Ducks) or rejects it.
 - **Shop**: Packets, earned from reviewed projects or granted by an admin, buy perks (chat colour, profile border, wallpaper, auto bitshift, auto challenge claimer, double Ducks).
 - **Progress**: achievement badges, course certificates submitted by URL and reviewed by an admin, a zoomable skill tree per course track with a per-course level breakdown, a contribution graph on the profile, and multiple-choice [student tests](docs/student_tests.md) at `/tests`.
@@ -15,7 +15,7 @@ Why Bit Shift makes students do binary sums is in [docs/EDUCATIONAL_DESIGN.md](d
 - **Classrooms**: students join with a code (attempts are rate-limited and logged), ask an admin to approve a course instance the system does not recognise, and send homework files to an inbox (`/api/submissions`). An admin can switch a class into "sandbox" mode, a list of games, or set a classroom device up as a kiosk (`/admin/classes/:classId/kiosk`) where students photograph handwritten notes.
 - **Parents**: sign in through AWS Cognito, link to a child with a connection code, see progress reports.
 - **Observers**: a read-only role that sees every student's report card from `/observer/dashboard`, but cannot chat, take tests, create projects or earn Ducks. Admins create parent and observer accounts from the Users page.
-- **Admin**: dashboard, users, classes, review queues, the Duck transaction log, and a generic CRUD panel (react-admin) at `/admin/advanced-crud`. On To Review, "Generate comment" drafts a parent-facing project comment with OpenAI (`OPENAI_API_KEY`) and returns it unsaved; its instructions are edited at `/admin/advanced`.
+- **Admin**: dashboard, users, classes, review queues, the Duck and Packet transaction log, and a generic CRUD panel (react-admin) at `/admin/advanced-crud`. Admins sign in with a password and a code from an authenticator app. On To Review, "Generate comment" drafts a parent-facing project comment with OpenAI (`OPENAI_API_KEY`) and returns it unsaved; its instructions are edited at `/admin/advanced`.
 
 ## Stack
 
@@ -35,13 +35,13 @@ pip install -r requirements-dev.txt       # runtime + test and lint tools
 cp .env.example .env                      # the defaults are fine for development
 
 cd ../frontend
-npm install
+npm ci
 
 cd ..
-powershell scripts/install-hooks.ps1      # once per clone: the pre-push lint hook
+git config core.hooksPath scripts/hooks   # once per clone: the pre-push lint hook
 ```
 
-The manual scripts in `backend/tools`, `backend/reports` and `scripts/` need `pip install -r requirements-tools.txt` and `playwright install chromium`. An unset `FLASK_ENV` counts as production, so local runs need `FLASK_ENV=development` (the `.env` template sets it). In production the backend refuses to start without a real `SECRET_KEY`; every variable is explained in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example).
+The scripts that make QR codes, student cards and screenshots also need `pip install -r requirements-tools.txt`, and the screenshot ones `playwright install chromium`. An unset `FLASK_ENV` counts as production, so local runs need `FLASK_ENV=development`, which the `.env` template sets. In production the backend refuses to start without a real `SECRET_KEY`; every variable is explained in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example).
 
 ## Run
 
@@ -53,16 +53,16 @@ python main.py
 npm run dev
 ```
 
-Open http://localhost:5173. Vite proxies the API and Socket.IO paths to port 8000 (`VITE_DEV_API` changes the target). Use `python main.py`, not `flask run`: Socket.IO needs `socketio.run`. On Windows, `.\run_dev.ps1` in the repository root opens both servers.
+Open http://localhost:5173. Vite proxies the API and Socket.IO paths to port 8000 (`VITE_DEV_API` changes the target). Use `python main.py`, not `flask run`: Socket.IO needs `socketio.run`. On Windows, `.\run_dev.ps1` in the repository root opens both servers; with `-Lan` it also opens the app to your network, so use that only on one you trust.
 
 The first start creates `backend/instance/dev_users.db` and the reserved classrooms, shop items and project templates. To get something to sign in with and to play with, run these from `backend/`:
 
 ```bash
-python scripts/seed_e2e_users.py     # admin ben, student blossomstudent01, parent test_parent
+python scripts/seed_e2e_users.py     # admin ben, student blossomstudent01, parent test_parent (passwords are in the script)
 FLASK_APP=main.py flask seed         # PowerShell: $env:FLASK_APP = "main.py"; flask seed
 ```
 
-`flask seed` loads the courses, achievements, challenges and course instances from `backend/instance/migration/*.csv` (CodeCombat and Ozaria levels are only recognised once they are in the database), plus the standard project templates, the 3D track and the shipped student tests. In development, `http://localhost:8000/dev-login?role=admin` (or `student`, `parent`) logs in as one of the seeded accounts without a password; it answers only to localhost and is registered only when `FLASK_ENV` is `development`.
+`flask seed` loads the courses, achievements and challenges from `backend/instance/migration/*.csv`, plus the standard project templates, the 3D track and the shipped student tests. CodeCombat and Ozaria levels are only recognised once they are in the database. On a new database it skips every course instance in the CSV, because their classrooms do not exist there. `http://localhost:8000/dev-login?role=admin` (or `student`, `parent`) logs in as one of the seeded accounts without a password. It never exists in production. Use it for `ben`, because an admin's first password login asks for an authenticator app.
 
 ## Tests
 
@@ -75,10 +75,10 @@ python -m mypy .
 npm run test                 # Vitest; add `-- --coverage` to enforce the thresholds in vite.config.js
 npm run lint
 npx playwright install       # first time only
-npm run test:e2e             # Playwright; the specs that sign in need the backend running and seeded
+npm run test:e2e             # Playwright starts both servers; seed the users first (see Run)
 ```
 
-Lint the backend with `ruff check .` from the repository root. [docs/testing_and_qa.md](docs/testing_and_qa.md) has the layout and what CI runs; [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) has the pre-push hook.
+Lint the backend with `ruff check .` from `backend/`. [docs/testing_and_qa.md](docs/testing_and_qa.md) has the layout and what CI runs; [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) has the pre-push hook.
 
 ## Layout
 
@@ -90,13 +90,13 @@ Lint the backend with `ruff check .` from the repository root. [docs/testing_and
 | `frontend/` (rest) | `public/` (shipped in the build), `static/` (what Flask serves in development), `tests-e2e/` (Playwright) |
 | `infrastructure/` | nginx config, the gunicorn systemd unit, the transcriber Lambda, CloudFormation/SAM templates, DNS and database-sync scripts |
 | `deploy.sh`, `.github/workflows/`, `scripts/` | Server deploy script, CI/CD, git hooks and the preflight script |
-| `docs/`, `.agents/`, `assets-src/` | Documentation, instructions and skills for AI coding agents, full-size badge artwork that is not served |
+| `docs/`, `.agents/`, `assets-src/`, `mockups/` | Documentation, instructions and skills for AI coding agents, full-size badge artwork that is not served, unused homepage design drafts |
 
 Uploaded files go to `userData/` at the repository root (git-ignored).
 
 ## Deployment
 
-Branches flow `working`, then `main`, then `deploy`. A push to `deploy` runs `tests.yml` and `lint.yml`, then two workflows. `deploy.yml` writes `backend/.env` from GitHub secrets on the EC2 host over SSH and runs `deploy.sh`: pull, install, nginx config, database backup, migrations, seeds, restart, and a health check on `/server/health` with automatic rollback. `deploy-frontend.yml` builds the frontend and syncs it to S3, then invalidates CloudFront. The details and the one-time server setup are in [docs/infrastructure_and_devops.md](docs/infrastructure_and_devops.md).
+PRs merge into `main`, and a release is a push of `main` to `deploy`. That push runs `tests.yml` and `lint.yml`, then two workflows. `deploy.yml` moves the EC2 host to the tested commit over SSH, writes `backend/.env` from GitHub secrets and runs `deploy.sh`: install, nginx config, DNS, database backup, migrations, seeds, restart and a health check, with automatic rollback. `deploy-frontend.yml` builds the frontend and syncs it to S3, then invalidates CloudFront. The details and the one-time server setup are in [docs/infrastructure_and_devops.md](docs/infrastructure_and_devops.md).
 
 ## Where to read next
 

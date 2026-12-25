@@ -24,7 +24,7 @@ This workflow systematically addresses open GitHub Issues for this repository us
     - **Visual Regression**: If shared styles or core components were modified, check at least one "neighbouring" page to ensure no new regressions were introduced.
     - **Evidence**: Capture a screenshot of the fix and mention its path in the summary.
 6.  **Close**: 
-    - Commit the fix (on a branch) with `Fixes #<number>` in the commit message or PR description so the issue closes when it merges.
+    - Commit the fix (on a branch) with `Fixes #<number>` in the commit message or PR description so the issue closes when it reaches `main`.
     - Post a comment on the issue with a **Root Cause** section (Why did it happen?) and the list of changed files: `gh issue comment <number> --body-file <file>`.
     - Only close manually (`gh issue close <number> --comment "..."`) if the fix needs no PR.
 7.  **Docs**: 

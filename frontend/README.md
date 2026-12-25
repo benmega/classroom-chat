@@ -34,7 +34,7 @@ A frontend on another origin than the API (the S3/CloudFront build) must be list
 
 ## Deploy
 
-Pushes to the `deploy` branch run `.github/workflows/deploy-frontend.yml`, which builds and syncs to S3 + CloudFront with `VITE_API_URL` and `VITE_WAKEUP_API_URL` set. `deploy.yml` deploys the backend only.
+Pushes to the `deploy` branch publish the frontend to S3 + CloudFront through `.github/workflows/deploy-frontend.yml`. See [docs/infrastructure_and_devops.md](../docs/infrastructure_and_devops.md).
 
 ## Testing
 

@@ -16,39 +16,44 @@ npx playwright install                # first time only
 npm run test:e2e
 ```
 
-`scripts/preflight.ps1` runs everything CI runs, plus the N+1 heuristic, `flask db check` (stamping a dev database that has no migration stamp first) and a bundle-size warning. Run it before a PR.
+On Windows, run `powershell scripts/preflight.ps1` before a PR. It runs the checks of `tests.yml` and `lint.yml` except the npm audit gate, and it does not run `pip-audit`. It also:
+
+- runs the N+1 heuristic, which only warns
+- runs `flask db check`, first stamping a dev database that has no migration stamp
+- builds with `npm run build:strict`, which limits the heap to 768 MB, and warns when `dist/assets` is over 6 MB
+- fails on any image over 1 MB under `frontend/public/images`
 
 ## Layout
 
 Backend (Pytest; `backend/pytest.ini` collects only `backend/tests/` and sets `--strict-markers`):
 
 - `tests/conftest.py` holds the app, database and authenticated-client fixtures; `tests/factories.py` the factory_boy factories.
-- `tests/app/routes/` has one file per blueprint; `tests/app/models/`, `tests/application/services/` and `tests/application/utilities/` hold unit tests.
+- `tests/app/routes/` holds the route tests; `tests/app/models/`, `tests/application/services/` and `tests/application/utilities/` hold unit tests.
 - `tests/test_migration_*.py` cover migrations; `tests/test_socket_events.py` and `tests/app/test_app_socket_events.py` cover Socket.IO.
 - External services (S3, Cognito) are mocked. `backend/.coveragerc` lists the files left out of coverage.
 
 Frontend (Vitest with React Testing Library, happy-dom, MSW; setup in `src/test/setup.js`):
 
-- Tests sit next to the code as `*.test.jsx`.
+- Tests sit next to the code as `*.test.js` and `*.test.jsx`.
 - Coverage thresholds and excluded files are in `frontend/vite.config.js`. Raise the thresholds when coverage rises; do not lower them to land a change.
 
 E2E (Playwright, `frontend/tests-e2e/`, Chromium, one worker):
 
 - `playwright.config.js` starts `python main.py` (waiting on `/server/health`) and `npm run dev`; outside CI it reuses servers already running.
-- Specs that sign in need `python scripts/seed_e2e_users.py` (from `backend/`, `FLASK_ENV=development`); `student_tests.spec.js` also needs `flask seed`.
+- Specs that sign in need `python scripts/seed_e2e_users.py` (from `backend/`, `FLASK_ENV=development`), which also loads the student tests.
 - `desktop_audit.spec.js`, `mobile_test.spec.js`, `parent_mobile_audit.spec.js` and `take_mobile_screenshots.spec.js` capture screenshots for the UI audit. The Python capture scripts in `scripts/` need `pip install -r requirements-tools.txt` (from `backend/`) and `playwright install chromium`.
 
 Student-test coverage is listed in [student_tests.md](student_tests.md#11-adding-a-test).
 
 ## CI
 
-Workflows are in `.github/workflows/`. `tests.yml` and `lint.yml` run on pull requests and on pushes to `main` and `working`; both are reusable so the deploy workflows can gate on them.
+Workflows are in `.github/workflows/`. `tests.yml` and `lint.yml` run on every pull request and on pushes to `main`; a newer push to a pull request cancels the older run. Both are reusable: they are the test and lint gates of both deploy workflows. Python and Node versions come from `.python-version` and `frontend/.nvmrc`.
 
 | Workflow | Runs |
 |-|-|
-| `tests.yml` | Backend: mypy, single Alembic head, `check_admin_auth.py`, `lint_migrations.py`, `validate_migrations.py`, pytest with the coverage floor (installs `requirements-dev.txt` and `.github/scripts/requirements.txt`). Frontend unit: `npm run test -- --coverage`. Frontend build: `npm run build`. E2E: Playwright against a backend installed from `requirements.txt`; report uploaded on failure |
-| `lint.yml` | Ruff over `backend/`; ESLint over `frontend/`, then `npm audit` gated by `scripts/npm_audit_gate.mjs` (high and critical only) |
-| `pip-audit.yml` | `pip-audit` on the runtime requirements, weekly and when a requirements file changes |
+| `tests.yml` | Backend: mypy, `check_admin_auth.py`, `lint_migrations.py` and `validate_migrations.py` from `backend/scripts/`, pytest with a 92% coverage floor, where `tests/test_schema.py` checks for a single Alembic head (installs `requirements-dev.txt` and `.github/scripts/requirements.txt`). Frontend unit: `npm run test -- --coverage`. Frontend build: `npm run build`. E2E: seeds the test users, then Playwright against a backend installed from `requirements.txt`; report and traces uploaded on failure |
+| `lint.yml` | Ruff over `backend/`, pinned in `requirements-lint.txt`; ESLint over `frontend/`, then `npm audit` gated by `scripts/npm_audit_gate.mjs`, which fails on high or critical advisories not allow-listed there |
+| `pip-audit.yml` | `pip-audit` on `backend/requirements.txt`: when a `backend/requirements*.txt` file or the workflow changes, weekly and on demand. Fails on any known vulnerability that the workflow does not ignore by ID. No deploy waits for it |
 | `deploy.yml`, `deploy-frontend.yml` | Push to `deploy`, after `tests.yml` and `lint.yml` pass |
 
 The pre-push hook runs Ruff, mypy and ESLint ([DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md#git-hooks)).

@@ -10,13 +10,17 @@ flowchart TB
         Student([Student])
         Teacher([Teacher/Admin])
         Parent([Parent])
+        Observer([Observer])
     end
 
     %% External Services
     subgraph ExternalServices ["External Services"]
-        Cognito[("AWS Cognito\n(SSO Auth)")]
+        Cognito[("AWS Cognito\n(parent accounts)")]
         ExternalPlatforms[("External Coding Platforms\n(CodeCombat, Ozaria)")]
-        AWSServices[("S3 uploads bucket, SES,\nCloudWatch")]
+        AWSServices[("S3 uploads and notes buckets,\nSES, CloudWatch")]
+        OpenAI["OpenAI API"]
+        Transcriber["Transcriber Lambda"]
+        Forwarder["Mail forwarder Lambda\n(inbound mail to Gmail)"]
     end
 
     %% Infrastructure - AWS S3 & CloudFront
@@ -69,6 +73,7 @@ flowchart TB
     Student -->|HTTPS| CloudFront
     Teacher -->|HTTPS| CloudFront
     Parent -->|HTTPS| CloudFront
+    Observer -->|HTTPS| CloudFront
     
     CloudFront -->|Loads| React
 
@@ -82,9 +87,14 @@ flowchart TB
     SocketServer -->|Reads/Writes| SQLite
     FlaskAPI -->|Stores Uploads| FileSystem
 
-    Auth <-->|OAuth/SSO Tokens| Cognito
+    Auth <-->|Parent sign-in| Cognito
     ExternalPlatforms -->|Bookmarklet submit| Nginx
-    FlaskAPI -->|Videos, email, metrics| AWSServices
+    FlaskAPI -->|Videos, note images, email, metrics| AWSServices
+    FlaskAPI -->|Comment drafts| OpenAI
+    AWSServices -->|Video upload event| Transcriber
+    Transcriber -->|Transcript webhook| Nginx
+    AWSServices -->|Received mail| Forwarder
+    Forwarder -->|Sends via SES| AWSServices
     
     Scheduler -.->|Maintenance Tasks| SQLite
     
@@ -101,8 +111,8 @@ flowchart TB
     classDef db fill:#fff3cd,stroke:#ffc107,stroke-width:2px;
     classDef edge fill:#ffeeba,stroke:#ffc107,stroke-width:2px;
     
-    class Cognito,ExternalPlatforms,AWSServices external;
-    class Student,Teacher,Parent user;
+    class Cognito,ExternalPlatforms,AWSServices,OpenAI,Transcriber,Forwarder external;
+    class Student,Teacher,Parent,Observer user;
     class React,State,SocketClient,Axios frontend;
     class FlaskAPI,SocketServer,Scheduler,Auth backend;
     class SQLite,FileSystem db;
@@ -111,19 +121,9 @@ flowchart TB
 
 ---
 
-## Components
+## More detail
 
-- Frontend: React 19 SPA built with Vite, served from S3 through CloudFront at `blossom.benmega.com`.
-  React Router 7 for routes, Zustand for global state (auth), TanStack Query for server state, Axios
-  for REST with cookies, and a Socket.IO client for chat and live updates.
-- Backend: one Flask 3 app (application factory) at `api-blossom.benmega.com`: blueprints per area,
-  Flask-SocketIO on gevent with rooms per conversation, Flask-APScheduler running the session cleanup
-  job, cookie sessions, Flask-WTF CSRF, Flask-Limiter and Cognito sign-in for parent accounts.
-- Persistence: SQLite (`backend/instance/prod_users.db`) through SQLAlchemy; uploads on the EC2 disk in
-  `userData/`. SQLite and the in-memory state keep the backend to a single gunicorn worker; see
-  [Single-process assumptions](infrastructure_and_devops.md#single-process-assumptions).
-- Request path: nginx terminates TLS and proxies API and `/socket.io` traffic to gunicorn
-  (`GeventWebSocketWorker`) on `127.0.0.1:8000`.
-- CI/CD: `lint.yml` and `tests.yml` run on pull requests and gate both deploy workflows on the `deploy`
-  branch. `deploy-frontend.yml` publishes the SPA to S3, `deploy.yml` runs `deploy.sh` over SSH. See
-  [infrastructure_and_devops.md](infrastructure_and_devops.md#6-cicd-github-actions).
+- Stack: [README](../README.md#stack).
+- Flask app and React app: [backend_design.md](backend_design.md), [frontend_design.md](frontend_design.md).
+- The backend runs as a single gunicorn worker: [Single-process assumptions](infrastructure_and_devops.md#single-process-assumptions).
+- CI/CD: [infrastructure_and_devops.md](infrastructure_and_devops.md#6-cicd-github-actions).

@@ -11,7 +11,7 @@ This workflow automates running the preflight script and proactively fixing any 
 
 Running `/preflight-check` validates the codebase **at the moment it runs**. Any code written or committed *after* that point is not re-checked before it reaches the remote. This is how lint errors can pass a manual preflight but still fail CI.
 
-**The fix**: a `pre-push` git hook runs Ruff, Mypy, and ESLint automatically on every `git push`, making it impossible to push failing code. This hook must be installed once per machine.
+**The fix**: a `pre-push` git hook runs Ruff, Mypy and ESLint on every `git push` and blocks the push if one fails. It runs no tests or build. Install it once per clone.
 
 ## Step 0: Verify the Pre-Push Hook Is Installed
 
@@ -36,16 +36,17 @@ powershell scripts/install-hooks.ps1
     - Command: `powershell.exe -ExecutionPolicy Bypass -File scripts/preflight.ps1`
 2.  **Analyze Results**:
     - If the script outputs `ALL CHECKS PASSED! SAFE TO MERGE.`, then the workflow is complete. Report success to the user and note the test coverage percentages and the frontend bundle size.
-    - If the script fails, identify the failing stage (e.g., Ruff linting, Mypy, Pytest, Frontend Vitest, Vite Build, ESLint, Database Migrations, or Playwright E2E).
+    - If the script fails, identify the failing stage (e.g., Ruff, Mypy, admin authorization check, Pytest, migration lint or validation, `flask db check`, ESLint, Vitest, Vite Build, image size, or Playwright E2E).
 3.  **Resolve Issues**:
-    - **Build Failures (Vite Build)**: If the simulated strict build fails (e.g., OOM or JS heap limits), the bundle's module graph has outgrown the heap the build is allowed. The frontend is built by GitHub Actions (`deploy-frontend.yml`), never on the EC2 server, so the limit is a guard against runaway growth rather than a hard production constraint: it is 768 MB since three.js (the project 3D viewer, a lazily loaded chunk) joined the bundle, which needs about 640 MB to build. Investigate debloating dependencies before raising it again.
+    - **Build Failures (Vite Build)**: If the simulated strict build fails (e.g., OOM or JS heap limits), the bundle's module graph has outgrown the heap the build is allowed. The frontend is built by GitHub Actions (`deploy-frontend.yml`), never on the EC2 server, so the limit, 768 MB in `build:strict` (`frontend/package.json`), is a guard against runaway growth rather than a hard production constraint. Investigate debloating dependencies before raising it.
     - **Linting/Formatting (Ruff/ESLint)**: Locate the problematic files and fix the syntax or formatting errors.
-      - Ruff auto-fix: `ruff check --fix .` (from repo root)
+      - Ruff auto-fix: `ruff check --fix .` (from `backend/`)
       - ESLint auto-fix: `npm run lint -- --fix` (from `frontend/`)
     - **Static Type Checking (Mypy)**: Locate the flagged lines and resolve the type mismatches (using `# type: ignore` as a last resort if dealing with complex dynamically generated classes like FactoryBoy).
-    - **Security and Performance**: If `check_admin_auth.py` fails, add proper `@admin_only` or `@login_required` decorators to the flagged admin routes. If `check_n_plus_one.py` warns of N+1 queries, verify the queries and ensure `joinedload` or `selectinload` is used where necessary.
+    - **Security and Performance**: If `check_admin_auth.py` fails, add `@admin_only` (from `application.decorators.admin_required`) to the flagged admin routes. `check_n_plus_one.py` only warns: verify the flagged queries and use `joinedload` or `selectinload` where necessary.
     - **Unit Tests (Pytest/Vitest)**: Read the test outputs to understand the failure. Modify the source code or the test code (whichever is appropriate) to resolve the bug.
-    - **Database Migrations (`flask db check`)**: If migrations are out of sync, generate a new migration using `flask db migrate -m "Auto migration"` and apply it using `flask db upgrade head`.
+    - **Database Migrations (`flask db check`)**: If the models and migrations are out of sync, run `flask db migrate -m "describe the change"` from `backend/` with `FLASK_APP=main.py` and `FLASK_ENV=development`, review the generated file, apply it with `flask db upgrade` and commit it with the model change.
+    - **Image size**: Compress or resize any file over 1 MB under `frontend/public/images`.
     - **End-to-End Tests (Playwright)**: Debug the UI/integration failure. You may need to review the frontend source code or backend API endpoints to fix the bug.
 
 ### Migration Idempotency Checklist

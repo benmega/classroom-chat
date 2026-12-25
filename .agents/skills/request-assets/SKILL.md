@@ -8,7 +8,7 @@ description: Review project structure and existing files to generate or extend a
 This workflow automates the process of analyzing a project's theme and current resources, identifying missing visual/audio assets, and generating a detailed wishlist with AI generation prompts.
 
 1.  **Discovery Phase**:
-    -   Use `list_dir` to explore the project structure, paying close attention to frontend directories like `src/assets`, `public/images`, `public/static`, and `public/static/sounds` (all under `frontend/`).
+    -   Use `list_dir` to explore the project structure, paying close attention to frontend directories like `src/assets`, `public/images`, `public/static`, `public/static/sounds` and `static/images` (all under `frontend/`).
     -   Identify the core theme, target audience, and primary features of the application based on existing files and code (e.g., real-time chat, education, e-commerce).
     -   Identify what types of assets are currently present (e.g., basic logos, placeholders) and what is missing.
 

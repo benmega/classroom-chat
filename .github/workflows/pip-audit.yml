@@ -14,7 +14,7 @@ on:
       - 'backend/requirements*.txt'
       - '.github/workflows/pip-audit.yml'
   push:
-    branches: [ main, working ]
+    branches: [ main ]
     paths:
       - 'backend/requirements*.txt'
       - '.github/workflows/pip-audit.yml'
