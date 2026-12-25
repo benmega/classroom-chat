@@ -117,7 +117,6 @@ const loadConfig = async (devApi = '') => {
   vi.stubEnv('VITE_DEV_API', devApi)
   return (await import('./vite.config.js')).default
 }
-const targetOf = (entry) => (typeof entry === 'string' ? entry : entry.target)
 // The proxy entry a request URL is forwarded by, chosen the way Vite does it: a key starting with
 // ^ is a RegExp, any other key a plain string prefix. Undefined means Vite serves the URL itself.
 const entryFor = (proxy, url) => {
@@ -178,12 +177,20 @@ describe('vite dev/preview proxy', () => {
 
   it('forwards every prefix to http://localhost:8000 by default', async () => {
     const { server } = await loadConfig()
-    expect(new Set(Object.values(server.proxy).map(targetOf))).toEqual(new Set(['http://localhost:8000']))
+    expect(new Set(Object.values(server.proxy).map((entry) => entry.target))).toEqual(new Set(['http://localhost:8000']))
   })
 
   it('lets VITE_DEV_API retarget every prefix at once', async () => {
     const { server } = await loadConfig('http://localhost:9100')
-    expect(new Set(Object.values(server.proxy).map(targetOf))).toEqual(new Set(['http://localhost:9100']))
+    expect(new Set(Object.values(server.proxy).map((entry) => entry.target))).toEqual(new Set(['http://localhost:9100']))
+  })
+
+  // A request without the caller's address looks local to Flask, and dev-login would let anyone in
+  it('passes the address of the caller on from every prefix', async () => {
+    const { server } = await loadConfig()
+    for (const [key, entry] of Object.entries(server.proxy)) {
+      expect(entry, nameOf(key)).toMatchObject({ xfwd: true })
+    }
   })
 
   it('keeps websocket upgrades and origin rewriting on the Socket.IO entry', async () => {
