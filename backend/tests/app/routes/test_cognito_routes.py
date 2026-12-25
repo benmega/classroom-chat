@@ -285,6 +285,21 @@ def _cognito_login(client, mock_boto_client, mock_get_claims, email, sub):
     )
 
 
+@patch("application.routes.cognito_routes.get_unverified_claims")
+def test_login_cuts_a_long_email_name_to_fit_the_username_column(
+    mock_get_claims, client, mock_boto_client, init_db
+):
+    name = "a" * 64
+    limit = User.__table__.c.username.type.length
+
+    # The second one is counted past the first, which has the same first letters
+    for domain in ("one.example", "two.example"):
+        email = f"{name}@{domain}"
+        resp = _cognito_login(client, mock_boto_client, mock_get_claims, email, f"sub-{domain}")
+        assert resp.status_code == 200
+        assert len(User.query.filter_by(email=email).one().username) <= limit
+
+
 @pytest.mark.parametrize("role", ["admin", "student"])
 @patch("application.routes.cognito_routes.get_unverified_claims")
 def test_login_never_links_a_same_email_admin_or_student(

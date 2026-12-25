@@ -6,7 +6,9 @@ Summary: Replying to a chat message. A reply must reach nobody who could not see
 """
 
 import pytest
+from application.constants import GLOBAL_CLASSROOM_ID
 from application.extensions import db, socketio
+from application.models.classroom import Classroom
 from application.models.message import Message
 from application.services.reply_service import QUOTE_LENGTH
 from application.utilities.db_helpers import save_message_to_db
@@ -163,6 +165,23 @@ def test_global_message_is_answered_by_a_student_in_their_classes(connect, schoo
     reply = newest_reply()
     assert not reply.is_global
     assert [c.id for c in reply.target_classrooms] == [school["room"].id]
+
+
+def test_a_students_reply_to_a_global_message_never_goes_to_the_global_classroom(
+    connect, school
+):
+    lobby = db.session.get(Classroom, GLOBAL_CLASSROOM_ID) or ClassroomFactory(
+        id=GLOBAL_CLASSROOM_ID
+    )
+    lobby.users.append(school["ada"])
+    db.session.commit()
+    original = post(school["admin"], is_global=True)
+    stranger = connect(school["cy"])
+
+    assert send(connect(school["ada"]), original)["success"]
+
+    assert [c.id for c in newest_reply().target_classrooms] == [school["room"].id]
+    assert received(stranger) == []
 
 
 @pytest.mark.parametrize("reply_to_id", [999999, "1", True])

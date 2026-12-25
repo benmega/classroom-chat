@@ -291,6 +291,54 @@ def test_dev_login_refuses_a_remote_request_even_in_development(
     _assert_nobody_logged_in(client)
 
 
+@pytest.mark.parametrize("url", ["/dev-login", "/api/dev-login"])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"X-Forwarded-For": "192.168.1.10"},
+        {"X-Forwarded-For": "::ffff:192.168.1.10"},
+        # The caller sent the header itself; the proxy added the address it saw
+        {"X-Forwarded-For": "127.0.0.1,192.168.1.10"},
+        # Two proxies on this machine: the second one saw the first, not the caller
+        {"X-Forwarded-For": "192.168.1.10, 127.0.0.1"},
+        {"X-Real-IP": "192.168.1.10"},
+        {"Forwarded": "for=192.168.1.10"},
+    ],
+)
+def test_dev_login_refuses_a_remote_caller_behind_a_proxy_on_this_machine(
+    client, test_app, make_agent_users, monkeypatch, url, headers
+):
+    """The Vite dev server connects from 127.0.0.1 for every caller it forwards."""
+    _set_environment(monkeypatch, test_app, "development", True)
+
+    resp = client.get(
+        f"{url}?role=admin", headers=headers, environ_overrides={"REMOTE_ADDR": "127.0.0.1"}
+    )
+
+    assert resp.status_code == 403
+    assert "only accessible from localhost" in resp.json["error"]
+    _assert_nobody_logged_in(client)
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+def test_dev_login_works_for_a_local_caller_behind_a_proxy_on_this_machine(
+    client, test_app, make_agent_users, monkeypatch, address
+):
+    _admin, student, _parent = make_agent_users
+    _set_environment(monkeypatch, test_app, "development", True)
+
+    resp = client.post(
+        "/api/dev-login",
+        json={"role": "student"},
+        headers={"X-Forwarded-For": address},
+        environ_overrides={"REMOTE_ADDR": "127.0.0.1"},
+    )
+
+    assert resp.status_code == 200
+    with client.session_transaction() as sess:
+        assert sess["user"] == student.id
+
+
 @pytest.mark.parametrize(
     "flask_env, debug, expected",
     [

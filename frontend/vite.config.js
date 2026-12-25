@@ -71,21 +71,22 @@ const serveProfileLinkAsPage = (req) => {
   if (req.url.startsWith('/user/profile/') && req.headers.accept?.includes('text/html')) return req.url
 }
 
+// Flask sees every proxied request come from this machine, so xfwd passes the caller's own
+// address on (X-Forwarded-For) and /api/dev-login can refuse other machines. Every entry needs
+// it: the prefix a URL matches does not decide which backend route the request ends up at.
+const backend = { target: API, changeOrigin: true, xfwd: true }
+
 // Only prefixes the frontend requests belong here. Everything under /api (admin,
 // achievements, dev-login, project-templates, session, ...) is already covered by '/api'.
 const proxy = {
-  [prefix('/api')]: API,
-  [prefix('/message')]: API,
-  [prefix('/user')]: { target: API, bypass: serveProfileLinkAsPage },
-  [prefix('/challenge')]: API,
-  [prefix('/duck_trade')]: API,
-  [prefix('/notes')]: API,
-  [prefix('/static')]: { target: API, changeOrigin: true, bypass: servePublicFirst },
-  [prefix('/socket.io')]: {
-    target: API,
-    ws: true,
-    changeOrigin: true,
-  },
+  [prefix('/api')]: backend,
+  [prefix('/message')]: backend,
+  [prefix('/user')]: { target: API, xfwd: true, bypass: serveProfileLinkAsPage },
+  [prefix('/challenge')]: backend,
+  [prefix('/duck_trade')]: backend,
+  [prefix('/notes')]: backend,
+  [prefix('/static')]: { ...backend, bypass: servePublicFirst },
+  [prefix('/socket.io')]: { ...backend, ws: true },
 }
 
 export default defineConfig({

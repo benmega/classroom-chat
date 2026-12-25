@@ -510,6 +510,10 @@ def delete(resource, id):
 
     if removed_user:
         log_user_removal("crud_delete", *removed_user)
+        # An open socket would go on receiving the chat of their classes
+        from application.socket_events import disconnect_user_sockets
+
+        disconnect_user_sockets(removed_user[0])
 
     if isinstance(item, Classroom):
         from application.socket_events import close_classroom_room

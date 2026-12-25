@@ -27,6 +27,7 @@ from application.utilities.schema_check import (
     log_schema_drift_summary,
 )
 from application.utilities.upload_request import SubmissionTooLarge, UploadRequest
+from application.utilities.url_converters import IdConverter
 from flask import Flask, g, jsonify, request, session
 from flask_cors import CORS
 from flask_limiter import RateLimitExceeded
@@ -116,6 +117,8 @@ def create_app(config_class=None):
     static_folder = getattr(config_class, "STATIC_FOLDER", "static")
     app = Flask(__name__, template_folder=template_folder, static_folder=static_folder)
     app.request_class = UploadRequest
+    # Before any blueprint is registered: a rule keeps the converter it was made with
+    app.url_map.converters["int"] = IdConverter
     app.config.from_object(config_class)
 
     # Support internal backend templates (e.g. dev_login.html) alongside built dist templates

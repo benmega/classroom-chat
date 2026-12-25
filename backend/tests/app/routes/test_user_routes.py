@@ -2037,6 +2037,20 @@ def test_wallpaper_replacement_deletes_the_old_file(client, init_db, upload_dir)
     assert _files(folder) == [resp.json["data"]["filename"]]
 
 
+def test_wallpaper_replacement_keeps_a_file_another_user_still_shows(client, init_db, upload_dir):
+    user, classmate = _wallpaper_user(), _wallpaper_user()
+    user.profile_wallpaper = classmate.profile_wallpaper = "shared_wall.png"
+    db.session.commit()
+    folder = upload_dir / "profile_wallpapers"
+    _make_stored(folder, "shared_wall.png")
+    _login(client, user)
+
+    resp = _post_picture(client, "wall.png", png_bytes(), "/user/api/profile-wallpaper", "profile_wallpaper")
+
+    assert resp.status_code == 200
+    assert sorted(_files(folder)) == sorted(["shared_wall.png", resp.json["data"]["filename"]])
+
+
 def test_wallpaper_failed_commit_keeps_the_old_file_and_drops_the_new_one(client, init_db, upload_dir):
     user = _wallpaper_user()
     user.profile_wallpaper = "old_wall.png"

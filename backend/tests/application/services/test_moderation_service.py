@@ -69,6 +69,20 @@ class TestIsAppropriate:
     def test_combining_marks_blocked(self):
         assert not is_appropriate("b\u0337a\u0337d\u0337word", banned_words=["badword"])
 
+    def test_accented_letters_blocked(self):
+        # One character each, as a keyboard sends them, and a letter followed by its accent
+        assert not is_appropriate("b\u00e1dw\u00f6rd", banned_words=["badword"])
+        assert not is_appropriate("ba\u0301dwo\u0308rd", banned_words=["badword"])
+        assert not is_appropriate("a badword here", banned_words=["b\u00e1dword"])
+
+    def test_accented_innocent_text_passes(self):
+        assert is_appropriate("caf\u00e9, cl\u00e1ss", banned_words=["ass", "badword"])
+
+    def test_letters_of_other_scripts_are_not_taken_apart(self):
+        # Each banned word is the message less a sound mark or a final consonant
+        assert is_appropriate("\u304c\u304d", banned_words=["\u304b\u304d"])
+        assert is_appropriate("\uac01", banned_words=["\uac00"])
+
     def test_case_folding_that_adds_a_combining_mark_is_cleaned(self):
         # A dotted capital I folds to "i" plus a combining dot
         assert not is_appropriate("K\u0130N", banned_words=["kin"])
@@ -85,6 +99,16 @@ class TestIsAppropriate:
     def test_innocent_containing_word_passes(self):
         # "class" contains "ass"; word boundaries must protect it.
         assert is_appropriate("I love my class and grass", banned_words=["ass"])
+
+    def test_the_end_of_a_contraction_does_not_start_a_banned_word(self):
+        assert is_appropriate("Let's wing it", banned_words=["swing"])
+        assert is_appropriate("It\u2019s wing or tail", banned_words=["swing"])
+        assert is_appropriate("Isn't in there", banned_words=["tin"])
+
+    def test_a_banned_word_after_an_apostrophe_is_still_blocked(self):
+        for message in ("o'swing", "'swing'", "'s w i n g'", "you're s w i n g"):
+            assert not is_appropriate(message, banned_words=["swing"]), message
+        assert not is_appropriate("o'bad, word", banned_words=["bad word"])
 
     def test_empty_message_passes(self):
         assert is_appropriate("", banned_words=["badword"])

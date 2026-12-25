@@ -11,7 +11,7 @@ from application.models.course import Course
 from application.models.message import Message
 from application.models.user import DEFAULT_CHAT_FONT_COLOR, User, db
 from flask import abort, session
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 
 logger = logging.getLogger(__name__)
@@ -208,6 +208,11 @@ def other_admin_exists(user_id):
         ).scalar()
 
 
+def live_recipients():
+    """The users a Live post reaches, as a filter: those online, but not parents, who have no chat."""
+    return and_(User.is_online.is_(True), User.role != "parent")
+
+
 def save_message_to_db(
     user_id,
     message,
@@ -226,7 +231,7 @@ def save_message_to_db(
         user_id (int): The ID of the user sending the message.
         message (str): The content of the message.
         is_global (bool): If true, visible to everyone.
-        target_live (bool): If true, targets currently online users.
+        target_live (bool): If true, targets the users online now (live_recipients).
         target_classrooms (list): List of classroom IDs to target.
         target_user_ids (list): List of specific user IDs to target.
         message_type (str): The type of message (default is "text").
@@ -280,7 +285,7 @@ def save_message_to_db(
         # as columns: a user row is all that is needed, never a loaded User
         user_filters = []
         if target_live:
-            user_filters.append(User.is_online.is_(True))
+            user_filters.append(live_recipients())
         if target_user_ids:
             user_filters.append(User.id.in_(target_user_ids))
         targeted_users = (

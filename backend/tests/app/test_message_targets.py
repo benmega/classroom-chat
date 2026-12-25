@@ -158,6 +158,15 @@ def test_live_message_targets_every_online_user_and_names_them(init_db, sample_a
     assert result["target_user_names"] == ["Olive", online_two._username]
 
 
+def test_live_message_leaves_out_an_online_parent(init_db, sample_admin):
+    student = UserFactory(is_online=True)
+    UserFactory(role="parent", is_online=True)
+
+    result = save_message_to_db(sample_admin.id, "to the live ones", target_live=True)
+
+    assert stored_user_ids(result["message_id"]) == {student.id}
+
+
 def test_listed_users_are_stored_once_even_when_online_and_unknown_ids_are_skipped(
     init_db, sample_admin
 ):

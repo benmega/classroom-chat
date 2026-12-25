@@ -870,9 +870,14 @@ def api_edit_profile_wallpaper():
         )
 
         old_wallpaper = user_obj.profile_wallpaper
+        # The shop accepts the name of any stored wallpaper, so another user may show this one
+        still_shown = User.query.filter(
+            User.id != user_obj.id, User.profile_wallpaper == old_wallpaper
+        ).first()
         user_obj.profile_wallpaper = filename
         db.session.commit()
-        delete_stored_image(wallpaper_dir, old_wallpaper)
+        if not still_shown:
+            delete_stored_image(wallpaper_dir, old_wallpaper)
 
         new_url = url_for("user.profile_wallpaper", filename=filename)
         return {

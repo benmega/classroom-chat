@@ -2,6 +2,8 @@
 JSON bodies and values of the wrong shape are a 400, not an AttributeError 500.
 """
 
+from unittest.mock import patch
+
 import pytest
 from application.extensions import db
 from application.models.classroom import Classroom
@@ -83,6 +85,24 @@ def test_admin_routes_refuse_a_value_that_is_not_text(client, init_db, sample_ad
     }.get(path, path)
 
     assert client.post(url, json=fields).status_code == 400
+
+
+@pytest.mark.parametrize(
+    "route",
+    ["register", "verify", "resend", "login", "forgot-password", "confirm-forgot-password"],
+)
+@pytest.mark.parametrize("body", ["null", '["x"]', '"x"', "5", "{not json", ""])
+def test_cognito_routes_answer_a_body_that_is_not_an_object_with_their_own_400(
+    client, init_db, route, body
+):
+    with patch("application.routes.cognito_routes.boto3.client") as cognito:
+        response = client.post(
+            f"/api/auth/cognito/{route}", data=body, content_type="application/json"
+        )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"].startswith("Missing")
+    assert not cognito.return_value.method_calls
 
 
 def test_join_code_that_is_not_text_is_a_400(client, init_db):
