@@ -1,6 +1,10 @@
 
 
+import logging
 import os
+import secrets
+from contextlib import suppress
+from functools import partial
 from typing import ClassVar
 
 from dotenv import load_dotenv
@@ -64,7 +68,7 @@ def frontend_url_from_env(default):
 
 
 # Values that must never be used as a real secret in production: the .env.example
-# placeholders, the development fallbacks below, and the usual stand-ins.
+# placeholders and development defaults of earlier versions, and the usual stand-ins.
 PLACEHOLDER_SECRETS = frozenset({
     "change_me", "changeme", "change-me", "admin", "password", "secret", "test", "dev",
     "placeholder", "dev-secret-key-change-me", "admin-dev-password",
@@ -72,7 +76,7 @@ PLACEHOLDER_SECRETS = frozenset({
 
 
 # Shorter than this, a signing key can be guessed offline from one session cookie.
-# Only warned about: refusing to start could fail a deploy (see create_app).
+# Production only warns about it: refusing to start could fail a deploy (see create_app).
 MIN_SECRET_KEY_LENGTH = 32
 
 
@@ -87,6 +91,58 @@ def reject_placeholder_secret(name, value):
 INSTANCE_DIR = os.path.abspath(
     os.path.join(os.path.dirname(os.path.dirname(__file__)), "instance")
 )
+# Development's signing key when SECRET_KEY is unset. Git ignores it.
+DEV_SECRET_KEY_FILE = os.path.join(INSTANCE_DIR, "dev_secret_key")
+
+
+def _write_once(path, text):
+    """Create the file ``path`` holding ``text``, unless it exists already.
+
+    The text is written under a temporary name, and os.link then gives the finished file
+    its real one. That is atomic and never replaces a file: of two processes that do this
+    at the same moment one wins, and neither can read a file that is still empty.
+    """
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    # Not tempfile.mkstemp: on Windows it retries for ever in a folder closed to the user
+    temporary = f"{path}.{secrets.token_hex(8)}"
+    try:
+        # Only its owner may read the file
+        with open(temporary, "x", encoding="ascii", opener=partial(os.open, mode=0o600)) as new_file:
+            new_file.write(text)
+        with suppress(FileExistsError):
+            os.link(temporary, path)
+    finally:
+        with suppress(OSError):
+            os.unlink(temporary)
+
+
+def dev_secret_key(path=DEV_SECRET_KEY_FILE):
+    """The key development signs sessions with when SECRET_KEY is unset.
+
+    It is random, made once per checkout and kept in ``path``, so sessions survive a restart
+    and every process of the checkout uses the same key. If the file cannot be used, the key
+    is a random one that is gone when the process ends, and a warning says why. The key
+    itself is never logged.
+    """
+    problem = "it holds no usable key, delete it to get a new one"
+    try:
+        if not os.path.exists(path):
+            _write_once(path, secrets.token_hex(32))
+        with open(path, encoding="ascii", errors="replace") as key_file:
+            key = key_file.read().strip()
+        # A damaged file can be empty, cut short or full of zero bytes
+        if len(key) >= MIN_SECRET_KEY_LENGTH and key.isascii() and key.isprintable():
+            return key
+    except OSError as exc:
+        problem = exc.strerror
+    logging.getLogger(__name__).warning(
+        "Cannot use the development key file %s: %s. Until that is fixed, or SECRET_KEY is set in "
+        "backend/.env, each process signs sessions with a random key of its own, so they end "
+        "when it stops.",
+        path,
+        problem,
+    )
+    return secrets.token_hex(32)
 
 
 class Config:
@@ -107,13 +163,13 @@ class Config:
 
     SECRET_KEY = os.getenv("SECRET_KEY")
     if not SECRET_KEY:
-        # Generate a random one for dev if not provided, but don't allow this in production
         if flask_env() == "production":
             raise RuntimeError(
                 "SECRET_KEY must be set in production environment! "
                 "(FLASK_ENV=development selects the local development setup.)"
             )
-        SECRET_KEY = "dev-secret-key-change-me"
+        # Nothing the tests sign outlives them, so they leave the key file alone
+        SECRET_KEY = dev_secret_key() if flask_env() == "development" else secrets.token_hex(32)
     elif flask_env() == "production":
         reject_placeholder_secret("SECRET_KEY", SECRET_KEY)
 

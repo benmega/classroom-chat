@@ -5,6 +5,8 @@
 *.pyc
 backend/instance/*.db
 backend/instance/backups/
+# Development's signing key, and the temporary file it is written through
+backend/instance/dev_secret_key*
 venv/
 .idea/
 userData/

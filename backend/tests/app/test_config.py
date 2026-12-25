@@ -3,6 +3,7 @@ Unit tests for application/config.py and the environment handling in main.py.
 """
 
 import ast
+import errno
 import importlib.util
 import os
 import re
@@ -10,14 +11,18 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from application.config import (
     BOOKMARKLET_ORIGINS,
     DEFAULT_DEV_CORS_ORIGINS,
     DEFAULT_PROD_CORS_ORIGINS,
+    DEV_SECRET_KEY_FILE,
     Config,
     cors_origins_from_env,
+    dev_secret_key,
     split_csv,
 )
 
@@ -41,8 +46,8 @@ def load_config(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr("dotenv.load_dotenv", lambda *args, **kwargs: False)
 
-    def _load():
-        spec = importlib.util.spec_from_file_location("application_config_under_test", CONFIG_PATH)
+    def _load(path=CONFIG_PATH):
+        spec = importlib.util.spec_from_file_location("application_config_under_test", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
@@ -151,6 +156,201 @@ def test_development_allows_placeholder_secrets(load_config, monkeypatch):
     monkeypatch.setenv("FLASK_ENV", "development")
     monkeypatch.setenv("SECRET_KEY", "change_me")
     assert load_config().Config.SECRET_KEY == "change_me"
+
+
+# ---- Development signing key ------------------------------------------------
+
+
+@pytest.fixture
+def checkout(load_config, monkeypatch, tmp_path):
+    """A throwaway checkout in development without SECRET_KEY, so no test touches the real key file.
+
+    ``start()`` evaluates its config.py, which is what every start of the app does.
+    """
+    monkeypatch.setenv("FLASK_ENV", "development")
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    (tmp_path / "application").mkdir()
+    config_path = shutil.copy(CONFIG_PATH, tmp_path / "application")
+    return SimpleNamespace(
+        start=lambda: load_config(config_path), key_file=tmp_path / "instance" / "dev_secret_key"
+    )
+
+
+def is_random_key(key):
+    return re.fullmatch("[0-9a-f]{64}", key) is not None
+
+
+def test_development_makes_a_random_key_once_and_keeps_it(checkout, caplog):
+    key = checkout.start().Config.SECRET_KEY
+    after_restart = checkout.start().DevelopmentConfig.SECRET_KEY
+
+    assert is_random_key(key)
+    assert after_restart == key
+    assert checkout.key_file.read_text() == key
+    assert os.listdir(checkout.key_file.parent) == ["dev_secret_key"]
+    assert not caplog.records
+
+
+def test_each_checkout_has_a_key_of_its_own(tmp_path):
+    assert dev_secret_key(tmp_path / "one" / "key") != dev_secret_key(tmp_path / "two" / "key")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such permission bits")
+def test_only_its_owner_may_read_the_key_file(checkout):
+    checkout.start()
+    assert checkout.key_file.stat().st_mode & 0o077 == 0
+
+
+def test_a_session_outlives_a_restart_but_needs_the_key_of_the_checkout(checkout, client, sample_user):
+    def signed_in(signed_with, checked_with):
+        client.application.config["SECRET_KEY"] = signed_with
+        with client.session_transaction() as session:
+            session["user"] = sample_user.id
+        client.application.config["SECRET_KEY"] = checked_with
+        return client.get("/user/api/auth/status").get_json()["data"]["logged_in"]
+
+    key = checkout.start().DevelopmentConfig.SECRET_KEY
+    after_restart = checkout.start().DevelopmentConfig.SECRET_KEY
+
+    assert signed_in(key, after_restart) is True
+    assert signed_in("dev-secret-key-change-me", after_restart) is False
+
+
+def test_an_explicit_secret_key_wins_over_the_key_file(checkout, monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "chosen")
+    assert checkout.start().DevelopmentConfig.SECRET_KEY == "chosen"
+    assert not checkout.key_file.exists()
+
+    monkeypatch.delenv("SECRET_KEY")
+    checkout.start()
+    assert checkout.key_file.exists()
+
+    monkeypatch.setenv("SECRET_KEY", "chosen")
+    assert checkout.start().DevelopmentConfig.SECRET_KEY == "chosen"
+
+
+def test_testing_neither_writes_nor_needs_the_key_file(checkout, monkeypatch, caplog):
+    monkeypatch.setenv("FLASK_ENV", "testing")
+
+    assert is_random_key(checkout.start().TestingConfig.SECRET_KEY)
+    assert not checkout.key_file.parent.exists()
+
+    checkout.key_file.mkdir(parents=True)  # reading this would log a warning
+    assert is_random_key(checkout.start().TestingConfig.SECRET_KEY)
+    assert not caplog.records
+
+
+def test_production_does_not_fall_back_to_the_key_file(checkout, monkeypatch):
+    checkout.start()
+    assert checkout.key_file.exists()
+
+    monkeypatch.setenv("FLASK_ENV", "production")
+    with pytest.raises(RuntimeError, match="SECRET_KEY must be set"):
+        checkout.start()
+
+
+def _holding(content):
+    def spoil(key_file):
+        key_file.parent.mkdir()
+        key_file.write_bytes(content)
+
+    return spoil
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        pytest.param(_holding(b""), id="empty"),
+        pytest.param(_holding(b"0123456789abcdef"), id="cut-short"),
+        pytest.param(_holding(b"\0" * 64), id="zero-bytes"),
+        pytest.param(_holding(("k" * 64).encode("utf-16")), id="not-ascii"),
+        pytest.param(lambda key_file: key_file.mkdir(parents=True), id="cannot-be-read"),
+        pytest.param(lambda key_file: key_file.parent.write_text(""), id="cannot-be-written"),
+    ],
+)
+def test_without_a_usable_key_file_development_warns_and_uses_a_random_key(checkout, caplog, spoil):
+    spoil(checkout.key_file)
+
+    keys = [checkout.start().DevelopmentConfig.SECRET_KEY for _ in range(2)]
+
+    assert all(is_random_key(key) for key in keys)
+    assert keys[0] != keys[1]
+    assert [record.levelname for record in caplog.records] == ["WARNING", "WARNING"]
+    assert str(checkout.key_file) in caplog.text
+    # Neither the key in use nor what the file holds is logged
+    assert not [secret for secret in (*keys, "0123456789abcdef") if secret in caplog.text]
+
+
+@pytest.mark.parametrize("step", ["open", "link"])
+def test_a_key_file_that_cannot_be_made_leaves_nothing_behind(checkout, monkeypatch, caplog, step):
+    # A second try fails the test: on Windows, tempfile.mkstemp would never stop trying
+    refuse = Mock(side_effect=[PermissionError(errno.EPERM, "Operation not permitted")])
+    monkeypatch.setattr(os, step, refuse)
+
+    assert is_random_key(checkout.start().DevelopmentConfig.SECRET_KEY)
+    assert "Operation not permitted" in caplog.text
+    assert os.listdir(checkout.key_file.parent) == []
+
+
+def test_a_key_another_process_saved_in_the_meantime_is_used(tmp_path, monkeypatch):
+    key_file = tmp_path / "key"
+    link = os.link
+
+    def other_process_first(source, target):
+        key_file.write_text("o" * 64)
+        link(source, target)
+
+    monkeypatch.setattr(os, "link", other_process_first)
+
+    assert dev_secret_key(key_file) == "o" * 64
+    assert os.listdir(tmp_path) == ["key"]
+
+
+STARTER = """
+import runpy, sys, dotenv
+dotenv.load_dotenv = lambda *args, **kwargs: False
+for config_path in sys.stdin:
+    print(runpy.run_path(config_path.strip())["DevelopmentConfig"].SECRET_KEY, flush=True)
+"""
+
+
+def test_processes_that_start_together_get_the_same_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLASK_ENV", "development")
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    starters = [
+        subprocess.Popen(
+            [sys.executable, "-c", STARTER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        )
+        for _ in range(4)
+    ]
+    try:
+        # Many rounds, each in a checkout without a key file: one alone would rarely show a race
+        for number in range(50):
+            package = tmp_path / str(number) / "application"
+            package.mkdir(parents=True)
+            config_path = shutil.copy(CONFIG_PATH, package)
+            for starter in starters:
+                print(config_path, file=starter.stdin, flush=True)
+            keys = {starter.stdout.readline().strip() for starter in starters}
+            assert keys == {(package.parent / "instance" / "dev_secret_key").read_text()}
+    finally:
+        for starter in starters:
+            starter.communicate()
+
+
+@pytest.mark.skipif(
+    not (BACKEND_DIR.parent / ".git").exists(), reason="not a checkout of the whole repository"
+)
+def test_git_ignores_the_key_file_and_its_temporary_name(tmp_path):
+    # In a repository of its own: git may not be able to open this one, for example in a container
+    shutil.copy(BACKEND_DIR.parent / ".gitignore", tmp_path)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    key_file = Path(DEV_SECRET_KEY_FILE).resolve().relative_to(BACKEND_DIR.parent).as_posix()
+    names = [key_file, f"{key_file}.x1y2z3"]
+
+    result = subprocess.run(["git", "check-ignore", *names], cwd=tmp_path, capture_output=True, text=True)
+
+    assert result.stdout.split() == names
 
 
 def test_default_origin_lists():
