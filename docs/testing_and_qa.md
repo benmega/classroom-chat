@@ -19,7 +19,7 @@ npm run test:e2e
 On Windows, run `powershell scripts/preflight.ps1` before a PR. It runs the checks of `tests.yml` and `lint.yml` except the npm audit gate, and it does not run `pip-audit`. It also:
 
 - runs the N+1 heuristic, which only warns
-- runs `flask db check`, first stamping a dev database that has no migration stamp
+- runs `flask db check` on the dev database instead of an upgraded legacy schema, first stamping it if it has no migration stamp
 - builds with `npm run build:strict`, which limits the heap to 768 MB, and warns when `dist/assets` is over 6 MB
 - fails on any image over 1 MB under `frontend/public/images`
 
@@ -51,7 +51,7 @@ Workflows are in `.github/workflows/`. `tests.yml` and `lint.yml` run on every p
 
 | Workflow | Runs |
 |-|-|
-| `tests.yml` | Backend: mypy, `check_admin_auth.py`, `lint_migrations.py` and `validate_migrations.py` from `backend/scripts/`, pytest with a 92% coverage floor, where `tests/test_schema.py` checks for a single Alembic head (installs `requirements-dev.txt` and `.github/scripts/requirements.txt`). Frontend unit: `npm run test -- --coverage`. Frontend build: `npm run build`. E2E: seeds the test users, then Playwright against a backend installed from `requirements.txt`; report and traces uploaded on failure |
+| `tests.yml` | Backend: mypy, a check that `flask db heads` reports exactly one Alembic head, `check_admin_auth.py`, `lint_migrations.py` and `validate_migrations.py` from `backend/scripts/`, `flask db check` on the legacy schema of `backend/tests/schemas/` upgraded to head, pytest with a 92% coverage floor (installs `requirements-dev.txt` and `.github/scripts/requirements.txt`). Frontend unit: `npm run test -- --coverage`. Frontend build: `npm run build`. E2E: seeds the test users, then Playwright against a backend installed from `requirements.txt`; report and traces uploaded on failure |
 | `lint.yml` | Ruff over `backend/`, pinned in `requirements-lint.txt`; ESLint over `frontend/`, then `npm audit` gated by `scripts/npm_audit_gate.mjs`, which fails on high or critical advisories not allow-listed there |
 | `pip-audit.yml` | `pip-audit` on `backend/requirements.txt`: when a `backend/requirements*.txt` file or the workflow changes, weekly and on demand. Fails on any known vulnerability that the workflow does not ignore by ID. No deploy waits for it |
 | `deploy.yml`, `deploy-frontend.yml` | Push to `deploy`, after `tests.yml` and `lint.yml` pass |

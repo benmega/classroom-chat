@@ -34,6 +34,9 @@ DB_BACKUP_FILE="$BACKUP_DIR/pre_deploy_$TIMESTAMP.db"
 
 # Health check
 HEALTHCHECK_URL="http://127.0.0.1:8000/server/health"
+# What nginx sends with a request that came in over https. Without it the app answers 302 to
+# https before any check runs, and curl -f takes that for success.
+HEALTHCHECK_HEADER="X-Forwarded-Proto: https"
 HEALTHCHECK_TIMEOUT=5
 # Gunicorn can take a while to import and create the app on a small instance, so
 # allow about a minute (20 attempts, 3 s apart) before declaring failure.
@@ -351,11 +354,11 @@ ATTEMPT=1
 # curl -f makes any HTTP status of 400 or more a failure, so the 503 that /server/health
 # answers for an unreachable database or a schema that is not at the migration head
 # counts like a connection error.
-until curl -fsS --max-time "$HEALTHCHECK_TIMEOUT" "$HEALTHCHECK_URL" > /dev/null; do
+until curl -fsS -H "$HEALTHCHECK_HEADER" --max-time "$HEALTHCHECK_TIMEOUT" "$HEALTHCHECK_URL" > /dev/null; do
     if [[ "$ATTEMPT" -ge "$HEALTHCHECK_RETRIES" ]]; then
         # A 503 body names the failing check: show it before the deploy is undone.
         echo "Last health check response:"
-        curl -sS --max-time "$HEALTHCHECK_TIMEOUT" "$HEALTHCHECK_URL" || true
+        curl -sS -H "$HEALTHCHECK_HEADER" --max-time "$HEALTHCHECK_TIMEOUT" "$HEALTHCHECK_URL" || true
         echo
         rollback "Health check failed"
     fi

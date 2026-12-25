@@ -11,8 +11,14 @@ import shutil
 import subprocess
 import textwrap
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from application import create_app
+from application.config import ProductionConfig
+from application.extensions import db, scheduler, socketio
+from application.routes.server_info_routes import VERSION_TABLE, migration_heads
+from sqlalchemy import text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_SH = REPO_ROOT / "deploy.sh"
@@ -188,6 +194,40 @@ def test_deploy_sh_health_gate_treats_an_http_error_as_a_failure():
 
     assert "until curl -fsS" in gate
     assert 'rollback "Health check failed"' in gate
+
+
+def _health_requests():
+    """The URL and headers of each curl call deploy.sh makes to the health check."""
+    script = _text(DEPLOY_SH)
+    values = dict(re.findall(r'^(HEALTHCHECK_\w+)="(.+)"$', script, re.MULTILINE))
+    return [
+        (values["HEALTHCHECK_URL"], dict(values[name].split(": ") for name in re.findall(r'-H "\$(\w+)"', call)))
+        for call in re.findall(r'curl .*"\$HEALTHCHECK_URL"', script)
+    ]
+
+
+def test_deploy_sh_health_gate_gets_the_health_check_and_not_the_redirect_to_https():
+    """Production redirects plain HTTP to https before a route runs, and curl -f takes a 302 for success."""
+    with patch.object(scheduler, "start"), patch.object(socketio, "init_app"):
+        with patch.dict(os.environ, {"FLASK_ENV": "production"}):
+            app = create_app(ProductionConfig)
+    client = app.test_client()
+    requests = _health_requests()
+
+    def answers():
+        return [client.get(url, headers=headers).status_code for url, headers in requests]
+
+    assert len(requests) == 2  # the gate, and the call that prints the last answer
+    assert client.get(requests[0][0]).status_code == 302
+    # The database is empty, so the migrations check fails
+    assert answers() == [503, 503]
+
+    with app.app_context():
+        db.session.execute(text(f"CREATE TABLE {VERSION_TABLE} (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"))
+        for head in migration_heads():
+            db.session.execute(text(f"INSERT INTO {VERSION_TABLE} VALUES (:head)"), {"head": head})
+        db.session.commit()
+    assert answers() == [200, 200]
 
 
 def test_deploy_sh_finishes_the_release_and_then_fails_when_the_dns_update_fails():
