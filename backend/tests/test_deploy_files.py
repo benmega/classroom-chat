@@ -118,7 +118,7 @@ def test_deploy_sh_rollback_stops_the_service_first_and_reinstalls_the_previous_
 
     # The stop is unconditional: it does not depend on a database backup existing.
     assert stop < reset < restore < reinstall < restart
-    assert rollback.index("install_unit\n") < restart
+    assert rollback.index("install_unit ||") < restart
 
 
 def test_deploy_sh_installs_the_gunicorn_unit_before_the_restart():
@@ -126,7 +126,7 @@ def test_deploy_sh_installs_the_gunicorn_unit_before_the_restart():
     main = script[script.index("# Preflight checks") :]
 
     assert "gunicorn-benmega.service" in script
-    assert main.index("install_unit\n") < main.index('systemctl restart "$SERVICE_NAME"')
+    assert main.index("install_unit ||") < main.index('systemctl restart "$SERVICE_NAME"')
 
 
 def test_deploy_sh_tests_the_nginx_config_before_it_reloads_nginx():

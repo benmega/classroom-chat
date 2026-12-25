@@ -372,7 +372,8 @@ code.
 Then the unit is installed, the service restarts and the health check runs: up to 20 attempts, 3 s
 apart, with the last response printed before a rollback. Section 7 says what this check can catch.
 
-A failure in steps 2 to 7, in `nginx -t` or in the health check rolls back: it stops the service,
+A failure in steps 2 to 7, in `nginx -t`, in the unit install, in the service restart or in the health
+check rolls back: it stops the service,
 resets the code to the previous commit, restores the step 1 backup if this deploy got as far as making
 one (deleting the `-wal` and `-shm` files first), reinstalls the previous requirements and unit, and
 restarts the service. An nginx config that passed `nginx -t` stays in place. A failure elsewhere, such as in

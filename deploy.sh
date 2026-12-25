@@ -54,12 +54,12 @@ run() {
 }
 
 # install_unit: put the committed gunicorn unit in place and let systemd re-read it. The
-# restart that follows applies it.
+# restart that follows applies it. Returns non-zero when either command fails.
 install_unit() {
     local unit="$APP_DIR/infrastructure/ec2/gunicorn-benmega.service"
     if [[ -f "$unit" ]]; then
-        run sudo cp "$unit" "/etc/systemd/system/$SERVICE_NAME.service"
-        run sudo systemctl daemon-reload
+        run sudo cp "$unit" "/etc/systemd/system/$SERVICE_NAME.service" &&
+            run sudo systemctl daemon-reload
     else
         echo "WARNING: gunicorn unit not found in repository at $unit"
     fi
@@ -90,7 +90,8 @@ rollback() {
         echo "Reinstalling the previous Python dependencies..."
         run "${PIP_CMD[@]}" install -r "$REQUIREMENTS_FILE" || echo "WARNING: could not reinstall the previous dependencies."
     fi
-    install_unit
+    # The service is stopped: whatever happens to the unit, it has to be started again.
+    install_unit || echo "WARNING: could not install the previous gunicorn unit."
 
     run sudo systemctl restart "$SERVICE_NAME"
     echo "Rollback complete. Check logs with: journalctl -u $SERVICE_NAME"
@@ -340,10 +341,11 @@ fi
 # -------------------------
 # Service restart
 # -------------------------
+# The database is already upgraded here, so a failure must roll back and not just stop.
 echo "Installing the gunicorn unit..."
-install_unit
+install_unit || rollback "Installing the gunicorn unit failed"
 echo "Restarting service..."
-run sudo systemctl restart "$SERVICE_NAME"
+run sudo systemctl restart "$SERVICE_NAME" || rollback "Service restart failed"
 
 # -------------------------
 # Health check & Automated Rollback
