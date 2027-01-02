@@ -351,6 +351,36 @@ const TakeTest = () => {
     const selected = answers[question.number] || null;
     const promptId = `take-test-prompt-${question.number}`;
 
+    // Phones move these under the card, into the same pinned bar as the progress and Submit
+    const questionNav = (
+        <div className="take-test-nav">
+            <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setIndex((i) => Math.max(0, i - 1))}
+                aria-disabled={index === 0}
+            >
+                Prev
+            </button>
+            <button
+                type="button"
+                className={`btn-secondary take-test-flag${isFlagged ? ' active' : ''}`}
+                aria-pressed={isFlagged}
+                onClick={() => toggleFlag(question.number)}
+            >
+                Flag
+            </button>
+            <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setIndex((i) => Math.min(total - 1, i + 1))}
+                aria-disabled={index === total - 1}
+            >
+                Next
+            </button>
+        </div>
+    );
+
     const renderDots = (afterPick) =>
         questions.map((q, i) => {
             const isAnswered = Boolean(answers[q.number]);
@@ -432,36 +462,12 @@ const TakeTest = () => {
                         ))}
                     </div>
 
-                    <div className="take-test-nav">
-                        <button
-                            type="button"
-                            className="btn-secondary"
-                            onClick={() => setIndex((i) => Math.max(0, i - 1))}
-                            aria-disabled={index === 0}
-                        >
-                            Prev
-                        </button>
-                        <button
-                            type="button"
-                            className={`btn-secondary take-test-flag${isFlagged ? ' active' : ''}`}
-                            aria-pressed={isFlagged}
-                            onClick={() => toggleFlag(question.number)}
-                        >
-                            Flag
-                        </button>
-                        <button
-                            type="button"
-                            className="btn-secondary"
-                            onClick={() => setIndex((i) => Math.min(total - 1, i + 1))}
-                            aria-disabled={index === total - 1}
-                        >
-                            Next
-                        </button>
-                    </div>
+                    {!phone && questionNav}
                 </section>
 
                 {phone ? (
                     <aside className="take-test-side">
+                        {questionNav}
                         <div className="take-test-side-bar">
                             <button
                                 ref={paletteToggleRef}

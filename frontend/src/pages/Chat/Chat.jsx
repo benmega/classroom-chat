@@ -27,6 +27,7 @@ import useMediaQuery from '../../hooks/useMediaQuery';
 const Chat = ({ filterClassroomId = null }) => {
   useDocumentTitle('Chat', !filterClassroomId);
   const isPhone = useMediaQuery('(max-width: 800px)');
+  const isNarrow = useMediaQuery('(max-width: 640px)');
   const {
     user,
     messages,
@@ -327,12 +328,12 @@ const Chat = ({ filterClassroomId = null }) => {
                   onChange={handleTextareaChange}
                   onKeyDown={handleTextareaKeyDown}
                   onPaste={handlePaste}
-                  placeholder={cooldown > 0 ? `Please wait ${cooldown}s...` : (file ? `Add a note for your submission...` : `What's on your mind, ${user?.nickname || user?.username || 'Student'}?`)}
+                  placeholder={cooldown > 0 ? `Please wait ${cooldown}s...` : (file ? `Add a note for your submission...` : isPhone ? 'Message' : `What's on your mind, ${user?.nickname || user?.username || 'Student'}?`)}
                   className="feed-input-field"
                   aria-label="Write a message"
                   aria-describedby={[replyTo && !file && replyTargetId, showCharCount && charCountId]
                     .filter(Boolean).join(' ') || undefined}
-                  rows={2}
+                  rows={isPhone ? 1 : 2}
                   maxLength={maxLength}
                   readOnly={cooldown > 0}
                 />
@@ -360,6 +361,7 @@ const Chat = ({ filterClassroomId = null }) => {
                         {!filterClassroomId && classrooms.filter(c => c.id !== 'global').length > 0 && (
                           <MultiSelectDropdown
                             icon={Users}
+                            compact={isNarrow && user?.role === 'admin'}
                             defaultLabel="Classes"
                             options={classrooms.filter(c => c.id !== 'global')}
                             selectedValues={targetClassrooms}
@@ -371,6 +373,7 @@ const Chat = ({ filterClassroomId = null }) => {
                         {user?.role === 'admin' && users?.length > 0 && (
                           <MultiSelectDropdown
                             icon={UserPlus}
+                            compact={isNarrow}
                             defaultLabel="Students"
                             options={users}
                             selectedValues={targetUsers}
@@ -448,7 +451,9 @@ const Chat = ({ filterClassroomId = null }) => {
                                 autoFocusSearch={false}
                                 theme="auto"
                                 width={isPhone ? '100%' : 320}
-                                height={isPhone ? 'min(400px, calc(100dvh - 17rem))' : 400}
+                                height={isPhone ? 'min(400px, calc(100dvh - 12rem))' : 400}
+                                // The preview strip would take most of a picker shortened by the keyboard
+                                previewConfig={{ showPreview: !isPhone }}
                               />
                             </React.Suspense>
                           </div>

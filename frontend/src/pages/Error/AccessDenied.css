@@ -137,3 +137,10 @@
     min-height: 44px;
   }
 }
+
+/* As a whole page (not inside the app shell) the card sits in the middle of the screen */
+@media (max-width: 800px) {
+  #root > .access-denied-page {
+    justify-content: center;
+  }
+}

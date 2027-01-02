@@ -131,16 +131,37 @@
     font-size: var(--font-sm);
   }
 
+  .multiselect-trigger.compact {
+    justify-content: center;
+    gap: 4px;
+    padding: 0 8px;
+  }
+
   .multiselect-trigger .multiselect-label {
     max-width: 30vw;
   }
 
-  .multiselect-menu {
-    max-width: calc(100vw - 1.5rem);
+  /* The menu spans the composer and opens above it: anchored to the chip it left the screen,
+     and the chip row scrolls sideways, which would clip it */
+  .multiselect-dropdown {
+    position: static;
+  }
+
+  .multiselect-menu.drop-up,
+  .multiselect-menu.drop-down {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
+
+  .multiselect-menu.align-left,
+  .multiselect-menu.align-right {
+    left: 0;
+    right: 0;
+    max-width: none;
   }
 
   .multiselect-options-list {
-    max-height: clamp(150px, 40dvh, 250px);
+    max-height: clamp(96px, calc(100dvh - 17rem), 250px);
   }
 
   .multiselect-option {

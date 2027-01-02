@@ -1265,12 +1265,19 @@
 }
 
 @media (max-width: 800px) {
+    /* The name takes as many lines as it needs; the handle follows it or drops below */
     .admin-user-redesign .hero-name-row {
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
+        column-gap: 6px;
     }
 
     .admin-user-redesign .hero-name-row .hero-name {
-        flex: none;
+        flex: 0 1 auto;
+        min-width: 0;
+        font-size: 1.0625rem;
+        line-height: 1.3;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
     .admin-user-redesign .hero-handle {

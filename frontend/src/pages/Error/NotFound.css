@@ -163,3 +163,12 @@
     min-height: 44px;
   }
 }
+
+/* As a whole page (not inside the app shell) it fills the screen with the card in the middle */
+@media (max-width: 800px) {
+  #root > .not-found-container {
+    min-height: 100dvh;
+    padding: 16px;
+    border-radius: 0;
+  }
+}

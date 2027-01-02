@@ -725,6 +725,30 @@
         padding: 0;
     }
 
+    .admin-mobile-top-bar {
+        gap: 4px;
+    }
+
+    .admin-top-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        min-height: 44px;
+        padding: 0 4px;
+        font-family: var(--font-heading);
+        font-size: 18px;
+        font-weight: 700;
+        white-space: nowrap;
+        color: var(--text-primary);
+        text-decoration: none;
+    }
+
+    .admin-top-brand img {
+        height: 28px;
+        width: auto;
+    }
+
     /* Pages never scroll sideways: a wide child is clipped, not a 1400px scroller */
     .admin-body {
         min-width: 0;

@@ -248,18 +248,70 @@
     border-top: 1px solid var(--border-subtle);
 }
 
+/* The phone landing page fills one screen: the pitch sits in the middle of the free space, the buttons at the foot */
 @media (max-width: 800px) {
     .landing-page-mobile {
         min-height: 100dvh;
     }
 
+    .landing-page-mobile .landing-nav {
+        margin: max(12px, env(safe-area-inset-top)) 16px 0;
+    }
+
     .landing-page-mobile .landing-main {
-        justify-content: flex-start;
-        padding-bottom: 1rem;
+        padding-bottom: max(16px, env(safe-area-inset-bottom));
     }
 
     .landing-page-mobile .hero-section {
-        padding: 1rem 1rem 0;
+        flex: 1;
+        flex-direction: column;
+        align-items: stretch;
+        width: 100%;
+        max-width: 480px;
+        gap: 0;
+        padding: 0 16px;
+        text-align: center;
+    }
+
+    .landing-page-mobile .hero-content {
+        flex: 1;
+        gap: 12px;
+        padding-top: 16px;
+    }
+
+    .landing-page-mobile .hero-content h2 {
+        margin-top: auto;
+        font-size: clamp(2rem, 10vw, 2.5rem);
+    }
+
+    .landing-page-mobile .hero-subtitle {
+        margin: 0 auto;
+        max-width: 26rem;
+        font-size: 1.1rem;
+    }
+
+    .landing-page-mobile .hero-visual {
+        flex: 0 0 auto;
+        margin-top: 4px;
+    }
+
+    .landing-page-mobile .slideshow-window {
+        border-radius: var(--radius-lg);
+    }
+
+    .landing-page-mobile .landing-mobile-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        width: 100%;
+        margin-top: auto;
+        padding-top: 4px;
+    }
+
+    .landing-page-mobile .landing-mobile-actions button {
+        min-height: 48px !important;
+        padding: 12px;
+        white-space: nowrap;
     }
 
     .landing-page-mobile .slideshow-toggle {
@@ -270,12 +322,26 @@
     }
 }
 
-@media (max-width: 400px) {
+/* Short phones: tighter, and the two buttons share a row so the page still fits */
+@media (max-width: 800px) and (max-height: 700px) {
     .landing-page-mobile .hero-content {
-        gap: 0.75rem;
+        gap: 8px;
+        padding-top: 8px;
     }
 
-    .landing-page-mobile .hero-section {
-        padding-top: 0.5rem;
+    .landing-page-mobile .hero-content h2 {
+        font-size: 1.75rem;
+    }
+
+    .landing-page-mobile .hero-subtitle {
+        font-size: 1rem;
+    }
+
+    .landing-page-mobile .landing-mobile-actions {
+        flex-direction: row;
+    }
+
+    .landing-page-mobile .landing-mobile-actions button {
+        flex: 1;
     }
 }

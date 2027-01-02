@@ -348,11 +348,12 @@
     }
 
     .project-info-page .project-title {
-        font-size: var(--font-2xl);
+        font-size: 1.45rem;
+        overflow-wrap: anywhere;
     }
 
     .project-info-page .project-header-cover-img {
-        height: 44px;
+        height: 96px;
     }
 
     .project-header-main {
@@ -412,6 +413,11 @@
         border: 0;
     }
 
+    /* Without its label a one-line value lines up with the icon's middle */
+    .project-info-page .info-item {
+        align-items: center;
+    }
+
     .project-info-page .info-item:has(.info-value:empty) {
         display: none;
     }
@@ -435,5 +441,19 @@
         box-shadow: none;
         color: var(--text-secondary);
         font-weight: 600;
+        margin: -10px 0 2px;
+    }
+}
+
+/* On a phone the picture goes over the title, at full width */
+@media (max-width: 640px) {
+    .project-info-page .project-header-main {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .project-info-page .project-header-cover-img {
+        width: 100%;
+        height: auto;
     }
 }

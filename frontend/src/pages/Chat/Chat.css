@@ -493,81 +493,6 @@
     color: var(--text-primary);
 }
 
-/* Mobile Responsive */
-@media (max-width: 800px) {
-    .feed-main {
-        border-left: none;
-        border-right: none;
-    }
-
-    .feed-header {
-        padding: 1rem;
-    }
-
-    .feed-input-area {
-        padding: 0.75rem;
-        /* iOS safe area: ensure input is visible above home indicator */
-        padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-    }
-
-    .feed-messages-inner {
-        padding: 0.75rem;
-        gap: 1rem;
-    }
-
-    .avatar-container,
-    .chat-avatar-placeholder {
-        width: 36px;
-        height: 36px;
-    }
-
-    /* Larger touch targets for toolbar buttons */
-    .toolbar-btn {
-        padding: 10px;
-        min-width: 44px;
-        min-height: 44px;
-    }
-
-    /* Reply and delete buttons: always visible on mobile (no hover needed) */
-    .reply-message-btn,
-    .delete-message-btn {
-        opacity: 0.5;
-        min-width: 44px;
-        min-height: 44px;
-    }
-
-    /* Chat targeting row wraps on narrow screens */
-    .feed-toolbar {
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        padding: 0.5rem 0.75rem;
-    }
-
-    .feed-targeting {
-        flex-wrap: wrap;
-        gap: 0.5rem;
-    }
-
-    /* Emoji picker: constrain to viewport width on mobile */
-    .emoji-picker-container-absolute {
-        right: -0.75rem;
-        max-width: calc(100vw - 1.5rem);
-    }
-
-    /* Send button: ensure minimum touch target */
-    .chat-send-btn {
-        min-height: 44px;
-        padding: 0.5rem 1rem;
-    }
-
-    /* Reduce message bubble max-width slightly for better layout on phones */
-    .other-message .message-bubble,
-    .own-message .message-bubble {
-        max-width: 85%;
-    }
-}
-
-
 .feed-loading {
     text-align: center;
     padding: 100px;
@@ -687,7 +612,178 @@
     }
 }
 
+/* Phone and portrait tablet: a compact messenger */
 @media (max-width: 800px) {
+    .feed-main {
+        border-left: none;
+        border-right: none;
+    }
+
+    .feed-messages {
+        padding-bottom: 0.5rem;
+    }
+
+    .feed-messages-inner {
+        padding: 12px;
+        gap: 12px;
+    }
+
+    .message-row {
+        gap: 8px;
+    }
+
+    .avatar-container,
+    .chat-avatar-placeholder {
+        width: 32px;
+        height: 32px;
+    }
+
+    .chat-avatar-placeholder {
+        height: 0;
+    }
+
+    .avatar-link {
+        padding: 4px;
+        margin: -4px;
+    }
+
+    .chat-message-group.consecutive {
+        margin-top: -8px;
+    }
+
+    /* One line: the name and the badges give way, the time never wraps */
+    .message-header {
+        flex-wrap: nowrap;
+        gap: 6px;
+        max-width: 100%;
+        min-width: 0;
+        margin-bottom: 2px;
+    }
+
+    .message-author {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .message-targeting-info {
+        flex: 0 3 auto;
+        flex-wrap: nowrap;
+        gap: 4px;
+        min-width: 0;
+    }
+
+    /* A lone globe icon must not be squeezed against the time */
+    .message-targeting-info:not(:has(.targeting-badge)) {
+        flex-shrink: 0;
+    }
+
+    .message-targeting-info:empty {
+        display: none;
+    }
+
+    .icon-globe {
+        flex-shrink: 0;
+    }
+
+    .chat-message-timestamp {
+        flex-shrink: 0;
+        white-space: nowrap;
+        font-size: var(--font-xs);
+    }
+
+    .targeting-badge {
+        display: block;
+        min-width: 2.5rem;
+        max-width: 40vw;
+        padding: 0.1rem 0.4rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--font-xs);
+    }
+
+    .targeting-badge svg {
+        width: 12px;
+        height: 12px;
+        margin-right: 3px;
+        vertical-align: -2px;
+    }
+
+    /* Reply and delete sit in a small row under the bubble, so they take no width from it */
+    .message-body-row {
+        flex-wrap: wrap;
+        gap: 0 4px;
+    }
+
+    .message-body-row::before {
+        content: "";
+        order: 1;
+        flex-basis: 100%;
+        height: 0;
+    }
+
+    .other-message .message-bubble,
+    .own-message .message-bubble {
+        max-width: min(92%, 34rem);
+        padding: 8px 12px;
+        line-height: 1.4;
+    }
+
+    /* The tap area stays 44px; the negative margins keep the row itself about 24px */
+    .reply-message-btn,
+    .delete-message-btn {
+        order: 2;
+        position: relative;
+        opacity: 1;
+        padding: 0;
+        margin: -9px 0 -11px;
+    }
+
+    .feed-end-msg {
+        display: none;
+    }
+
+    .feed-empty-msg {
+        padding: 1.5rem;
+    }
+
+    .feed-input-area {
+        padding: 6px 8px;
+        /* iOS safe area: ensure input is visible above home indicator */
+        padding-bottom: max(6px, env(safe-area-inset-bottom));
+    }
+
+    .feed-input-field {
+        padding: 9px 12px;
+        line-height: 1.4;
+        max-height: min(calc(7em + 18px), 20dvh);
+    }
+
+    /* Inside the box, so the outline does not spill over the reply bar and the toolbar */
+    .feed-input-field:focus-visible {
+        outline-offset: -3px;
+        border-radius: var(--radius-lg);
+    }
+
+    .feed-input-field::placeholder {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .attached-file-chip {
+        max-width: calc(100% - 16px);
+        margin: 8px 8px 0;
+    }
+
+    .attached-file-chip span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
     .targeting-label-for:not([style]),
     .targeting-text,
     .send-label {
@@ -702,42 +798,35 @@
         border: 0;
     }
 
-    .feed-input-field {
-        padding: 0.75rem;
-        max-height: 20dvh;
-    }
-
+    /* One row: audience on the left, which scrolls if it must, and the actions on the right */
     .feed-toolbar {
-        gap: 0.25rem 0.5rem;
+        gap: 4px;
+        padding: 2px 4px;
     }
 
     .feed-targeting {
-        display: contents;
+        flex: 1;
+        min-width: 0;
+        gap: 4px;
+        padding: 2px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        font-size: var(--font-sm);
+    }
+
+    .feed-targeting > * {
+        flex-shrink: 0;
     }
 
     .feed-targeting > .targeting-label-for[style] {
-        order: 0;
+        flex-shrink: 1;
+        min-width: 0;
+        padding-left: 8px;
     }
 
     .feed-actions {
-        margin-left: auto;
-        gap: 0.25rem;
-    }
-
-    .feed-toolbar::before {
-        content: "";
-        order: 1;
-        flex-basis: 100%;
-        height: 0;
-    }
-
-    .feed-toolbar .multiselect-dropdown {
-        order: 0;
-    }
-
-    .targeting-option,
-    .feed-actions {
-        order: 2;
+        flex-shrink: 0;
+        gap: 0;
     }
 
     .targeting-option {
@@ -745,8 +834,9 @@
         width: 44px;
         height: 44px;
         justify-content: center;
+        margin: 0;
         border: 1px solid var(--border-subtle);
-        border-radius: var(--radius-sm);
+        border-radius: var(--radius-full);
         color: var(--text-secondary);
     }
 
@@ -781,7 +871,13 @@
 
     .targeting-option:has(input:focus-visible) {
         outline: 2px solid var(--primary-accessible);
-        outline-offset: 2px;
+        outline-offset: -2px;
+    }
+
+    .toolbar-btn {
+        padding: 10px;
+        min-width: 44px;
+        min-height: 44px;
     }
 
     .toolbar-btn svg {
@@ -790,9 +886,11 @@
 
     .chat-send-btn {
         position: relative;
-        background: var(--primary-accessible);
-        min-width: 44px;
         justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 10px;
+        background: var(--primary-accessible);
     }
 
     .emoji-picker-wrapper {
@@ -802,48 +900,22 @@
     .emoji-picker-container-absolute {
         left: 0;
         right: 0;
-        max-width: none;
+    }
+}
+
+/* The narrowest phones: give the composer row the last few pixels */
+@media (max-width: 340px) {
+    .feed-input-area {
+        padding-left: 4px;
+        padding-right: 4px;
     }
 
-    .avatar-link {
-        padding: 4px;
-        margin: -4px;
+    .feed-toolbar {
+        padding: 2px 0;
     }
 
-    .reply-message-btn,
-    .delete-message-btn {
-        opacity: 1;
-    }
-
-    .chat-message-timestamp,
-    .targeting-badge {
-        font-size: var(--font-xs);
-    }
-
-    .targeting-badge {
-        max-width: 40vw;
-        padding: 0.1rem 0.4rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .targeting-badge svg {
-        width: 12px;
-        height: 12px;
-        flex-shrink: 0;
-    }
-
-    .feed-end-msg {
-        display: none;
-    }
-
-    .feed-empty-msg {
-        padding: 1.5rem;
-    }
-
-    .attached-file-chip span {
-        overflow-wrap: anywhere;
+    .feed-targeting {
+        gap: 0;
     }
 }
 

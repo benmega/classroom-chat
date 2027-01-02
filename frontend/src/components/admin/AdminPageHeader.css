@@ -76,7 +76,8 @@
     }
 }
 
-@media (max-width: 640px) {
+/* Phones and upright tablets: actions share the title's row, at the right */
+@media (max-width: 800px) {
     .page-header.standardized {
         flex-direction: row;
         flex-wrap: wrap;
@@ -96,7 +97,6 @@
     }
 
     .page-header.standardized h1 {
-        font-size: 1.25rem;
         margin-bottom: 0;
         white-space: nowrap;
         overflow: hidden;
@@ -122,6 +122,18 @@
         text-decoration: none;
     }
 
+    /* White on --primary-color is 2.5:1 */
+    .page-header.standardized .role-tab.active {
+        background: var(--primary-accessible);
+        border-color: var(--primary-accessible);
+    }
+}
+
+@media (max-width: 640px) {
+    .page-header.standardized h1 {
+        font-size: 1.25rem;
+    }
+
     /* A button with an icon becomes an icon square; its label stays in the DOM for screen readers */
     .page-header.standardized .header-actions :is(button, a):has(> svg) {
         font-size: 0;
@@ -133,11 +145,5 @@
         justify-content: center;
         align-self: flex-end;
         margin: 0;
-    }
-
-    /* White on --primary-color is 2.5:1 */
-    .page-header.standardized .role-tab.active {
-        background: var(--primary-accessible);
-        border-color: var(--primary-accessible);
     }
 }

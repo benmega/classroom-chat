@@ -394,9 +394,9 @@
     }
 
     .observer-dashboard .observer-header {
-        flex-wrap: nowrap;
-        align-items: center;
-        gap: 0.5rem;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
         margin-bottom: 0.75rem;
     }
 
@@ -421,7 +421,10 @@
     }
 
     .observer-dashboard .observer-count-pill {
-        flex-shrink: 0;
+        padding: 0;
+        background: none;
+        border: 0;
+        box-shadow: none;
         font-size: var(--font-sm);
     }
 
@@ -440,9 +443,9 @@
         min-height: 44px;
     }
 
+    /* Wrapped, so no track is hidden off the edge */
     .observer-dashboard .observer-track-tabs {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
+        flex-wrap: wrap;
         gap: 0.5rem;
         width: 100%;
     }
@@ -453,6 +456,7 @@
     }
 
     .observer-dashboard .observer-grid {
+        grid-template-columns: minmax(0, 1fr);
         gap: 0.75rem;
     }
 
@@ -478,7 +482,8 @@
     }
 
     .observer-dashboard .observer-status-pill.offline,
-    .observer-dashboard .observer-recent-project {
+    .observer-dashboard .observer-recent-project,
+    .observer-dashboard .observer-total-levels {
         display: none;
     }
 
@@ -527,33 +532,9 @@
     }
 }
 
-@media (max-width: 800px) {
-    .observer-dashboard .observer-header {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
+@media (min-width: 640px) and (max-width: 800px) {
     .observer-dashboard .observer-grid {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .observer-dashboard .observer-track-tabs {
-        display: flex;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        gap: 0.5rem;
-        scroll-snap-type: x proximity;
-        padding-bottom: 0.25rem;
-        contain: inline-size;
-    }
-
-    .observer-dashboard .observer-track-tab {
-        flex: none;
-        white-space: nowrap;
-    }
-
-    .observer-dashboard .observer-total-levels {
-        display: none;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 

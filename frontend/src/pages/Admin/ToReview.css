@@ -1139,15 +1139,14 @@
 }
 
 @media (max-width: 800px) {
-    /* Tabs: one row of equal icon columns; the active tab's label is a caption under the row */
+    /* Tabs: labelled tiles, the count beside the icon. Four to a row on a phone, "All" taking two */
     .to-review-page .review-tabs-pane {
-        position: relative;
         display: grid;
         grid-template-columns: repeat(7, minmax(0, 1fr));
-        gap: 0;
+        gap: 4px;
         overflow: visible;
         white-space: normal;
-        padding: 0 0 28px;
+        padding: 0;
         background: transparent;
         border: 0;
         box-shadow: none;
@@ -1159,26 +1158,68 @@
     }
 
     .to-review-page .review-tab-item {
+        display: grid;
+        grid-template-columns: auto auto;
         justify-content: center;
+        align-content: center;
+        align-items: center;
+        gap: 4px;
         width: auto;
         min-width: 0 !important;
-        height: 44px;
-        padding: 0;
+        min-height: 56px;
+        padding: 4px 0;
+        background: var(--bg-primary);
+        border: 1px solid var(--border-subtle);
+        font-size: var(--font-xs);
+        line-height: 1.2;
+        text-align: center;
     }
 
     .to-review-page .review-tab-item.active {
-        padding: 0;
+        padding: 4px 0;
+        background: var(--primary-accessible);
+        border-color: var(--primary-accessible);
+        color: var(--text-on-primary);
         box-shadow: none;
     }
 
-    .to-review-page .review-tab-item:not(.active),
+    .to-review-page .tab-label-group {
+        display: contents;
+    }
+
+    .to-review-page .tab-label-group > svg {
+        grid-area: 1 / 1;
+        justify-self: end;
+    }
+
+    .to-review-page .tab-label-group > span {
+        grid-area: 2 / 1 / 3 / -1;
+        align-self: start;
+    }
+
+    .to-review-page .tab-badge-count,
+    .to-review-page .tab-badge-count.active {
+        grid-area: 1 / 2;
+        justify-self: start;
+        min-width: 20px;
+        padding: 0 5px;
+        font-size: var(--font-xs);
+        line-height: 18px;
+        background: var(--bg-tertiary);
+        color: var(--text-primary);
+    }
+
+    .to-review-page .tab-badge-count.active {
+        background: var(--bg-primary);
+        color: var(--primary-accessible);
+    }
+
     .to-review-page .reward-label-row,
     .to-review-page .btn-generate-comment,
     .to-review-page .project-review-card .card-actions .btn-secondary {
         position: relative;
     }
 
-    .to-review-page .review-tab-item:not(.active) .tab-label-group > span,
     .to-review-page .project-review-card .card-actions .btn-label {
         position: absolute;
         width: 1px;
@@ -1191,46 +1232,92 @@
         border: 0;
     }
 
-    .to-review-page .review-tab-item.active .tab-label-group > span {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 4px;
-        text-align: center;
-        font-size: var(--font-xs);
-        font-weight: 700;
-        color: var(--primary-accessible);
-    }
-
-    .to-review-page .tab-badge-count,
-    .to-review-page .tab-badge-count.active {
-        position: absolute;
-        transform: translate(10px, -16px);
-        min-width: 20px;
-        padding: 0 5px;
-        font-size: var(--font-xs);
-        line-height: 20px;
-        background: var(--primary-accessible);
-        color: var(--text-on-primary);
-    }
-
     /* Card chrome */
+    /* Two columns once a card has room for it (tablet portrait) */
     .to-review-page .cards-feed-wrapper {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+        align-items: start;
         gap: 12px;
     }
 
+    .to-review-page .review-card:hover {
+        transform: none;
+    }
+
+    /* One line: checkbox, type, date. The date drops below only on the narrowest phones */
     .to-review-page .review-card-header {
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 4px 8px;
     }
 
     .to-review-page .review-card-header > div {
         flex-wrap: wrap !important;
+        gap: 4px 8px !important;
+        min-width: 0;
+    }
+
+    .to-review-page .card-badge {
+        padding: 4px 8px;
     }
 
     .to-review-page .card-time {
         margin-left: auto;
+        white-space: nowrap;
         font-size: var(--font-xs);
+    }
+
+    .to-review-page .card-time svg {
+        display: none;
+    }
+
+    .to-review-page .student-profile {
+        flex-wrap: nowrap;
+        margin: 0;
+    }
+
+    .to-review-page .student-profile > div:last-child {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .to-review-page .parent-message-subject,
+    .to-review-page .parent-message-text {
+        overflow-wrap: anywhere;
+    }
+
+    /* Label and value on one line */
+    .to-review-page .info-row {
+        align-items: baseline;
+        gap: 12px;
+    }
+
+    .to-review-page .info-row .info-label {
+        flex: none;
+        text-transform: none;
+    }
+
+    .to-review-page .info-row .info-value {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        text-align: right;
+        font-size: var(--font-xs);
+    }
+
+    .to-review-page .course-approval-selectors {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .to-review-page .binary-column {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 8px;
+    }
+
+    .to-review-page .binary-header {
+        margin-right: auto;
+        text-transform: none;
     }
 
     .to-review-page .card-badge,
@@ -1349,13 +1436,21 @@
         gap: 8px;
     }
 
+    /* Equal buttons, the label on one line down to 320px */
+    .to-review-page .card-actions > *,
+    .to-review-page .bulk-actions-bar :is(.btn-approve, .btn-reject, .btn-secondary) {
+        flex: 1 1 0;
+        min-width: 0;
+        gap: 6px;
+        padding: 4px;
+        font-size: clamp(var(--font-xs), 3.5vw, var(--font-sm));
+        line-height: 1.2;
+        text-align: center;
+    }
+
     .to-review-page .feedback-label-row {
         flex-wrap: wrap;
         margin-bottom: 8px;
-    }
-
-    .to-review-page .project-review-card .card-actions {
-        flex-wrap: wrap;
     }
 
     .to-review-page .project-review-card .card-actions .btn-secondary {
@@ -1367,14 +1462,9 @@
         flex-shrink: 0;
     }
 
-    .to-review-page .project-review-card .card-actions .btn-reject {
-        flex: 1 1 0;
-        min-width: 0;
-    }
-
-    .to-review-page .project-review-card .card-actions .btn-approve {
-        order: 2;
-        flex: 1 1 100%;
+    /* Edit, Request Revision and Approve share one row: the words need the icons' room */
+    .to-review-page .project-review-card .card-actions :is(.btn-reject, .btn-approve) svg {
+        display: none;
     }
 
     /* Checkboxes: 44px hit area around a 24px box */
@@ -1415,6 +1505,10 @@
         border-radius: 8px;
     }
 
+    .to-review-page .review-card-header [type="checkbox"] {
+        margin: -6px -8px -6px -10px !important;
+    }
+
     /* Bulk bars carry inline styles */
     .to-review-page .bulk-actions-bar {
         flex-wrap: wrap !important;
@@ -1439,6 +1533,11 @@
         min-width: 0;
     }
 
+    /* "Approve All Certificates" is the long one */
+    .to-review-page .bulk-actions-bar > .btn-approve {
+        flex-grow: 1.6 !important;
+    }
+
     /* Per-kind trimming */
     .to-review-page .user-review-card .info-grid,
     .to-review-page .trade-meta-row,
@@ -1453,8 +1552,8 @@
     }
 
     .to-review-page .trade-binary-details {
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
     }
 
     .to-review-page .cert-preview-thumbnail {
@@ -1473,5 +1572,15 @@
 
     .to-review-page .review-tabs-pane:has(.tab-skeleton-wrapper) {
         display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .to-review-page .review-tabs-pane {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .to-review-page .review-tab-item:first-child {
+        grid-column: span 2;
     }
 }

@@ -108,6 +108,10 @@ header.guest-mode {
     transition: var(--transition-fast);
 }
 
+.header-page-title {
+    display: none;
+}
+
 .hamburger-toggle:hover {
     background: var(--bg-tertiary);
     color: var(--primary-dark);
@@ -1111,7 +1115,7 @@ footer {
     .site-header {
         flex-shrink: 0;
         width: 100%;
-        height: calc(57px + env(safe-area-inset-top));
+        height: calc(56px + env(safe-area-inset-top));
         padding-top: env(safe-area-inset-top);
         background: var(--bg-primary);
         border-bottom: 1px solid var(--border-subtle);
@@ -1127,10 +1131,29 @@ footer {
         display: flex;
         justify-content: flex-start;
         align-items: center;
-        height: 56px;
+        height: 100%;
         min-height: 0;
-        padding: 0 16px;
+        padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
         gap: 8px;
+    }
+
+    .site-header .header-page-title {
+        display: block;
+        /* Takes only what the balances leave, so they are cut last */
+        flex: 1 1 0;
+        min-width: 3rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: var(--font-heading);
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--text-primary);
+    }
+
+    /* The title takes the logo's place; the drawer still links home */
+    .site-header.has-page-title #logo-container {
+        display: none;
     }
 
     .site-header .hamburger-toggle {
@@ -1153,6 +1176,23 @@ footer {
 
     .site-header nav ul {
         gap: 4px;
+    }
+
+    .site-header .nav-stat-item,
+    .site-header .stat-content {
+        min-width: 0;
+    }
+
+    /* Packets are the short one, so a very long duck balance is cut first */
+    .site-header .nav-stat-item:has(> a.packets) {
+        flex-shrink: 0;
+    }
+
+    .site-header .stat-badge .stat-value {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
     }
 
     .site-header .logo-link {
@@ -1249,7 +1289,9 @@ footer {
         gap: 12px;
         width: 100%;
         min-height: 48px !important;
-        padding: 0 16px;
+        padding: 6px 16px;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
         text-align: left;
         text-decoration: none;
         font-size: var(--font-md);
@@ -1382,5 +1424,19 @@ footer {
     .ct-opt,
     .ct-sentmsg {
         display: none;
+    }
+}
+
+@media (max-width: 360px) {
+    .site-header .header-page-title {
+        font-size: 16px;
+    }
+
+    .site-header a.stat-badge {
+        padding: 0 6px;
+    }
+
+    .site-header .stat-badge .stat-value {
+        font-size: 13px;
     }
 }
