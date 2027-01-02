@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import ParentReportCard from './ParentReportCard';
@@ -170,6 +170,30 @@ describe('ParentReportCard Component', () => {
 
         expect(await screen.findByText('TinkerCAD 1')).toBeInTheDocument();
         expect(screen.queryByText(/You'll be able to see your child's activity here/i)).not.toBeInTheDocument();
+    });
+
+    it('opens a note from the Digital Notebook, steps through the notes and closes', async () => {
+        const notes = [1, 2, 3].map((id) => ({ id, url: `/uploads/note${id}.png` }));
+        serve({ report: { ...mockReport, notes } });
+        renderCard();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'View note 2' }));
+        const viewer = within(await screen.findByRole('dialog', { name: 'Note viewer' }));
+        const next = viewer.getByRole('button', { name: 'Next note' });
+        const previous = viewer.getByRole('button', { name: 'Previous note' });
+        expect(viewer.getByRole('status')).toHaveTextContent('Note 2 of 3');
+
+        fireEvent.click(next);
+        expect(viewer.getByRole('status')).toHaveTextContent('Note 3 of 3');
+        fireEvent.click(next);
+        expect(viewer.getByRole('status')).toHaveTextContent('Note 1 of 3');
+        fireEvent.click(previous);
+        expect(viewer.getByRole('status')).toHaveTextContent('Note 3 of 3');
+        fireEvent.click(previous);
+        expect(viewer.getByRole('status')).toHaveTextContent('Note 2 of 3');
+
+        fireEvent.click(viewer.getByRole('button', { name: 'Close slideshow' }));
+        expect(screen.queryByRole('dialog', { name: 'Note viewer' })).not.toBeInTheDocument();
     });
 
     describe('Tests section', () => {
