@@ -13,6 +13,7 @@ from application.utilities.db_helpers import (
     get_canonical_course_slug,
     log_user_removal,
     other_admin_exists,
+    remove_user_account,
     user_removal_refusal,
 )
 from application.utilities.helper_functions import to_utc_iso, utcnow_naive
@@ -97,13 +98,8 @@ def reject_user(user_id):
         return {"error": refusal}, 403
     username = user_obj.username
     role = user_obj.role
-    db.session.delete(user_obj)
-    db.session.commit()
+    remove_user_account(user_obj)
     log_user_removal("reject_user", user_id, username, role)
-    # An open socket would go on receiving the chat of their classes
-    from application.socket_events import disconnect_user_sockets
-
-    disconnect_user_sockets(user_id)
     return {"message": f"User {username} rejected and removed."}
 
 
@@ -371,13 +367,8 @@ def remove_user():
 
     try:
         user_id, role = user.id, user.role
-        db.session.delete(user)
-        db.session.commit()
+        remove_user_account(user)
         log_user_removal("remove_user", user_id, username, role)
-        # As in reject_user
-        from application.socket_events import disconnect_user_sockets
-
-        disconnect_user_sockets(user_id)
         return jsonify(success=True, message=f"User '{username}' removed successfully")
     except IntegrityError:
         db.session.rollback()

@@ -11,6 +11,7 @@ Every page of the app by route, with a screenshot where one exists. Who may open
 | `/signup` | Signed out | Register as a student or a parent (`?role=parent` preselects parent) | [desktop](screenshots/public_signup.png) · [mobile](screenshots/mobile/mobile_signup.png) |
 | `/forgot-password` | Signed out | Parents ask for a reset code by email; students are told to ask their teacher | [desktop](screenshots/public_forgot_password.png) · [mobile](screenshots/mobile/mobile_forgot_password.png) |
 | `/reset-password` | Signed out | Enter the emailed code and a new password | |
+| `/delete-account` | Anyone | A parent deletes their account with their sign-in and password | |
 | `/join-class` | Student | Join a classroom from a link (`?code=`); signed-out visitors log in first, parents are refused | |
 | `/chat` | Student | Real-time message feed with replies; an attached file goes to the admin Inbox | [desktop](screenshots/student_chat.png) · [mobile](screenshots/mobile/mobile_chat.png) |
 | `/profile`, `/profile/:slug` | Signed in; the `:slug` form is public | Profile showcase: About Me, levels, projects, course progress, certificates, badges, skills, activity graph and notebook | [desktop](screenshots/student_profile.png) · [mobile](screenshots/mobile/mobile_profile.png) |

@@ -162,6 +162,70 @@ def sync_cognito_user(email, cognito_sub):
     return user
 
 
+def password_tokens(client, email, password):
+    """The tokens Cognito gives for this password, or None when it asks for another step first
+    (a new password, an MFA code). Raises ClientError or BotoCoreError otherwise."""
+    auth_parameters = {"USERNAME": email, "PASSWORD": password}
+    secret_hash = get_secret_hash(email)
+    if secret_hash:
+        auth_parameters["SECRET_HASH"] = secret_hash
+
+    response = client.initiate_auth(
+        ClientId=current_app.config.get("COGNITO_CLIENT_ID"),
+        AuthFlow="USER_PASSWORD_AUTH",
+        AuthParameters=auth_parameters,
+    )
+    result = response.get("AuthenticationResult")
+    return result if result and "IdToken" in result else None
+
+
+class CognitoUnfinished(Exception):
+    """Cognito could not be asked, or would not do it."""
+
+
+def _unfinished(reason):
+    # An error's text may repeat what was sent, so only its code or type is logged
+    current_app.logger.warning("Cognito did not finish an account deletion: %s", reason)
+    return CognitoUnfinished()
+
+
+def prove_identity(email, password):
+    """Who ``password`` proves to be, without making or touching a local account.
+
+    Returns ``(claims, access_token)``, or None when Cognito does not accept the sign-in.
+    """
+    if not current_app.config.get("COGNITO_CLIENT_ID"):
+        raise _unfinished("Cognito is not configured")
+    try:
+        result = password_tokens(get_boto_client(), email, password)
+        if not result or "AccessToken" not in result:
+            return None
+        claims = get_unverified_claims(result["IdToken"])
+    except ClientError as e:
+        code = e.response["Error"].get("Code")
+        if code in _SIGN_IN_ERRORS:
+            return None
+        raise _unfinished(code) from None
+    except (BotoCoreError, ValueError) as e:
+        raise _unfinished(type(e).__name__) from None
+    if not claims.get("sub"):
+        raise _unfinished("an id token without a subject")
+    return claims, result["AccessToken"]
+
+
+def delete_identity(access_token):
+    """Removes the identity an access token belongs to, with its owner's own rights."""
+    try:
+        get_boto_client().delete_user(AccessToken=access_token)
+    except ClientError as e:
+        code = e.response["Error"].get("Code")
+        # Gone already: boto3 asks again by itself when an answer gets lost
+        if code != "UserNotFoundException":
+            raise _unfinished(code) from None
+    except BotoCoreError as e:
+        raise _unfinished(type(e).__name__) from None
+
+
 def _drop_devices_of(email):
     """Signs the devices of the accounts with this address out.
 
@@ -292,21 +356,9 @@ def login():
 
     client = get_boto_client()
 
-    auth_parameters = {"USERNAME": email, "PASSWORD": password}
-
-    secret_hash = get_secret_hash(email)
-    if secret_hash:
-        auth_parameters["SECRET_HASH"] = secret_hash
-
     try:
-        response = client.initiate_auth(
-            ClientId=client_id,
-            AuthFlow="USER_PASSWORD_AUTH",
-            AuthParameters=auth_parameters,
-        )
-
-        result = response.get("AuthenticationResult")
-        if not result or "IdToken" not in result:
+        result = password_tokens(client, email, password)
+        if not result:
             # A challenge (new password, MFA code) is not a finished sign-in
             return jsonify({"error": "This account needs another sign-in step that is not supported here."}), 401
         try:

@@ -17,6 +17,7 @@ import AdminLayout from './components/Layout/AdminLayout';
 const Login = React.lazy(() => import('./pages/Auth/Login'));
 const Signup = React.lazy(() => import('./pages/Auth/Signup'));
 const ForgotPassword = React.lazy(() => import('./pages/Auth/ForgotPassword'));
+const DeleteAccount = React.lazy(() => import('./pages/Auth/DeleteAccount'));
 const ResetPassword = React.lazy(() => import('./pages/Auth/ResetPassword'));
 const Landing = React.lazy(() => import('./pages/General/Landing'));
 const Chat = React.lazy(() => import('./pages/Chat/Chat'));
@@ -212,7 +213,8 @@ function App() {
     checkAuth();
   }, [checkAuth]);
 
-  if (isServerOffline) {
+  // The deletion page says so itself: Play links to it, so it has to stay readable
+  if (isServerOffline && !window.location.pathname.startsWith('/delete-account')) {
     return <ServerOffline />;
   }
 
@@ -291,6 +293,7 @@ function App() {
 
 
         <Route path="/" element={<Landing />} />
+        <Route path="/delete-account" element={<DeleteAccount />} />
 
         <Route element={<ProtectedLayout />}>
           <Route path="/chat" element={<Chat />} />

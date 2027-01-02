@@ -11,9 +11,9 @@ const UPLOAD_TIMEOUT_MS = 0;
 // Blob downloads (exports, certificates) are generated server side; matches the proxy's 300 s read timeout.
 const DOWNLOAD_TIMEOUT_MS = 300000;
 
-// Pages a signed-out user is meant to be on. A 401 there is expected (a failed login, say) and says
-// nothing about a session, so it must not touch the auth state.
-const GUEST_PATHS = ['/login', '/signup', '/forgot-password', '/reset-password', '/dev-login'];
+// Pages where a 401 is expected (a failed login or password check, say). It says nothing about the
+// session, so it must not touch the auth state.
+const GUEST_PATHS = ['/login', '/signup', '/forgot-password', '/reset-password', '/dev-login', '/delete-account'];
 const isGuestPath = (pathname) => GUEST_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 
 // Flask-WTF answers a missing, expired or mismatching CSRF token with werkzeug's stock 400 HTML page.

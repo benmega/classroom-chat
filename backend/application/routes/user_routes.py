@@ -869,15 +869,10 @@ def api_edit_profile_wallpaper():
             preserve_animation=True,
         )
 
-        old_wallpaper = user_obj.profile_wallpaper
-        # The shop accepts the name of any stored wallpaper, so another user may show this one
-        still_shown = User.query.filter(
-            User.id != user_obj.id, User.profile_wallpaper == old_wallpaper
-        ).first()
+        old_wallpaper = unshown_wallpaper(user_obj.profile_wallpaper, user_obj.id)
         user_obj.profile_wallpaper = filename
         db.session.commit()
-        if not still_shown:
-            delete_stored_image(wallpaper_dir, old_wallpaper)
+        delete_wallpaper_file(old_wallpaper)
 
         new_url = url_for("user.profile_wallpaper", filename=filename)
         return {
@@ -1145,6 +1140,19 @@ def _invalid_image_format_error():
 def delete_profile_picture_file(filename):
     """Removes a stored profile picture. The shared default picture and non-file names are left alone."""
     delete_stored_image(_upload_dir("profile_pictures"), filename, keep=("Default_pfp.jpg",))
+
+
+def unshown_wallpaper(filename, user_id):
+    """``filename`` if only ``user_id`` shows that wallpaper, else None: the shop accepts the
+    name of any stored one. Ask before their row lets go of it.
+    """
+    shown = User.query.filter(User.id != user_id, User.profile_wallpaper == filename).first()
+    return None if shown else filename
+
+
+def delete_wallpaper_file(filename):
+    """Removes a stored wallpaper."""
+    delete_stored_image(_upload_dir("profile_wallpapers"), filename)
 
 
 def handle_profile_picture_upload(user_obj):

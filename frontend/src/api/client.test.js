@@ -67,7 +67,7 @@ describe('api client', () => {
   });
 
   // The sign-in pages expect 401s (a wrong password, say), so they must never wipe the auth state
-  it.each(['/login', '/signup', '/forgot-password', '/reset-password', '/dev-login', '/login/'])(
+  it.each(['/login', '/signup', '/forgot-password', '/reset-password', '/dev-login', '/delete-account', '/login/'])(
     'leaves the auth state alone on %s',
     async (path) => {
       window.history.pushState({}, '', path);
