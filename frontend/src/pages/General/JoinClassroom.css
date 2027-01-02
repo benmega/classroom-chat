@@ -206,6 +206,7 @@
     .join-code-input::placeholder {
         letter-spacing: normal;
         font-size: 0.9rem;
+        text-transform: none;
     }
 
     .join-classroom-prominent {

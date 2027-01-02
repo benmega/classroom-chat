@@ -16,6 +16,7 @@ import ParentNavRail from './ParentNavRail';
 import DesktopNavRail from './DesktopNavRail';
 import MobileSidebar from './MobileSidebar';
 import { MAIN_CONTENT_ID, MOBILE_SIDEBAR_ID } from './layoutIds';
+import { pageTitleFor } from './pageTitle';
 
 // Hooks
 import { useLayout } from '../../hooks/useLayout';
@@ -37,6 +38,7 @@ const Layout = ({ children }) => {
     const isObserver = user?.role === 'observer';
     const isViewer = isParent || isObserver;
     const [isContactModalOpen, setIsContactModalOpen] = useState(false);
+    const pageTitle = isAuthenticated && user ? pageTitleFor(location.pathname) : null;
 
     // <main> is remounted for every path (key below), so a route change would leave a keyboard or screen reader
     // user on a link that no longer exists. Move focus to the new page instead, but not on the first render,
@@ -65,7 +67,7 @@ const Layout = ({ children }) => {
             )}
 
             <div className="main-layout-content">
-                <header className={`site-header ${!isAuthenticated || isGuestPage ? 'guest-mode' : ''}`}>
+                <header className={`site-header ${!isAuthenticated || isGuestPage ? 'guest-mode' : ''}${pageTitle ? ' has-page-title' : ''}`}>
                     <div className="header-content">
                         {isAuthenticated && user && (
                             <button 
@@ -78,6 +80,8 @@ const Layout = ({ children }) => {
                                 <Menu size={24} />
                             </button>
                         )}
+                        {/* Phones only; the pages have their own headings and document titles */}
+                        {pageTitle && <span className="header-page-title" aria-hidden="true">{pageTitle}</span>}
                         <div id="logo-container" className="header-logo-wrap">
                             <Link to={isObserver ? "/observer/dashboard" : isParent ? "/parent/dashboard" : "/chat"} className="logo-link">
                                 <div className="logo-icon-wrapper">

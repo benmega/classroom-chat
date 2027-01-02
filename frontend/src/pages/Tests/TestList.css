@@ -103,6 +103,23 @@
         white-space: nowrap;
     }
 
+    .tests-row {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 0.75rem;
+    }
+
+    .tests-row-action {
+        width: 100%;
+        margin-top: auto;
+        justify-content: center;
+    }
+
+    .tests-row-meta {
+        margin-top: 0.25rem;
+    }
+
     .tests-row-desc {
         display: none;
     }
@@ -117,6 +134,8 @@
         justify-content: center;
         min-width: 44px;
         min-height: 44px;
+        /* The tap area overlaps the space around it instead of stretching the card */
+        margin-block: -0.625rem;
     }
 
     .tests-loading > * {
@@ -124,14 +143,9 @@
     }
 }
 
-@media (max-width: 520px) {
-
-    .tests-row {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .tests-row-action {
-        width: 100%;
+@media (min-width: 640px) and (max-width: 800px) {
+    .tests-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

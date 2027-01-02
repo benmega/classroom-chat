@@ -679,12 +679,14 @@ button:disabled {
 
   .cd-title {
     flex-shrink: 0;
+    overflow-wrap: anywhere;
     font-size: var(--font-xl) !important;
     margin-bottom: 8px !important;
   }
 
   .cd-message {
     min-height: 0;
+    overflow-wrap: anywhere;
     overflow-y: auto;
     font-size: var(--font-md) !important;
     margin-bottom: 16px !important;

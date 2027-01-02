@@ -405,6 +405,18 @@
 
     .admin-tests-btn {
         min-height: 44px;
+        justify-content: center;
+    }
+
+    /* Test across, then status and CSV */
+    .admin-tests-filters {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        width: 100%;
+    }
+
+    .admin-tests-filters .admin-tests-select:first-child {
+        grid-column: 1 / -1;
     }
 
     .admin-tests-icon-btn {
@@ -446,11 +458,34 @@
         border: 0;
     }
 
+    /* One card a row; two across where there is room (tablet portrait) */
+    .admin-tests-table tbody {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+        align-items: start;
+        gap: 8px;
+    }
+
+    .admin-tests-table tbody tr {
+        min-width: 0;
+        margin-bottom: 0;
+    }
+
+    .admin-tests-table .admin-tests-empty {
+        grid-column: 1 / -1;
+    }
+
+    /* Title and classes across; then Submitted | Avg, Active | Answers, Retakes | Time limit */
     .admin-tests-table[aria-label="Tests"] tbody tr {
         display: grid;
-        grid-template-columns: repeat(3, minmax(max-content, 1fr));
-        gap: 0.5rem;
-        align-items: start;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-auto-flow: row dense;
+        gap: 8px 12px;
+        align-items: center;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td {
+        min-width: 0;
     }
 
     .admin-tests-table[aria-label="Tests"] td:nth-child(2) {
@@ -464,33 +499,39 @@
 
     .admin-tests-table[aria-label="Tests"] td:nth-child(1) {
         font-weight: 700;
+        overflow-wrap: anywhere;
     }
 
-    .admin-tests-table[aria-label="Tests"] td:nth-child(3) {
-        grid-column: 1;
-        grid-row: 3;
-    }
-
-    .admin-tests-table[aria-label="Tests"] td:nth-child(4) {
-        grid-column: 2;
-        grid-row: 3;
-    }
-
-    .admin-tests-table[aria-label="Tests"] td:nth-child(9) {
-        grid-column: 1 / -1;
-        grid-row: 4;
+    .admin-tests-table[aria-label="Tests"] td[data-label]:nth-child(3),
+    .admin-tests-table[aria-label="Tests"] td[data-label]:nth-child(4) {
         flex-direction: row;
-        align-items: center;
-        gap: 0.75rem;
-    }
-
-    .admin-tests-table[aria-label="Tests"] td:nth-child(9) .admin-tests-input {
-        flex: 1;
-        width: auto;
+        align-items: baseline;
+        gap: 6px;
     }
 
     .admin-tests-table[aria-label="Tests"] td:nth-child(n + 6):nth-child(-n + 8) {
-        grid-row: 5;
+        flex-direction: row-reverse;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 0;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(n + 6):nth-child(-n + 8) .admin-tests-check {
+        margin-left: -8px;
+        margin-right: -4px;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(9) {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+    }
+
+    .admin-tests-table[aria-label="Tests"] td:nth-child(9) .admin-tests-input {
+        flex: 1 1 3rem;
+        width: 0;
+        min-width: 3rem;
     }
 
     .admin-tests-table td[data-label] {
@@ -606,20 +647,16 @@
         justify-content: flex-start;
     }
 
-    .admin-tests-filters {
-        width: 100%;
-    }
-
     .admin-tests-select {
-        flex: 1 1 100%;
+        width: 100%;
         min-width: 0;
         max-width: 100%;
         min-height: 44px;
     }
 
     .admin-tests-assign-classes {
-        grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-        gap: 0 0.75rem;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+        gap: 4px 0.75rem;
         max-height: none;
         overflow: visible;
     }
@@ -629,6 +666,7 @@
     }
 
     .admin-tests-assign-option .admin-tests-check {
+        flex: none;
         width: 1.5rem;
         height: 1.5rem;
     }

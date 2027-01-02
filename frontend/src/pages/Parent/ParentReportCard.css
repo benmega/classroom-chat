@@ -353,35 +353,6 @@
         margin-bottom: 12px;
         border-radius: var(--radius-sm);
     }
-
-    .report-card-page .projects-grid {
-        gap: 10px;
-        padding-bottom: 10px;
-        margin-left: -12px;
-        margin-right: -12px;
-        padding-left: 12px;
-        padding-right: 12px;
-    }
-
-    .report-card-page .project-card {
-        flex: 0 0 63%;
-        padding: 10px;
-    }
-
-    .report-card-page .project-thumb {
-        height: 110px;
-        margin-bottom: 10px;
-    }
-
-    .report-card-page .project-content h3 {
-        font-size: 0.9rem;
-        margin-bottom: 4px;
-    }
-
-    .report-card-page .project-content p {
-        font-size: 0.75rem;
-        line-height: 1.3;
-    }
 }
 
 /* Make Achievements 25% shorter (from 400px to 300px) */
@@ -658,33 +629,31 @@ a.report-tests-row:hover .report-tests-title {
     text-align: right;
 }
 
-@media (max-width: 640px) {
-    .report-tests-row {
-        grid-template-columns: 1fr auto auto;
-    }
-
-    .report-tests-date {
-        grid-column: 1 / -1;
-        grid-row: 2;
-    }
-}
-
 @media (max-width: 800px) {
     .report-card-page {
         padding: 0;
     }
 
     .report-card-page .report-header {
-        margin: 0 0 1rem;
-        padding: 0.75rem;
+        margin: 0 0 0.75rem;
+        padding: 0.5rem 0.75rem;
     }
 
-    .report-card-page .report-header-inner {
-        gap: 0.75rem !important;
+    .report-card-page .report-header-inner,
+    .report-card-page .report-student-info {
+        gap: 0.5rem !important;
+    }
+
+    .report-card-page .report-student-avatar,
+    .report-card-page .report-student-avatar-placeholder {
+        width: 2.5rem;
+        height: 2.5rem;
+        flex-shrink: 0;
     }
 
     .report-card-page .report-student-name {
-        font-size: var(--font-xl);
+        font-size: var(--font-md);
+        overflow-wrap: anywhere;
     }
 
     .report-card-page .report-student-id {
@@ -711,8 +680,34 @@ a.report-tests-row:hover .report-tests-title {
     }
 
     .report-card-page .report-dashboard-grid .dashboard-panel {
-        padding: 1rem;
+        padding: 0.875rem;
         margin-bottom: 0;
+    }
+
+    .report-card-page .panel-header {
+        margin-bottom: 0.75rem;
+        padding-bottom: 0.5rem;
+    }
+
+    .report-card-page .panel-header h2,
+    .report-card-page .report-fold > summary h2 {
+        font-size: var(--font-lg);
+    }
+
+    .report-card-page .progress-list {
+        gap: 0.75rem;
+    }
+
+    .report-card-page .progress-item {
+        margin: 0;
+    }
+
+    .report-card-page .column-left .mt-md {
+        margin-top: 0.25rem;
+    }
+
+    .report-card-page .prog-label {
+        margin-bottom: 0.25rem;
     }
 
     .report-card-page .report-dashboard-grid .column-left > .dashboard-panel,
@@ -765,7 +760,6 @@ a.report-tests-row:hover .report-tests-title {
         align-items: center;
         gap: 0.5rem;
         margin: 0;
-        font-size: 1.2rem;
     }
 
     .report-card-page .report-fold > summary::after {
@@ -822,25 +816,53 @@ a.report-tests-row:hover .report-tests-title {
         font-size: var(--font-xs);
     }
 
+    /* One swipeable row: the next card peeks in to show there is more */
     .report-card-page .projects-grid {
-        flex-direction: column;
-        overflow: visible;
-        margin: 0;
-        padding: 0;
-        gap: 0.75rem;
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        gap: 0.625rem;
+        margin: 0 -0.875rem;
+        padding: 0 0.875rem 0.5rem;
+        scroll-padding-inline: 0.875rem;
     }
 
     .report-card-page .project-card {
-        flex: none;
-        width: 100%;
+        flex: 0 0 min(68%, 17rem);
+        min-width: 0;
+        padding: 0.625rem;
+        scroll-snap-align: start;
     }
 
     .report-card-page .project-thumb {
-        height: 8rem;
+        height: 7rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .report-card-page .project-content {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
     }
 
     .report-card-page .project-content h3 {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        margin: 0 0 0.5rem;
         font-size: var(--font-sm);
+    }
+
+    .report-card-page .in-progress-badge,
+    .report-card-page .rejected-badge,
+    .report-card-page .project-file-chip {
+        font-size: var(--font-xs);
+    }
+
+    .report-card-page .project-footer {
+        margin-top: auto;
     }
 
     .report-card-page .project-content .card-teacher-feedback,
@@ -853,11 +875,20 @@ a.report-tests-row:hover .report-tests-title {
     }
 
     .report-card-page .note-item {
-        flex-basis: 42%;
+        flex-basis: min(42%, 12rem);
     }
 
     .report-card-page .event-label {
         white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .report-card-page .event-time {
+        font-size: var(--font-xs);
+    }
+
+    .report-card-page .event-item {
+        padding: 0.5rem 0;
     }
 
     .report-card-page .event-icon {
@@ -883,6 +914,10 @@ a.report-tests-row:hover .report-tests-title {
         height: auto;
         min-height: 60dvh;
         padding: 1rem;
+    }
+
+    .report-card-page .report-error h2 {
+        font-size: var(--font-xl);
     }
 
     .report-card-page .report-error > div:last-child {
@@ -924,14 +959,38 @@ a.report-tests-row:hover .report-tests-title {
         order: 7;
     }
 
-    .report-card-page .report-sec-graph .contribution-container {
+    /* Right-to-left so the graph opens on the newest week; the fade says older weeks are to the left */
+    .report-card-page .report-sec-graph .contribution-graph > .contribution-container {
         direction: rtl;
+        mask-image: linear-gradient(to right, transparent, var(--text-primary) 24px);
     }
 
     .report-card-page .report-sec-graph .graph-header,
     .report-card-page .report-sec-graph .graph-grid,
     .report-card-page .report-sec-graph .graph-footer {
         direction: ltr;
+    }
+
+    .report-card-page .report-sec-graph .graph-header,
+    .report-card-page .report-sec-graph .graph-grid {
+        width: max-content;
+    }
+
+    .report-card-page .report-sec-graph .graph-header {
+        margin-left: 0;
+    }
+
+    .report-card-page .report-sec-graph .weekday-labels {
+        display: none;
+    }
+
+    .report-card-page .report-sec-graph .graph-cell.level-0 {
+        background: var(--border-subtle);
+    }
+
+    .report-card-page .report-sec-graph .month-label,
+    .report-card-page .report-sec-graph .graph-footer {
+        font-size: var(--font-xs);
     }
 
     .report-card-page .report-fold-count {
@@ -945,8 +1004,11 @@ a.report-tests-row:hover .report-tests-title {
         margin-left: 0.5rem;
     }
 
+    /* Title and date on the left, score over percent on the right */
     .report-card-page .report-tests-row {
-        grid-template-columns: minmax(0, 1fr) 6rem 3rem;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.125rem 0.75rem;
+        padding: 0.5rem 0;
     }
 
     .report-card-page .report-tests-title {
@@ -955,19 +1017,21 @@ a.report-tests-row:hover .report-tests-title {
     }
 
     .report-card-page .report-tests-date {
-        grid-column: 1 / -1;
+        grid-column: 1;
         grid-row: 2;
     }
 
     .report-card-page .report-tests-score {
         grid-column: 2;
         grid-row: 1;
-        text-align: right;
+    }
+
+    .report-card-page .report-tests-score:last-child {
+        grid-row: 1 / span 2;
     }
 
     .report-card-page .report-tests-percent {
-        grid-column: 3;
-        grid-row: 1;
-        text-align: right;
+        grid-column: 2;
+        grid-row: 2;
     }
 }

@@ -21,19 +21,19 @@ const LandingMobile = () => {
                         <h2 className="animate-fade-in landing-mobile-title">
                             Ready to <span className="text-primary-color">level up</span> your coding?
                         </h2>
-                        <p className="hero-subtitle animate-fade-in" style={{ animationDelay: '0.1s', fontSize: '1.1rem', margin: '0 auto' }}>
+                        <p className="hero-subtitle animate-fade-in" style={{ animationDelay: '0.1s' }}>
                             A space for students to build projects and parents to track progress.
                         </p>
                         
-                        <div className="hero-visual animate-float" style={{ margin: '1rem 0' }}>
+                        <div className="hero-visual animate-float">
                             <LandingSlideshow style={{ width: '100%', maxWidth: '100%', borderRadius: '16px' }} />
                         </div>
 
-                        <div className="hero-cta animate-fade-in" style={{ animationDelay: '0.2s', display: 'flex', flexDirection: 'row', justifyContent: 'center', gap: '1rem', width: '100%', maxWidth: '360px' }}>
-                            <button onClick={() => navigate('/signup')} className="btn-premium btn-premium-lg" style={{ flex: 1, padding: '0.8rem' }}>
+                        <div className="hero-cta landing-mobile-actions animate-fade-in" style={{ animationDelay: '0.2s' }}>
+                            <button onClick={() => navigate('/signup')} className="btn-premium btn-premium-lg">
                                 I'm New
                             </button>
-                            <button onClick={() => navigate('/login')} className="btn-premium btn-premium-lg" style={{ flex: 1, padding: '0.8rem' }}>
+                            <button onClick={() => navigate('/login')} className="btn-secondary btn-secondary-lg">
                                 I'm Back
                             </button>
                         </div>

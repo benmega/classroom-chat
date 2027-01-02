@@ -127,7 +127,8 @@ const AdminLayout = ({ children }) => {
     ];
 
     const isItemActive = (item) => {
-        if (item.end) return location.pathname === item.path;
+        // /admin lands on /admin/dashboard; only the phone drawer marks Dashboard there, desktop is unchanged
+        if (item.end) return location.pathname === item.path || (isDrawer && location.pathname === `${item.path}/dashboard`);
         return item.path !== '/admin' && location.pathname.startsWith(item.path);
     };
 
@@ -257,6 +258,10 @@ const AdminLayout = ({ children }) => {
                 >
                     <Menu size={24} />
                 </button>
+                <Link className="admin-top-brand" to="/admin">
+                    <img src="/images/logo.png" alt="" />
+                    <span>Admin HQ</span>
+                </Link>
             </div>
 
             {/* Main Content Area */}

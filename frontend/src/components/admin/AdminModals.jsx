@@ -506,6 +506,17 @@ export const BulkConnectionCardsModal = ({ isOpen, onClose, classroomCards = [],
                     color: var(--text-primary);
                 }
 
+                /* Phones: the modal body is the only scroller, and names keep whole words */
+                @media screen and (max-width: 800px) {
+                    .bulk-cards-print-container {
+                        max-height: none;
+                    }
+                    .card-student-name {
+                        word-break: normal;
+                        overflow-wrap: anywhere;
+                    }
+                }
+
                 /* Printing Overrides */
                 @media print {
                     /* Reset all fixed positions and restricted heights on ancestors to allow pagination */

@@ -10,6 +10,7 @@ const MultiSelectDropdown = ({
   defaultLabel, 
   icon: Icon, 
   disabled,
+  compact = false, // icon and count only, the name stays in aria-label
   placement = 'auto' // 'auto' | 'top' | 'bottom'
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -105,7 +106,7 @@ const MultiSelectDropdown = ({
     <div className={`multiselect-dropdown ${disabled ? 'disabled' : ''}`} ref={dropdownRef}>
       <button 
         type="button" 
-        className={`multiselect-trigger ${isOpen ? 'active' : ''}`}
+        className={`multiselect-trigger ${isOpen ? 'active' : ''}${compact ? ' compact' : ''}`}
         onClick={() => !disabled && setIsOpen(!isOpen)}
         disabled={disabled}
         ref={triggerRef}
@@ -114,8 +115,14 @@ const MultiSelectDropdown = ({
         aria-expanded={isOpen}
       >
         {Icon && <Icon size={16} />}
-        <span className="multiselect-label">{label}</span>
-        <ChevronDown size={16} className="chevron" />
+        {compact ? (
+          selectedValues.length > 0 && <span>{selectedValues.length}</span>
+        ) : (
+          <>
+            <span className="multiselect-label">{label}</span>
+            <ChevronDown size={16} className="chevron" />
+          </>
+        )}
       </button>
 
       {isOpen && !disabled && (

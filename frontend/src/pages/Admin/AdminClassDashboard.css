@@ -809,12 +809,6 @@
         min-height: 48px; /* WCAG touch target */
     }
 
-    /* Stream chat height adjusted for mobile */
-    .stream-chat-wrapper {
-        height: calc(100dvh - 220px);
-        min-height: 300px;
-    }
-
     /* Join code bar: stack on mobile */
     .roster-join-code-bar {
         flex-direction: column;
@@ -1071,7 +1065,7 @@
 
     .admin-class-dashboard .admin-sandbox-toolbar {
         padding: 0;
-        margin-bottom: 12px;
+        margin-bottom: 4px;
         border: 0;
         background: none;
         box-shadow: none;
@@ -1080,11 +1074,6 @@
     .admin-class-dashboard .btn-sandbox-enable,
     .admin-class-dashboard .btn-sandbox-end {
         min-height: 44px;
-        font-size: var(--font-sm);
-    }
-
-    .admin-class-dashboard .stream-chat-wrapper {
-        height: calc(100dvh - 440px);
     }
 
     .admin-class-dashboard .language-toggles {
@@ -1119,14 +1108,13 @@
 
 @media (max-width: 640px) {
     .admin-class-dashboard .classroom-banner {
-        gap: 12px;
-        padding: 16px;
-        margin-bottom: 12px;
+        gap: 8px;
+        padding: 12px;
         background: linear-gradient(135deg, var(--primary-accessible) 0%, var(--secondary-color) 100%);
     }
 
     .admin-class-dashboard .banner-content h1 {
-        font-size: var(--font-xl);
+        font-size: 1.0625rem;
         color: var(--text-on-primary);
     }
 
@@ -1150,17 +1138,103 @@
     }
 
     .admin-class-dashboard .banner-actions .secondary-btn {
-        flex: 1 1 0;
+        flex: 1 1 11rem;
         min-width: 0;
         min-height: 44px;
-        font-size: var(--font-sm);
+        padding: 0 8px;
+        font-size: clamp(var(--font-xs), 3.5vw, var(--font-sm));
     }
 }
 
 @media (max-width: 800px) {
+    /* Stream tab: the chat takes whatever is left of the screen, edge to edge, so the composer sits at the bottom */
+    .admin-class-dashboard:has(.stream-pane) {
+        display: flex;
+        flex: 1 0 auto;
+        flex-direction: column;
+        margin-bottom: -16px;
+    }
+
+    .admin-class-dashboard:has(.stream-pane) .tab-content,
+    .admin-class-dashboard .stream-pane {
+        display: flex;
+        flex: 1 0 auto;
+        flex-direction: column;
+    }
+
     .admin-class-dashboard .stream-chat-wrapper {
-        height: max(85dvh, 28rem);
-        min-height: 0;
+        flex: 1 1 0;
+        height: auto;
+        min-height: 20rem;
+        width: auto;
+        margin: 0 -16px;
+    }
+
+    .admin-class-dashboard .stream-chat-wrapper .feed-main {
+        border-left: 0;
+        border-right: 0;
+    }
+
+    .admin-class-dashboard .classroom-tabs {
+        flex: none;
+        margin-bottom: 0;
+    }
+
+    .admin-class-dashboard .classroom-tabs + .tab-content .tab-pane:not(.stream-pane) {
+        padding-top: 12px;
+    }
+
+    .admin-class-dashboard .classroom-banner {
+        margin-bottom: 8px;
+    }
+
+    .admin-class-dashboard .banner-content {
+        min-width: 0;
+    }
+
+    .admin-class-dashboard .banner-content h1 {
+        font-size: var(--font-xl);
+        overflow-wrap: anywhere;
+    }
+
+    .admin-class-dashboard .banner-actions .secondary-btn {
+        white-space: nowrap;
+    }
+
+    .admin-class-dashboard .btn-sandbox-enable,
+    .admin-class-dashboard .btn-sandbox-end,
+    .admin-class-dashboard .btn-sandbox-rewards {
+        padding: 0 8px;
+        font-size: clamp(var(--font-xs), 3.4vw, var(--font-sm));
+    }
+
+    .admin-class-dashboard .student-info,
+    .admin-class-dashboard .student-names {
+        min-width: 0;
+    }
+
+    .admin-class-dashboard .student-names .name,
+    .admin-class-dashboard .student-names .handle {
+        overflow-wrap: anywhere;
+    }
+
+    .admin-class-dashboard .roster-item {
+        gap: 8px;
+        padding: 8px 10px;
+    }
+
+    .admin-class-dashboard .name-edit-container {
+        width: 100%;
+    }
+
+    .admin-class-dashboard .name-edit-container input {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .admin-class-dashboard .name-edit-container button {
+        flex: none;
+        color: var(--text-on-primary);
     }
 
     .admin-class-dashboard .banner-content .btn-icon-only {
@@ -1173,6 +1247,8 @@
     }
 
     .admin-class-dashboard .unenroll-btn {
+        flex: none;
+        width: auto;
         padding: 0 12px;
         border: 1px solid var(--error-color);
         border-radius: 8px;
@@ -1187,5 +1263,17 @@
         border: 0;
         background: transparent;
         box-shadow: none;
+    }
+}
+
+@media (min-width: 641px) and (max-width: 800px) {
+    .admin-class-dashboard .classroom-banner {
+        align-items: center;
+        gap: 16px;
+    }
+
+    .admin-class-dashboard .roster-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

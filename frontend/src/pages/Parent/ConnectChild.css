@@ -70,13 +70,23 @@
 
 @media (max-width: 800px) {
     .connect-child-page {
+        /* Fills what the header leaves, so the card sits in the middle of it */
+        flex: 1 0 auto;
         min-height: 0;
         padding: 0;
-        align-items: flex-start;
     }
 
     .connect-child-card {
         padding: 1.5rem 1rem;
+    }
+
+    .connect-child-card h2 {
+        margin: 0.75rem 0 0.25rem;
+        font-size: var(--font-xl);
+    }
+
+    .connect-child-card p {
+        margin-bottom: 1rem;
     }
 
     .connect-child-card .btn-primary {
@@ -93,6 +103,7 @@
 
 @media (max-width: 800px) {
     .connect-child-page.join-class-page {
+        min-height: 100dvh;
         padding: 1rem;
     }
 }

@@ -77,9 +77,39 @@
 }
 
 @media (max-width: 800px) {
+    /* No entrance animation: a transform would re-anchor the Add button mid-way */
+    .admin-library-page,
+    .library-content-container > div {
+        animation: none;
+    }
+
     .admin-library-page {
-        gap: 1rem;
+        position: relative;
+        gap: 12px;
         padding-bottom: 0;
+    }
+
+    .admin-library-page > .page-header {
+        min-height: 44px;
+        margin-bottom: 0;
+    }
+
+    /* A lone Add button sits beside the title as an icon square; its label stays as the accessible name */
+    .library-content-container > div > .d-flex.justify-end:has(> .primary-btn:only-child) {
+        margin: 0;
+    }
+
+    .library-content-container > div > .d-flex.justify-end > .primary-btn:only-child {
+        position: absolute;
+        top: 0;
+        right: 0;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        gap: 0;
+        font-size: 0;
+        background: var(--primary-accessible);
     }
 
     .library-tabs-container {

@@ -460,21 +460,49 @@
         border: 2px solid var(--bg-primary);
     }
     .profile-username {
-        font-size: 1.75rem;
+        font-size: clamp(1.25rem, 6.5vw, 1.75rem);
         overflow-wrap: anywhere;
     }
     .profile-subtitle {
         display: none;
     }
+    /* Two panels side by side once there is room for them, as on a tablet held upright */
+    .settings-layout {
+        grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+        gap: 12px;
+    }
+    :where(.edit-profile-page) .settings-form {
+        gap: 12px;
+    }
     .settings-panel {
-        padding: 1rem;
-        gap: 1rem;
+        padding: 14px;
+        gap: 12px;
+        border-radius: var(--radius-lg);
+    }
+    .panel-title {
+        font-size: var(--font-lg);
+    }
+    /* A label sits close to its own field and further from the one above */
+    .profile-info-fields-container,
+    .nickname-container,
+    .security-fields-row {
+        gap: 14px;
+    }
+    .edit-profile-page .form-group {
+        gap: 4px;
+        margin: 0;
+    }
+    .edit-profile-page .form-group label {
+        margin: 0;
     }
     :where(.edit-profile-page) .form-control {
         min-height: 44px;
     }
+    /* Grows with the text; where it cannot, the box holds a whole number of lines */
     .edit-profile-page .about-me-textarea {
-        min-height: 100px;
+        field-sizing: content;
+        min-height: calc(7lh + 1.5rem + 3px);
+        line-height: 1.5;
     }
     .about-me-container-wrapper {
         padding: 0;
@@ -509,12 +537,13 @@
         box-shadow: none;
         background: transparent;
     }
+    /* Out into the shell's padding, so the bar spans the screen and nothing shows under it */
     .settings-footer-actions {
         position: sticky;
-        bottom: 0;
+        bottom: -16px;
         z-index: 5;
-        margin: 0 0 calc(-1 * max(16px, env(safe-area-inset-bottom)));
-        padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+        margin: 0 -16px calc(-1 * max(16px, env(safe-area-inset-bottom)));
+        padding: 8px 16px max(8px, env(safe-area-inset-bottom));
         gap: 0.5rem;
         background: var(--bg-primary);
         border-top: 1px solid var(--border-subtle);

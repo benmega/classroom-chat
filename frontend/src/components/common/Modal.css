@@ -269,7 +269,9 @@
     }
 
     .modal-header h3 {
+        min-width: 0;
         font-size: var(--font-xl);
+        overflow-wrap: anywhere;
     }
 
     .close-btn {
@@ -290,6 +292,7 @@
 
     .modal-body {
         padding: 16px;
+        overflow-wrap: anywhere;
         overscroll-behavior: contain;
     }
 
@@ -300,5 +303,17 @@
         background: var(--bg-primary);
         box-shadow: 0 16px 0 var(--bg-primary);
         z-index: 1;
+    }
+
+    /* Cancel and submit share one row */
+    .admin-modal-form .modal-actions > button {
+        flex: 1 1 auto;
+        width: auto;
+        min-height: 48px;
+        font-size: var(--font-md);
+        white-space: nowrap;
+        margin: 0;
+        padding: 0 12px;
+        justify-content: center;
     }
 }

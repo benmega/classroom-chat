@@ -344,7 +344,7 @@
     }
 
     .submit-challenge-popover {
-        padding: 0.75rem 4.25rem 0.75rem 0.75rem;
+        padding: 6px calc(4.25rem - 6px) 6px 6px;
         background: var(--surface-primary);
         border: 1px solid var(--border-subtle);
         border-radius: var(--radius-lg);
@@ -353,6 +353,11 @@
 
     .submit-challenge-popover .form-card {
         background: transparent;
+        /* This box scrolls, so it needs room for the focused field's ring */
+        padding: 6px;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
         max-height: calc(100dvh - 14rem);
         overflow-y: auto;
     }
@@ -375,7 +380,7 @@
 
     .submit-helper-name {
         max-width: 100%;
-        font-size: 0.65rem;
+        font-size: var(--font-xs);
     }
 
     .submit-cert-note,
