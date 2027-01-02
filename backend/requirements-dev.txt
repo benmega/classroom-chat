@@ -3,7 +3,7 @@
 # Not installed in production; deploy.sh only installs requirements.txt.
 -r requirements.txt
 pytest==8.3.1
-pytest-cov==5.0.0
+pytest-cov==7.1.0
 # ruff and mypy, pinned (lint.yml installs that file by itself).
 -r requirements-lint.txt
 factory_boy==3.3.3
