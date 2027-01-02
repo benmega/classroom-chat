@@ -9,7 +9,7 @@ A signed-out visitor to a guarded route is sent to `/login` and returns after si
 
 | Access | Paths |
 | :--- | :--- |
-| Public | `/`, `/profile/:slug`, `/parent/connect` |
+| Public | `/`, `/profile/:slug`, `/parent/connect`, `/delete-account` |
 | Signed-out only (a signed-in user is redirected away) | `/login`, `/signup`, `/forgot-password`, `/reset-password` |
 | Vite dev server only | `/dev-login` |
 | Student (any signed-in user; a parent is redirected to `/parent/dashboard` except on `/profile`, `/settings` and `/join-class`) | `/chat`, `/profile`, `/settings`, `/course-progress/:slug`, `/course-progress/:slug/breakdown`, `/project-info/:projectId`, `/achievements`, `/bit-shift`, `/shop`, `/activity`, `/project/new`, `/project/edit/:projectId`, `/tests`, `/tests/:slug`, `/tests/results/:attemptId` |

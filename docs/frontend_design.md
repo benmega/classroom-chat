@@ -27,7 +27,7 @@ frontend/src/
 
 ## Routing
 
-`App.jsx` declares every route. Page components are `React.lazy`, except `AccessDenied`, `ServerOffline` and `DevLogin`. The routes sit inside one `Suspense` and a `RouteAwareBoundary` that resets its error screen on navigation. While `isServerOffline` is set, `App` renders `ServerOffline` in place of the router. The route list and who may open each route are in [route_map.md](route_map.md).
+`App.jsx` declares every route. Page components are `React.lazy`, except `AccessDenied`, `ServerOffline` and `DevLogin`. The routes sit inside one `Suspense` and a `RouteAwareBoundary` that resets its error screen on navigation. While `isServerOffline` is set, `App` renders `ServerOffline` in place of the router, except on `/delete-account`, which stays readable and says so itself. The route list and who may open each route are in [route_map.md](route_map.md).
 
 - `ProtectedRoute` waits for the first auth check (`isLoading`), sends signed-out visitors to `/login` with `replace` and `state.from` (the page they asked for; omitted right after a deliberate sign-out), shows `AccessDenied` for `adminOnly` routes, and redirects parents and observers away from student pages.
 - `ProtectedLayout` and `PublicLayout` are layout routes: guard and page chrome (`Layout`) are declared once and pages render into `<Outlet />`. The guard sits outside the layout so chrome is never drawn for someone being sent to `/login`.
@@ -53,7 +53,7 @@ frontend/src/
 - Base URL from `VITE_API_URL` (`utils/apiUrl.js`), `withCredentials: true` for the session cookie.
 - Calls send the `csrf_token_v2` cookie back as `X-CSRFToken`.
 - Timeout 30 s. FormData uploads get none and blob downloads 300 s, unless the call site sets its own.
-- A 401 outside the sign-in pages clears the session. A CSRF failure shows a "session expired" toast and calls `refreshUser()`. Both import `useAuthStore` dynamically to avoid a circular import.
+- A 401 outside the sign-in pages and `/delete-account` clears the session. A CSRF failure shows a "session expired" toast and calls `refreshUser()`. Both import `useAuthStore` dynamically to avoid a circular import.
 
 ## Real-time chat
 

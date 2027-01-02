@@ -7,11 +7,13 @@ Summary: Database helper functions for users, messages, and conversations.
 import logging
 
 from application.models.banned_words import BannedWords
+from application.models.challenge_log import ChallengeLog
 from application.models.course import Course
 from application.models.message import Message
 from application.models.user import DEFAULT_CHAT_FONT_COLOR, User, db
+from application.utilities.helper_functions import get_s3_client
 from flask import abort, session
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 logger = logging.getLogger(__name__)
@@ -197,6 +199,61 @@ def log_user_removal(via, user_id, username, role):
         role,
         session.get("user"),
     )
+
+
+def log_own_removal(user_id):
+    """Record that an owner deleted their account. Only the number: who they were is gone."""
+    logger.info("Account deleted by its owner: user_id=%s", user_id)
+
+
+def _clear_what_rows_leave(user):
+    """What deleting a parent's rows does not reach. Returns what removes their files,
+    which is for after the commit.
+    """
+    # The route modules import this one
+    from application.routes.notes_routes import _discard_stored_note
+    from application.routes.user_routes import delete_profile_picture_file, delete_wallpaper_file, unshown_wallpaper
+
+    # SQLite's foreign keys are off and it gives a deleted message's id out again, so an
+    # answer would come to quote whatever is written next
+    own_messages = select(Message.id).where(Message.user_id == user.id)
+    Message.query.filter(Message.reply_to_id.in_(own_messages)).update(
+        {"reply_to_id": None}, synchronize_session=False
+    )
+    # A pupil's challenge log can name anyone as helper, by username
+    ChallengeLog.query.filter(func.lower(ChallengeLog.helper) == user.username.lower()).update(
+        {"helper": None}, synchronize_session=False
+    )
+    picture = user.profile_picture
+    wallpaper = unshown_wallpaper(user.profile_wallpaper, user.id)
+    notes = [note.filename for note in user.notes]
+
+    def remove_files():
+        delete_profile_picture_file(picture)
+        delete_wallpaper_file(wallpaper)
+        # A name with a slash is an S3 key, as in Note.url
+        s3_client = get_s3_client() if any("/" in name for name in notes) else None
+        for name in notes:
+            _discard_stored_note(name, s3_client if "/" in name else None)
+
+    return remove_files
+
+
+def remove_user_account(user, commit=None):
+    """Deletes ``user``, commits and closes their sockets. The caller logs it.
+
+    A parent's account takes more with it than its rows, whoever deletes it.
+    """
+    user_id = user.id
+    remove_files = _clear_what_rows_leave(user) if user.role == "parent" else None
+    db.session.delete(user)
+    (commit or db.session.commit)()
+    # An open socket would go on receiving the chat of their classes
+    from application.socket_events import disconnect_user_sockets
+
+    disconnect_user_sockets(user_id)
+    if remove_files:
+        remove_files()
 
 
 def other_admin_exists(user_id):

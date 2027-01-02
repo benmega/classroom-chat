@@ -19,6 +19,7 @@ from application.utilities.db_helpers import (
     challenge_course_id,
     log_user_removal,
     other_admin_exists,
+    remove_user_account,
     user_removal_refusal,
 )
 from flask import Blueprint, current_app, jsonify, request
@@ -497,23 +498,17 @@ def delete(resource, id):
     if isinstance(item, Classroom) and item.id in RESERVED_CLASSROOM_IDS:
         raise _ApiError("Reserved classroom cannot be deleted", 403)
 
-    removed_user = None
     if isinstance(item, User):
         refusal = user_removal_refusal(item)
         if refusal:
             raise _ApiError(refusal, 403)
         removed_user = (item.id, item.username, item.role)
-
-    db.session.delete(item)
-    _commit()
-    _banned_words_changed(item)
-
-    if removed_user:
+        remove_user_account(item, commit=_commit)
         log_user_removal("crud_delete", *removed_user)
-        # An open socket would go on receiving the chat of their classes
-        from application.socket_events import disconnect_user_sockets
-
-        disconnect_user_sockets(removed_user[0])
+    else:
+        db.session.delete(item)
+        _commit()
+        _banned_words_changed(item)
 
     if isinstance(item, Classroom):
         from application.socket_events import close_classroom_room
