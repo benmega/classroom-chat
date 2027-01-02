@@ -2,7 +2,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import delete, event, inspect
+from sqlalchemy import delete, event, inspect, update
 
 from ..extensions import db
 from ..utilities.helper_functions import utcnow_naive
@@ -33,6 +33,7 @@ class ParentDevice(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow_naive, nullable=False)
     last_used_at = db.Column(db.DateTime, nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
+    push_address = db.Column(db.String(255), nullable=True)  # its Firebase installation ID
 
     # The ORM deletes the devices with the parent: SQLite does not enforce ON DELETE here
     parent = db.relationship(
@@ -66,6 +67,17 @@ class ParentDevice(db.Model):
     def mark_used(self):
         self.last_used_at = utcnow_naive()
         self.expires_at = self.last_used_at + DEVICE_LIFETIME
+
+    def set_push_address(self, address):
+        """Stores or, with None, clears where this device is pushed to. The caller commits."""
+        if address is not None:
+            # One phone, one address: a reinstalled app may keep it while its old row lives on
+            db.session.execute(
+                update(ParentDevice)
+                .where(ParentDevice.push_address == address, ParentDevice.id != self.id)
+                .values(push_address=None)
+            )
+        self.push_address = address
 
 
 @event.listens_for(User, "before_update")

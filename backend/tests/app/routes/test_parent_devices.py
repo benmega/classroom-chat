@@ -21,6 +21,12 @@ from tests.factories import AdminFactory, ParentFactory, UserFactory
 REGISTER = "/api/parents/devices"
 EXCHANGE = "/api/parents/devices/session"
 DROP = "/api/parents/devices/drop"
+PUSH = "/api/parents/devices/push"
+
+# The routes a token opens, each with its method
+TOKEN_ROUTES = [("POST", EXCHANGE), ("POST", DROP), ("PUT", PUSH)]
+# Those that ask for a token that still works
+WORKING_TOKEN_ROUTES = [("POST", EXCHANGE, {}), ("PUT", PUSH, {"push_address": "phone-1"})]
 
 SIGN_IN_AGAIN = {"status": "error", "data": None, "error": "Sign in again."}
 
@@ -147,6 +153,7 @@ def _deleted(parent):
     db.session.delete(parent)
 
 
+@pytest.mark.parametrize(("method", "path", "more"), WORKING_TOKEN_ROUTES)
 @pytest.mark.parametrize(
     "ends_it",
     [
@@ -158,26 +165,29 @@ def _deleted(parent):
         _deleted,
     ],
 )
-def test_every_token_that_no_longer_works_is_answered_alike(app, client, init_db, ends_it):
+def test_every_token_that_no_longer_works_is_answered_alike(
+    app, client, init_db, ends_it, method, path, more
+):
     parent = ParentFactory()
     token = _register(app, parent.id)
     ends_it(parent)
     db.session.commit()
 
     for attempt in (token, "never-issued"):
-        response = client.post(EXCHANGE, json={"token": attempt})
+        response = client.open(path, method=method, json={"token": attempt, **more})
         assert (response.status_code, response.get_json()) == (401, SIGN_IN_AGAIN)
     with client.session_transaction() as sess:
         assert "user" not in sess
 
 
-def test_an_expired_device_is_deleted_when_it_is_used(app, init_db):
+@pytest.mark.parametrize(("method", "path", "more"), WORKING_TOKEN_ROUTES)
+def test_an_expired_device_is_deleted_when_it_is_used(app, init_db, method, path, more):
     parent_id = ParentFactory().id
     token = _register(app, parent_id)
     _past_its_expiry(None)
     db.session.commit()
 
-    _exchange(app, token)
+    app.test_client().open(path, method=method, json={"token": token, **more})
 
     assert _device_count(parent_id) == 0
 
@@ -203,7 +213,7 @@ def test_registering_needs_a_session(client, init_db):
     assert client.post(REGISTER, json={}).status_code == 401
 
 
-@pytest.mark.parametrize("path", [EXCHANGE, DROP])
+@pytest.mark.parametrize(("method", "path"), TOKEN_ROUTES)
 @pytest.mark.parametrize(
     ("body", "content_type"),
     [
@@ -214,20 +224,21 @@ def test_registering_needs_a_session(client, init_db):
         ('{"token": ""}', "application/json"),
     ],
 )
-def test_a_body_without_a_token_is_a_400(client, init_db, path, body, content_type):
-    response = client.post(path, data=body, content_type=content_type)
+def test_a_body_without_a_token_is_a_400(client, init_db, method, path, body, content_type):
+    response = client.open(path, method=method, data=body, content_type=content_type)
 
     assert response.status_code == 400
     assert response.get_json()["error"] == "Missing token"
 
 
-@pytest.mark.parametrize("path", [EXCHANGE, DROP])
-def test_a_token_counts_only_in_a_json_request(app, client, init_db, path):
+@pytest.mark.parametrize(("method", "path"), TOKEN_ROUTES)
+def test_a_token_counts_only_in_a_json_request(app, client, init_db, method, path):
     """Another site can post plain text without asking the browser first."""
     parent_id = ParentFactory().id
     token = _register(app, parent_id)
 
-    response = client.post(path, data=json.dumps({"token": token}), content_type="text/plain")
+    body = json.dumps({"token": token, "push_address": None})
+    response = client.open(path, method=method, data=body, content_type="text/plain")
 
     assert response.status_code == 400
     assert _device_count(parent_id) == 1
@@ -476,24 +487,30 @@ def test_the_admin_panel_never_shows_or_sets_a_token_hash(app, init_db):
 # ---- Rate limits ------------------------------------------------------------------
 
 
-def _post_from(app, path, token, host):
-    return app.test_client().post(
-        path, json={"token": token}, environ_base={"REMOTE_ADDR": f"10.0.2.{host}"}
+def _send_from(app, method, path, token, host):
+    return app.test_client().open(
+        path, method=method, json={"token": token}, environ_base={"REMOTE_ADDR": f"10.0.2.{host}"}
     ).status_code
 
 
-@pytest.mark.parametrize("path", [EXCHANGE, DROP])
-def test_one_token_is_tried_twenty_times_an_hour_whatever_the_address(rate_limited_app, path):
-    assert 429 not in [_post_from(rate_limited_app, path, "one-token", host) for host in range(20)]
-    assert _post_from(rate_limited_app, path, "one-token", 20) == 429
-    assert _post_from(rate_limited_app, path, "another-token", 20) != 429
+@pytest.mark.parametrize(("method", "path"), TOKEN_ROUTES)
+def test_one_token_is_tried_twenty_times_an_hour_whatever_the_address(rate_limited_app, method, path):
+    def send(token, host):
+        return _send_from(rate_limited_app, method, path, token, host)
+
+    assert 429 not in [send("one-token", host) for host in range(20)]
+    assert send("one-token", 20) == 429
+    assert send("another-token", 20) != 429
 
 
-@pytest.mark.parametrize("path", [EXCHANGE, DROP])
-def test_one_address_tries_thirty_tokens_a_minute(rate_limited_app, path):
-    assert 429 not in [_post_from(rate_limited_app, path, f"token-{n}", 1) for n in range(30)]
-    assert _post_from(rate_limited_app, path, "token-30", 1) == 429
-    assert _post_from(rate_limited_app, path, "token-30", 2) != 429
+@pytest.mark.parametrize(("method", "path"), TOKEN_ROUTES)
+def test_one_address_tries_thirty_tokens_a_minute(rate_limited_app, method, path):
+    def send(token, host):
+        return _send_from(rate_limited_app, method, path, token, host)
+
+    assert 429 not in [send(f"token-{n}", 1) for n in range(30)]
+    assert send("token-30", 1) == 429
+    assert send("token-30", 2) != 429
 
 
 def test_a_parent_registers_ten_devices_an_hour(rate_limited_app):
@@ -509,8 +526,9 @@ def test_no_token_reaches_the_log(rate_limited_app, caplog):
         parent_id = ParentFactory().id
     token = _register(rate_limited_app, parent_id)
 
-    statuses = [_post_from(rate_limited_app, EXCHANGE, token, 1) for _ in range(21)]
-    _post_from(rate_limited_app, DROP, token, 1)
+    statuses = [_send_from(rate_limited_app, "POST", EXCHANGE, token, 1) for _ in range(21)]
+    _send_from(rate_limited_app, "POST", DROP, token, 1)
+    _send_from(rate_limited_app, "PUT", PUSH, token, 1)
 
     assert statuses == [200] * 20 + [429]
     # The limiter reports the refusal under the hash of the token

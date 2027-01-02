@@ -22,12 +22,14 @@ there. What each table is for:
 | `banned_words`, `configuration` | Chat moderation words; the single row of global settings |
 | `duck_transactions`, `packet_transactions`, `duck_trade_log`, `store_items`, `user_item_purchases` | The duck and packet economy: balance changes (logged by `User.add_ducks` and `User.add_packets`), Bit Shift trades, the shop and purchases |
 | `session_logs`, `connection_attempts` | Sessions for presence and analytics; parent connect-code attempts |
-| `parent_devices` | Phones that can start a parent's session without the password: see [api_reference.md](api_reference.md#parents-and-observers-apiparents) |
+| `parent_devices` | Phones that can start a parent's session without the password, and where their news is pushed: see [api_reference.md](api_reference.md#parents-and-observers-apiparents) |
 | `quizzes`, `quiz_questions`, `quiz_assignments`, `quiz_attempts`, `quiz_rewards` | Student tests: see [student_tests.md](student_tests.md) |
 | `alembic_version` | Migration head; exists only where Alembic has run |
 
 ## Rules the models and migrations cannot show at a glance
 
+- **Push outbox.** `users.news_at` is the only record of news still to be pushed to a student's parents: see
+  [backend_design.md](backend_design.md#push-messages).
 - **Cascading deletes.** Deleting a user or a classroom cascades through ORM relationships
   (`cascade="all, delete-orphan"`), so a delete does not depend on SQLite enforcing foreign keys. A parent
   message whose resolving admin is deleted stays and only loses `resolved_by_id` (`SET NULL`). Challenges and

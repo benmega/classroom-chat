@@ -9,6 +9,7 @@ from application.models.challenge_log import ChallengeLog
 from application.models.store_item import PERK_FLAGS, StoreItem
 from application.models.user import PRONOUN_FORMS, User, save_new_user
 from application.models.user_item_purchase import UserItemPurchase
+from application.services.push import no_news
 from application.utilities.db_helpers import (
     get_canonical_course_slug,
     log_user_removal,
@@ -1130,6 +1131,7 @@ def pass_chapter_preview(user_id):
 @admin_bp.route("/user/<int:user_id>/pass_chapter", methods=["POST"])
 @admin_only
 @api_response
+@no_news()  # it fills in history that is not news to the parent
 def pass_chapter(user_id):
     from application.models.achievements import Achievement
     from application.models.challenge import Challenge

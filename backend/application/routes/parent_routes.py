@@ -1,5 +1,7 @@
 
+import logging
 from datetime import timedelta
+from functools import wraps
 
 from application.decorators.api_response import api_response
 from application.decorators.login_required import require_login
@@ -13,10 +15,11 @@ from application.services import parent_devices, two_factor
 from application.utilities.helper_functions import clean_client_request_id, to_utc_iso, utcnow_naive
 from flask import Blueprint, request, session
 from flask_limiter.util import get_remote_address
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
 parent = Blueprint("parent", __name__)
+logger = logging.getLogger(__name__)
 
 # The code columns of the attempt logs are String(10); no real code is longer
 _MAX_CODE_LENGTH = 10
@@ -79,32 +82,73 @@ def register_device():
     return {"token": token}, 201
 
 
+def _for_a_working_token(view):
+    """Hands ``view`` the device whose token is in the body, if that token still works."""
+
+    @wraps(view)
+    def wrapper():
+        token = _device_token()
+        if not token:
+            return "Missing token", 400
+
+        device = ParentDevice.with_token(token).first()
+        if device and device.expires_at <= utcnow_naive():
+            db.session.delete(device)
+            db.session.commit()
+            device = None
+        if not device or not _may_hold_a_device(device.parent):
+            return "Sign in again.", 401
+        return view(device)
+
+    return wrapper
+
+
 @csrf.exempt
 @parent.route("/devices/session", methods=["POST"])
 @_device_token_limits
 @api_response
-def start_device_session():
+@_for_a_working_token
+def start_device_session(device):
     """Signs a parent in with a device token. It is not a visit: nobody is set online."""
-    token = _device_token()
-    if not token:
-        return "Missing token", 400
-
-    device = ParentDevice.with_token(token).first()
-    if device and device.expires_at <= utcnow_naive():
-        db.session.delete(device)
-        db.session.commit()
-        device = None
-    if not device or not _may_hold_a_device(device.parent):
-        return "Sign in again.", 401
-
     device.mark_used()
     user_id = device.parent_id
     db.session.commit()
     session["user"] = user_id
     session.permanent = True
-    parent_devices.remember(token)
+    parent_devices.remember(_device_token())
     two_factor.forget()
     return {"role": "parent"}
+
+
+def _is_push_address(value):
+    # Re-encoding drops lone surrogates, which JSON can carry and the database cannot
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= 255
+        and value == value.encode("utf-8", "ignore").decode("utf-8")
+    )
+
+
+@csrf.exempt
+@parent.route("/devices/push", methods=["PUT"])
+@_device_token_limits
+@api_response
+@_for_a_working_token
+def set_push_address(device):
+    """Where to push this device's news; null while its notifications are off."""
+    address = request.get_json(silent=True).get("push_address", "")
+    if address is not None and not _is_push_address(address):
+        return "push_address must be text of 1 to 255 characters or null.", 400
+
+    try:
+        device.set_push_address(address)
+        db.session.commit()
+    except SQLAlchemyError as e:
+        db.session.rollback()
+        # Not left to api_response: it logs the error's text, and with it the address
+        logger.error("Push address not saved: %s", type(e).__name__)  # noqa: TRY400
+        return "Internal server error", 500
+    return {}
 
 
 @csrf.exempt

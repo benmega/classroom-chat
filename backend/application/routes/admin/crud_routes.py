@@ -29,7 +29,10 @@ from sqlalchemy.orm import lazyload
 crud_bp = Blueprint("admin_crud", __name__)
 
 # Fields that should never be exposed or edited via the admin UI
-_PROTECTED_FIELDS = {"password_hash", "password", "totp_secret", "totp_last_step", "token_hash"}
+_PROTECTED_FIELDS = {
+    "password_hash", "password", "totp_secret", "totp_last_step", "token_hash",
+    "news_at", "push_address",
+}
 
 # Query args that are list controls (or handled specially), never column filters
 _RESERVED_ARGS = {"_sort", "_order", "_start", "_end", "q", "id"}

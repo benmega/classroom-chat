@@ -256,6 +256,10 @@ class Config:
     SES_SENDER_EMAIL = os.getenv("SES_SENDER_EMAIL", "noreply@benmega.com")
     ADMIN_EMAIL_ADDRESS = os.getenv("ADMIN_EMAIL_ADDRESS")
 
+    # Push messages to parents' phones (services/push.py): the Firebase service
+    # account key, its JSON base64 encoded. Nothing is sent without it.
+    FIREBASE_SERVICE_ACCOUNT_B64 = os.getenv("FIREBASE_SERVICE_ACCOUNT_B64")
+
     # S3 storage (notes images and project videos). The defaults are the production values.
     AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-1")
     S3_NOTES_BUCKET = os.getenv("S3_NOTES_BUCKET", "classroom-chat-student-notes")
@@ -273,7 +277,7 @@ class Config:
     # correct while a single worker serves the app (see docs/infrastructure_and_devops.md).
     RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
 
-    # Background session cleanup (application/tasks.py). The scheduler must run in
+    # Background jobs (application/tasks.py). The scheduler must run in
     # exactly one process: set SCHEDULER_ENABLED=0 on every worker but one.
     SCHEDULER_ENABLED = os.getenv("SCHEDULER_ENABLED", "1").strip().lower() not in (
         "0",
@@ -320,6 +324,7 @@ class TestingConfig(Config):
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
     ADMIN_TWO_FACTOR_REQUIRED = False
+    FIREBASE_SERVICE_ACCOUNT_B64 = None
 
 
 class ProductionConfig(Config):

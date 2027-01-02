@@ -2,7 +2,7 @@
 # there and reloads systemd on every deploy, so edit it here, not on the host.
 [Unit]
 Description=Gunicorn service for benmega.com
-After=network.target
+After=network.target nginx.service
 
 [Service]
 User=ubuntu
@@ -14,6 +14,10 @@ ExecStart=/home/ubuntu/classroom-chat/venv/bin/gunicorn \
     -b 127.0.0.1:8000 \
     main:app \
     --timeout 300
+# Sends the news still waiting and gives the phones time to fetch it, while nginx
+# (see After above) and gunicorn still serve. After a crash systemd sets no MAINPID: the
+# restart does not wait then, and the app sends the news once it runs again
+ExecStop=/bin/sh -c '[ -z "$$MAINPID" ] || exec /home/ubuntu/classroom-chat/venv/bin/flask --app main push-flush'
 Restart=always
 
 [Install]

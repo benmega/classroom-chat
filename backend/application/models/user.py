@@ -72,6 +72,7 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow_naive)
     has_seen_tutorial = db.Column(db.Boolean, default=False)
     current_activity = db.Column(db.String(255), nullable=True)
+    news_at = db.Column(db.DateTime, nullable=True, index=True)  # newest news not yet pushed
     last_activity_time = db.Column(db.DateTime, nullable=True)
 
     # Gamification

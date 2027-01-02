@@ -161,6 +161,24 @@ def test_gunicorn_binds_to_loopback_only():
     assert "0.0.0.0" not in unit
 
 
+def test_a_stop_of_the_server_sends_the_waiting_news_while_it_still_serves():
+    unit = _text(GUNICORN_UNIT)
+
+    # systemd stops units in the reverse of their start order: this one before nginx
+    assert re.search(r"^After=.*\bnginx\.service\b", unit, re.M)
+    flush = "/home/ubuntu/classroom-chat/venv/bin/flask --app main push-flush"
+    # Not after a crash: the restart would wait for phones that nobody answers
+    assert f"""\nExecStop=/bin/sh -c '[ -z "$$MAINPID" ] || exec {flush}'\n""" in unit
+
+
+@pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
+def test_the_deploy_passes_the_firebase_key_into_the_env_file():
+    workflow = _text(DEPLOY_WORKFLOW)
+
+    assert "DOTENV_FIREBASE_SERVICE_ACCOUNT_B64: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_B64 }}" in workflow
+    assert re.search(r"for name in [^;]*\bFIREBASE_SERVICE_ACCOUNT_B64\b[^;]*; do", _ssh_script())
+
+
 @pytest.mark.skipif(not DEPLOY_WORKFLOW.exists(), reason="deploy workflow is not present")
 def test_deploy_workflow_updates_the_code_before_it_runs_deploy_sh():
     """Otherwise deploy.sh would run the previous deploy's copy of itself."""
