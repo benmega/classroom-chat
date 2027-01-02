@@ -275,15 +275,23 @@ def create_app(config_class=None):
         # Ensure the reserved classrooms, store items and project templates exist.
         seed_global_data()
 
+    from application.services import account_mark
+
+    app.after_request(account_mark.write)
+
     @app.before_request
     def load_user():
         user_id = session.get("user")
         # A primary-key lookup: the row lands in the identity map, so the routes' own
         # db.session.get(User, ...) calls in the same request cost no further query
         user = db.session.get(User, user_id) if user_id else None
-        if parent_devices.blocks(user) or (user is not None and two_factor.blocks(user)):
-            # An admin session that never passed the code step is signed out, and so is
-            # the session of a parent's phone that was dropped or revoked
+        # Both forget what they find stale, so both run whatever the other says
+        account_gone = account_mark.blocks(user)
+        device_gone = parent_devices.blocks(user)
+        if account_gone or device_gone or (user is not None and two_factor.blocks(user)):
+            # An admin session that never passed the code step is signed out, and so are
+            # the session of a parent's phone that was dropped or revoked and the session
+            # of a deleted account
             session.pop("user", None)
             user = None
         g.user = user

@@ -145,3 +145,20 @@ def test_registering_a_device_needs_a_csrf_token(prod_app, prod_tables):
     assert refused.status_code == 400
     assert "CSRF token is missing" in refused.get_data(as_text=True)
     assert accepted.status_code == 201
+
+
+def test_deleting_an_account_needs_a_csrf_token_though_it_needs_no_session(prod_app, prod_tables):
+    parent = ParentFactory(username="leaving")
+    parent.set_password("Password123!")
+    db.session.commit()
+    client = prod_app.test_client()
+    body = {"login": "leaving", "password": "Password123!"}
+
+    refused = client.post("/api/parents/account/delete", base_url=BASE_URL, json=body)
+    accepted = client.post(
+        "/api/parents/account/delete", base_url=BASE_URL, json=body, headers={"X-CSRFToken": _token_from(client)}
+    )
+
+    assert refused.status_code == 400
+    assert "CSRF token is missing" in refused.get_data(as_text=True)
+    assert accepted.status_code == 200, accepted.get_data(as_text=True)

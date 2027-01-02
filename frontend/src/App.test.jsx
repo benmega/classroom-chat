@@ -17,6 +17,9 @@ vi.mock('./pages/Error/ServerOffline', () => ({
 // Mock heavy page components to keep tests focused on App-level routing logic
 // Lets a test make the Landing page throw while it renders (for the error boundary tests).
 const pageErrors = vi.hoisted(() => ({ landing: null }));
+vi.mock('./pages/Auth/DeleteAccount', () => ({
+  default: () => <div>Delete Account Mock</div>
+}));
 vi.mock('./pages/General/Landing', () => ({
   default: () => {
     if (pageErrors.landing) throw pageErrors.landing;
@@ -110,6 +113,24 @@ describe('App Component', () => {
 
     renderApp();
     expect(screen.getByText('Server is Offline Mock')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['nobody signed in', false, null, false],
+    ['somebody else signed in', true, { role: 'student' }, false],
+    ['the server is offline', false, null, true],
+  ])('shows the deletion page when %s', async (_case, isAuthenticated, user, isServerOffline) => {
+    window.history.pushState({}, 'Test page', '/delete-account');
+    useAuthStore.mockReturnValue({
+      isLoading: false,
+      isAuthenticated,
+      isServerOffline,
+      user,
+      checkAuth: vi.fn(),
+    });
+
+    renderApp();
+    expect(await screen.findByText('Delete Account Mock')).toBeInTheDocument();
   });
 
   it('redirects authenticated student away from /login to /chat', async () => {

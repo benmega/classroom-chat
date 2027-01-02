@@ -57,7 +57,7 @@ Logic that more than one route needs lives in `application/services/` (achieveme
 
 ## Auth and access
 
-- Sessions are cookie-based Flask sessions (`session["user"]` is the user id), permanent, with a 10-hour lifetime.
+- Sessions are cookie-based Flask sessions (`session["user"]` is the user id), permanent, with a 10-hour lifetime. A session also keeps its account's creation time (`services/account_mark.py`): SQLite gives a deleted last number to the next account, and a cookie kept from the deleted one is signed out instead of opening it.
 - `@require_login` (`decorators/login_required.py`) answers an anonymous request with a JSON 401, whatever the client accepts. `@admin_only` (`decorators/admin_required.py`) answers 401 when anonymous and 403 when `role` is not `admin`.
 - Roles on `users.role`: `student`, `parent`, `observer` (read-only access to every student) and `admin`. Checks beyond `admin_only` are inline in the route, so read the handler; the quiz admin routes, for one, use `@require_login` plus an in-route admin check.
 - Admins sign in with a password and then a six-digit code from an authenticator app (TOTP, `services/two_factor.py`): the password step answers `two_factor: setup` (with a QR code, the first time) or `verify` instead of a session, and `POST /user/login/two-factor` signs in. Every request and socket connect turns away an admin session that has not passed the code step, including one whose user became an admin while signed in. Dev-login marks its session as passed. Whoever signs in first enrols the authenticator, so a new admin does that straight after the account is created. A lost phone: `flask two-factor-reset <username>` on the server, and the next login sets up a new one. Off in `TestingConfig` only, because most tests write the session directly; `tests/app/test_two_factor.py` turns it on.
@@ -99,7 +99,17 @@ User uploads live in `userData/` at the repo root (profile pictures, wallpapers,
 
 - Images (`utilities/image_upload.py`): a byte cap per kind (413), content verified with Pillow (PNG, JPEG, GIF and WebP only, else 400), pixel and animation-frame caps, and a stored name of `<uuid>.<verified extension>`, never the client's. Profile pictures, wallpapers and project images are re-encoded (EXIF rotation applied, metadata dropped; pictures shrink to a 512 px long edge and project images to 1600 px; animated files kept as uploaded), badges become a 256 px `<slug>.png`, notes keep their bytes. Caps are `IMAGE_MAX_BYTES_*`, `MAX_IMAGE_PIXELS` and `IMAGE_MAX_FRAMES` in `config.py`.
 - Project files (`utilities/project_files.py`): every file of an upload is validated first (type and size per kind, project count and total, UTF-8 for source files, STL and GLB magic bytes, the image pipeline for image assets), then all are written as `project_files/<uuid>.<ext>` or none are.
-- A stored file follows its row's transaction (`utilities/stored_files.py`, shared with submissions): removed once a delete or replacement commits, and removed again if the transaction that wrote it does not. A deleted `submissions` or `project_files` row takes its file even through a cascade, but not through a bulk `query.delete()`. Notes and project images are removed only by the routes that delete or replace them, so a cascade leaves them behind. A project image still used by a template or another project is kept.
+- A stored file follows its row's transaction (`utilities/stored_files.py`, shared with submissions): removed once a delete or replacement commits, and removed again if the transaction that wrote it does not. A deleted `submissions` or `project_files` row takes its file even through a cascade, but not through a bulk `query.delete()`. Notes and project images are removed only by the routes that delete or replace them, and a parent's note files also [with the account](#deleting-an-account), so any other cascade leaves them behind. A project image still used by a template or another project is kept.
+
+## Deleting an account
+
+A parent deletes their own account with `POST /api/parents/account/delete`, where the password is the proof, and admins delete any account. Every route that deletes a user goes through `remove_user_account` (`utilities/db_helpers.py`).
+
+- The user's rows go by the ORM cascades, messages to the teacher in both copies among them. The teacher's replies stay.
+- A parent's account takes more, whoever deletes it: replies stop quoting the deleted messages, a challenge log stops naming them as helper, and their profile picture, their wallpaper if nobody else shows it and their note files are removed after the commit. A removal that fails is logged and leaves the file.
+- Their own deletion commits the local account first, then calls Cognito `DeleteUser` with the token of the password check, which needs no IAM right. If Cognito fails, the answer is 503 and the same request finishes the job, because the password still works there. A sign-in in between makes an empty parent account, which the retry removes.
+- An admin's deletion leaves the Cognito identity, so its next sign-in makes an account again.
+- What stays: the children's own data, the log lines with the user number (no name in the one for an own deletion), deploy backups and web server logs.
 
 ## Generated project comments
 

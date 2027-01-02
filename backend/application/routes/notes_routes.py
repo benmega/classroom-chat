@@ -97,14 +97,14 @@ def _store_note(file, owner):
 
 
 def _discard_stored_note(filename, s3_client):
-    """Removes a stored note that got no row: nothing else could ever delete it. Best effort."""
+    """Removes a stored note that has no row: nothing else could ever delete it. Best effort."""
     try:
         if s3_client:
             s3_client.delete_object(Bucket=current_app.config["S3_NOTES_BUCKET"], Key=filename)
         else:
             os.remove(os.path.join(current_app.config["UPLOAD_FOLDER"], "notes", filename))
     except Exception:
-        current_app.logger.exception("Could not remove the stored file of a failed note upload")
+        current_app.logger.exception("Could not remove the stored file of a note")
 
 
 @notes_bp.route("/upload", methods=["POST"])

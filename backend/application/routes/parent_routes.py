@@ -11,7 +11,9 @@ from application.models.message import Message
 from application.models.parent_device import ParentDevice, hash_device_token
 from application.models.parent_message import ParentMessage
 from application.models.user import User
+from application.routes.cognito_routes import CognitoUnfinished, delete_identity, prove_identity
 from application.services import parent_devices, two_factor
+from application.utilities.db_helpers import log_own_removal, remove_user_account
 from application.utilities.helper_functions import clean_client_request_id, to_utc_iso, utcnow_naive
 from flask import Blueprint, request, session
 from flask_limiter.util import get_remote_address
@@ -46,17 +48,26 @@ def _may_hold_a_device(user_obj):
     return user_obj is not None and user_obj.role == "parent" and bool(user_obj.is_approved)
 
 
+def _body_text(key):
+    """A text field of the JSON body, or None when the body holds none."""
+    data = request.get_json(silent=True)
+    value = data.get(key) if isinstance(data, dict) else None
+    return value if isinstance(value, str) and value else None
+
+
 def _device_token():
     """The token in the request body, or None when the body holds none."""
-    data = request.get_json(silent=True)
-    token = data.get("token") if isinstance(data, dict) else None
-    return token if isinstance(token, str) and token else None
+    return _body_text("token")
+
+
+def _hashed_limit_key(kind, value):
+    """A limiter key that holds only the hash of what it counts; without a value, the address."""
+    return f"{kind}:{hash_device_token(value) if value else get_remote_address()}"
 
 
 def _device_token_limit_key():
-    """Attempts are limited per token as well as per address. The key holds only its hash."""
-    token = _device_token()
-    return f"device:{hash_device_token(token) if token else get_remote_address()}"
+    """Attempts are limited per token as well as per address."""
+    return _hashed_limit_key("device", _device_token())
 
 
 def _device_token_limits(view):
@@ -649,3 +660,59 @@ def contact_teacher():
             raise
 
     return sent
+
+
+def _login_limit_key():
+    """Deletion is limited per sign-in as well as per address."""
+    login = _body_text("login")
+    return _hashed_limit_key("login", login.strip().lower() if login else None)
+
+
+@parent.route("/account/delete", methods=["POST"])
+@limiter.limit("5 per minute; 20 per hour", key_func=get_remote_address)
+@limiter.limit("10 per hour", key_func=_login_limit_key)
+@api_response
+def delete_account():
+    """Deletes a parent's account for whoever knows its password. No session is needed.
+
+    The local account goes first. If Cognito then fails, the same request again finishes the job.
+    """
+    login, password = _body_text("login"), _body_text("password")
+    if not login or not password:
+        return "Enter your sign-in and password.", 400
+
+    wrong = "Wrong sign-in or password.", 401
+    access_token = None
+    try:
+        if "@" in login:
+            proof = prove_identity(login, password)
+            if not proof:
+                return wrong
+            claims, access_token = proof
+            user_obj = (
+                User.query.filter_by(cognito_sub=claims["sub"]).first()
+                or User.query.filter_by(email=claims.get("email") or login).first()
+            )
+        else:
+            user_obj = User.query.filter_by(username=login.lower()).first()
+            if user_obj and user_obj.cognito_sub:
+                return "Use your email to delete this account.", 409
+            if not user_obj or not user_obj.check_password(password):
+                return wrong
+
+        if user_obj:
+            if user_obj.role != "parent":
+                return "Not a parent account.", 403
+            user_id = user_obj.id
+            remove_user_account(user_obj)
+            log_own_removal(user_id)
+            # Only this account's own session ends: whoever else is signed in here stays
+            if session.get("user") == user_id:
+                session.pop("user")
+                two_factor.forget()
+
+        if access_token:
+            delete_identity(access_token)
+    except CognitoUnfinished:
+        return "Not finished. Try again.", 503
+    return {"deleted": True}
