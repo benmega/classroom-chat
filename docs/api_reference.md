@@ -140,6 +140,11 @@ With `reply_to_id`, the server ignores the targeting sent with it and addresses 
 | `POST /connect/code` | parent | Link a student by `{code}`; 5 attempts in 15 minutes, 20 a day and 100 ever, then 429 |
 | `POST /disconnect/<student_id>` | parent | Unlink |
 | `POST /contact-teacher` | parent | Send `{subject, body, client_request_id}` to the admins; subject up to 255 characters, body 2000; 5/hour, 20/day |
+| `POST /devices` | parent | Register a device: answers 201 `{token}`, the only time the token is shown; 403 until approved; 10/hour |
+| `POST /devices/session` | public, device token | `{token}` in JSON starts a session and answers `{role: "parent"}`; 400 without a token, 401 `Sign in again.` for one that does not work; CSRF-exempt; 30/minute per address, 20/hour per token |
+| `POST /devices/drop` | public, device token | `{token}` in JSON forgets that device and answers `{}`, known or not; 400, CSRF and limits as for `/devices/session` |
+
+A device token lets a parent's phone start a session without the password. Only its SHA-256 hash is stored (`models/parent_device.py`). It works until 90 days after its last use, and a parent holds at most 10: registering another drops the least recently used. All of a parent's tokens end when their password, role or approval changes, when a Cognito password reset names their account's email address, when an admin unlinks one of their children and when the account is deleted. A phone's session ends with its device (`services/parent_devices.py`); web sessions name no device and go on.
 
 ## Student tests (`/api/quizzes`)
 

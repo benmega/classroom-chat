@@ -539,6 +539,7 @@ def unlink_parent_child(parent_id, student_id):
 
     if student in parent.children:
         parent.children.remove(student)
+        parent.parent_devices.clear()
         db.session.commit()
         return jsonify(
             {

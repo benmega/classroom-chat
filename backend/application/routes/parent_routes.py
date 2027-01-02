@@ -3,13 +3,16 @@ from datetime import timedelta
 
 from application.decorators.api_response import api_response
 from application.decorators.login_required import require_login
-from application.extensions import db, limiter
+from application.extensions import csrf, db, limiter
 from application.models.connection_attempt import ConnectionAttempt
 from application.models.message import Message
+from application.models.parent_device import ParentDevice, hash_device_token
 from application.models.parent_message import ParentMessage
 from application.models.user import User
+from application.services import parent_devices, two_factor
 from application.utilities.helper_functions import clean_client_request_id, to_utc_iso, utcnow_naive
 from flask import Blueprint, request, session
+from flask_limiter.util import get_remote_address
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -34,6 +37,89 @@ def _accessible_student(user_obj, student_id):
         return None, ("Student not found.", 404)
 
     return student, None
+
+
+def _may_hold_a_device(user_obj):
+    return user_obj is not None and user_obj.role == "parent" and bool(user_obj.is_approved)
+
+
+def _device_token():
+    """The token in the request body, or None when the body holds none."""
+    data = request.get_json(silent=True)
+    token = data.get("token") if isinstance(data, dict) else None
+    return token if isinstance(token, str) and token else None
+
+
+def _device_token_limit_key():
+    """Attempts are limited per token as well as per address. The key holds only its hash."""
+    token = _device_token()
+    return f"device:{hash_device_token(token) if token else get_remote_address()}"
+
+
+def _device_token_limits(view):
+    """The limits of the routes a device token opens: per address and per token."""
+    per_address = limiter.limit("30 per minute", key_func=get_remote_address)
+    per_token = limiter.limit("20 per hour", key_func=_device_token_limit_key)
+    return per_address(per_token(view))
+
+
+@parent.route("/devices", methods=["POST"])
+@require_login
+@limiter.limit("10 per hour")
+@api_response
+def register_device():
+    """A token this device can later start a session with. It is shown only here."""
+    user_obj = db.session.get(User, session.get("user"))
+    if not _may_hold_a_device(user_obj):
+        return {"error": "Access denied. Parent account required."}, 403
+
+    token = ParentDevice.register(user_obj)
+    db.session.commit()
+    parent_devices.remember(token)
+    return {"token": token}, 201
+
+
+@csrf.exempt
+@parent.route("/devices/session", methods=["POST"])
+@_device_token_limits
+@api_response
+def start_device_session():
+    """Signs a parent in with a device token. It is not a visit: nobody is set online."""
+    token = _device_token()
+    if not token:
+        return "Missing token", 400
+
+    device = ParentDevice.with_token(token).first()
+    if device and device.expires_at <= utcnow_naive():
+        db.session.delete(device)
+        db.session.commit()
+        device = None
+    if not device or not _may_hold_a_device(device.parent):
+        return "Sign in again.", 401
+
+    device.mark_used()
+    user_id = device.parent_id
+    db.session.commit()
+    session["user"] = user_id
+    session.permanent = True
+    parent_devices.remember(token)
+    two_factor.forget()
+    return {"role": "parent"}
+
+
+@csrf.exempt
+@parent.route("/devices/drop", methods=["POST"])
+@_device_token_limits
+@api_response
+def drop_device():
+    """Forgets a device, as signing out of the app does. An unknown token is answered alike."""
+    token = _device_token()
+    if not token:
+        return "Missing token", 400
+
+    ParentDevice.with_token(token).delete()
+    db.session.commit()
+    return {}
 
 
 @parent.route("/children", methods=["GET"])
