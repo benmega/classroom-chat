@@ -255,7 +255,11 @@
 }
 
 @media (max-width: 800px) {
+    /* Full height, so the bottom bar rests at the foot of the screen under a short question */
     .take-test-page {
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
         padding: 0;
     }
 
@@ -276,17 +280,28 @@
         text-overflow: ellipsis;
     }
 
+    /* A column, not a grid: the bottom bar can only stay pinned within a taller parent */
     .take-test-layout {
-        grid-template-columns: minmax(0, 1fr);
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
     }
 
-    .take-test-card,
-    .take-test-side {
-        padding: 1rem;
+    .take-test-card {
+        padding: 0.875rem;
     }
 
     .take-test-side {
-        position: static;
+        bottom: calc(-1 * max(16px, env(safe-area-inset-bottom)));
+        top: auto;
+        z-index: 2;
+        gap: 8px;
+        margin: auto -16px -16px;
+        padding: 0.5rem 16px max(0.5rem, env(safe-area-inset-bottom));
+        border-width: 1px 0 0;
+        border-radius: 0;
     }
 
     .take-test-options,
@@ -295,13 +310,12 @@
     }
 
     .take-test-nav {
-        position: sticky;
-        bottom: calc(-1 * max(16px, env(safe-area-inset-bottom)));
-        margin: 1rem -1rem -1rem;
-        padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom));
-        background: var(--bg-primary);
-        border-top: 1px solid var(--border-subtle);
-        border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+        margin: 0;
+    }
+
+    .take-test-nav button {
+        flex: 1;
+        justify-content: center;
     }
 
     .take-test-diagram {
@@ -330,6 +344,8 @@
     .take-test-palette {
         grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
         gap: 8px;
+        max-height: 35dvh;
+        overflow-y: auto;
     }
 
     .take-test-dot {

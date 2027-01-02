@@ -344,16 +344,6 @@
     .admin-submissions-page .tab-btn {
         font-size: var(--font-sm);
     }
-}
-
-@media (max-width: 640px) {
-    .admin-submissions-page .submissions-list {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .admin-submissions-page .submission-card {
-        min-width: 0;
-    }
 
     .admin-submissions-page .submission-header {
         flex-wrap: wrap;
@@ -370,19 +360,16 @@
         overflow-wrap: anywhere;
     }
 
-    .admin-submissions-page .submission-user-handle,
-    .admin-submissions-page .timestamp,
-    .admin-submissions-page .submission-filesize,
-    .admin-submissions-page .status-badge {
-        font-size: var(--font-xs);
-    }
-
+    /* Status and date sit under the name, past the avatar */
     .admin-submissions-page .submission-meta-column {
+        flex: 1 0 100%;
         flex-direction: row;
         flex-wrap: wrap;
         align-items: center;
-        margin-left: auto;
-        gap: 8px;
+        justify-content: flex-start;
+        gap: 4px 8px;
+        margin-top: -4px;
+        padding-left: 48px;
     }
 
     .admin-submissions-page .submission-filename {
@@ -390,6 +377,23 @@
         overflow: visible;
         text-overflow: clip;
         overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-submissions-page .submissions-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-submissions-page .submission-card {
+        min-width: 0;
+    }
+
+    .admin-submissions-page .submission-user-handle,
+    .admin-submissions-page .timestamp,
+    .admin-submissions-page .submission-filesize,
+    .admin-submissions-page .status-badge {
+        font-size: var(--font-xs);
     }
 
     .admin-submissions-page .submission-note-row {

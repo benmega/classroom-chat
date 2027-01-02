@@ -410,14 +410,6 @@
     color: var(--primary-accessible);
 }
 
-@media (max-width: 640px) {
-    .pagination-container {
-        flex-direction: column;
-        gap: 12px;
-        align-items: flex-start;
-    }
-}
-
 .user-profile-link {
     text-decoration: none;
     color: inherit;
@@ -575,207 +567,76 @@
 
 /* ── Mobile Responsive ───────────────────────────────────── */
 @media (max-width: 800px) {
-    /* Stack header actions vertically */
-    .header-actions {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 0.75rem;
+    /* Search and add button on one line, role tabs under them */
+    .admin-users-page .page-header.standardized .header-actions:has(.search-bar) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
     }
 
-    :where(.admin-users-page) .search-bar {
-        max-width: 100%;
+    .admin-users-page .header-actions .search-bar {
+        grid-row: 1;
+        grid-column: 1;
+        max-width: none;
     }
 
-    /* Make role tabs scrollable on mobile */
-    .admin-role-tabs {
+    .admin-users-page .header-actions .search-bar input {
+        text-overflow: ellipsis;
+    }
+
+    .admin-users-page .header-actions .primary-btn {
+        grid-row: 1;
+        grid-column: 2;
+        align-self: center;
+        justify-content: center;
+        background: var(--primary-accessible);
+        border-color: var(--primary-accessible);
+    }
+
+    .admin-users-page .header-actions .admin-role-tabs {
+        grid-column: 1 / -1;
+        min-width: 0;
+        gap: 3px;
         overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        padding-bottom: 4px;
         scrollbar-width: none;
-        white-space: nowrap;
     }
 
     .admin-role-tabs::-webkit-scrollbar {
         display: none;
     }
 
-    /* Role tabs inline on mobile */
-    .role-tab {
-        display: inline-block;
-        flex-shrink: 0;
-        padding: 10px 16px;
+    .admin-users-page .role-tab {
+        flex: 1 0 auto;
         min-height: 44px;
+        padding: 0 2px;
+        white-space: nowrap;
+        font-size: clamp(var(--font-xs), 3.7vw, var(--font-sm));
     }
 
-    /* Stats row: 2 cols on mobile */
-    .users-stats-row {
+    .admin-users-page .users-stats-row {
         grid-template-columns: repeat(2, 1fr);
     }
 
-    :where(.admin-users-page) .table-responsive {
+    .admin-users-page .table-responsive {
         border-radius: 0;
     }
 
-    /* Ensure action buttons are large enough for touch */
-    :where(.admin-users-page) .action-btn {
-        min-width: 36px;
-        min-height: 36px;
+    .admin-users-page .action-btn {
+        min-width: 44px;
+        min-height: 44px;
     }
 
-    /* Pagination stacks already at 640px */
-    .pagination-btn {
+    .admin-users-page .pagination-btn {
         padding: 8px 12px;
         min-height: 44px;
     }
-}
 
-/* Phones: one card per user. Five columns do not fit in 360px, and a scroll wrapper would clip the
-   absolutely positioned kebab and column-filter menus, so the rows reflow instead. The header row
-   stays as a strip of sort and filter controls. */
-@media (max-width: 640px) {
-    .users-table,
-    .users-table thead,
-    .users-table tbody {
-        display: block;
+    .admin-users-page .user-role-badge {
+        font-size: var(--font-xs);
     }
 
-    .users-table thead tr {
-        position: relative; /* the filter menus open across the whole strip */
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0 16px;
-        padding: 6px 12px;
-        background: var(--bg-secondary);
-        border-bottom: 1px solid var(--border-subtle);
-    }
-
-    .users-table thead th {
-        display: flex;
-        align-items: center;
-        min-height: 44px;
-        padding: 0;
-        background: none;
-        border-bottom: none;
-        white-space: nowrap;
-    }
-
-    .users-table thead th.col-actions {
-        display: none;
-    }
-
-    .users-table thead .column-filter-container {
-        position: static;
-    }
-
-    .users-table thead .column-filter-dropdown {
-        left: 12px;
-        right: 12px;
-        min-width: 0;
-    }
-
-    .users-table tbody tr {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0 12px;
-        padding: 12px;
-        border-bottom: 1px solid var(--bg-tertiary);
-    }
-
-    .users-table tbody tr:last-child {
-        border-bottom: none;
-    }
-
-    /* Line break: the profile and its menu share the first line, the details wrap below it */
-    .users-table tbody tr::after {
-        content: '';
-        order: 2;
-        flex-basis: 100%;
-    }
-
-    .users-table tbody td {
-        display: block;
-        order: 3;
-        margin-top: 8px;
-        padding: 0;
-        border-bottom: none;
-    }
-
-    .users-table tbody td.col-profile {
-        order: 1;
-        flex: 1 1 0;
-        min-width: 0;
-        margin-top: 0;
-    }
-
-    .users-table tbody td.col-actions {
-        order: 1;
-        margin-top: 0;
-    }
-
-    .users-table tbody td:has(> .economy-empty) {
-        display: none;
-    }
-
-    .users-table .economy-info {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 2px 12px;
-    }
-
-    .users-table tbody td.empty-row {
-        flex: 1 1 100%;
-        margin-top: 0;
-    }
-
-    .users-table tbody tr.expanded-children-row {
-        display: block;
-        padding: 0;
-    }
-
-    .users-table tbody tr.expanded-children-row::after {
-        display: none;
-    }
-
-    .users-table tbody tr.expanded-children-row td {
-        margin-top: 0;
-    }
-
-    .children-list-container {
-        padding: 12px;
-    }
-
-    .child-item {
-        max-width: none;
-    }
-}
-
-@media (max-width: 640px) {
-    .pagination-controls {
-        width: 100%;
-        flex-direction: column;
-        gap: 8px;
-    }
-    .pagination-btn {
-        width: 100%;
-        justify-content: center;
-    }
-}
-
-/* --- Classes used by Users.jsx that previously had no CSS (iss_517) --- */
-:where(.admin-users-page) .type-badge {
-    display: inline-flex;
-    align-items: center;
-}
-
-:where(.admin-users-page) .pagination-pages {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-@media (max-width: 800px) {
     .admin-users-page .kebab-dropdown {
         position: fixed;
         top: auto;
@@ -785,6 +646,7 @@
         margin: 0;
         max-height: calc(100dvh - 24px);
         overflow-y: auto;
+        box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.45), 0 4px 16px rgba(0, 0, 0, 0.15);
     }
 
     .admin-users-page .kebab-item {
@@ -793,59 +655,146 @@
     }
 }
 
-@media (max-width: 640px) {
-    .admin-users-page .page-header.standardized .header-actions:has(.search-bar) {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: center;
-        justify-items: start;
+/* Tablet: still a table, with names wrapping instead of being cut at 140px */
+@media (min-width: 641px) and (max-width: 800px) {
+    .admin-users-page .users-table th {
+        padding: 8px;
+    }
+
+    .admin-users-page .users-table td {
+        padding: 8px;
+    }
+
+    .admin-users-page .user-profile-cell {
         gap: 8px;
     }
 
-    .admin-users-page .header-actions .search-bar {
-        grid-column: 1 / -1;
-        justify-self: stretch;
+    .admin-users-page .user-profile-cell .name,
+    .admin-users-page .user-profile-cell .handle {
+        max-width: 200px;
+        white-space: normal;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
     }
 
-    .admin-users-page .header-actions .admin-role-tabs {
+    .admin-users-page .user-profile-cell a.name {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}
+
+/* Phones: two lines per user, name then @username and role, with ducks, status and menu on the right. Five
+   columns do not fit, and a scroll wrapper would clip the absolutely positioned menus, so the rows reflow.
+   The header row stays as a set of sort and filter controls. */
+@media (max-width: 640px) {
+    .users-table,
+    .users-table thead,
+    .users-table tbody {
+        display: block;
+    }
+
+    .admin-users-page .users-table thead tr {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 12px;
+        background: var(--bg-secondary);
+        border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .admin-users-page .users-table thead th {
+        display: flex;
+        flex: 1 1 40%;
         min-width: 0;
-        max-width: 100%;
-        justify-content: flex-start;
-        padding-bottom: 0;
+        min-height: 44px;
+        padding: 0 0 0 8px;
+        background: var(--bg-primary);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        font-size: var(--font-xs);
+        white-space: nowrap;
     }
 
-    .admin-users-page .header-actions .role-tab {
-        padding: 0 12px;
-    }
-
-    .admin-users-page .header-actions .primary-btn {
-        align-self: center;
-        justify-self: end;
-        background: var(--primary-accessible);
+    .admin-users-page .users-table thead th:has(.column-filter-trigger.active) {
         border-color: var(--primary-accessible);
     }
 
-    /* One line per user: name, ducks, status dot, menu */
+    /* Actions and Linked Children are plain captions with nothing to sort */
+    .admin-users-page .users-table thead th:not(:has(button)) {
+        display: none;
+    }
+
+    .admin-users-page .users-table thead .column-filter-container {
+        flex: 1;
+        justify-content: space-between;
+    }
+
+    /* The whole chip opens its menu */
+    .admin-users-page .column-filter-trigger::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 10px;
+    }
+
     .admin-users-page .users-table tbody tr {
-        position: relative;
-        gap: 0 8px;
-        padding: 8px 12px;
+        display: grid;
+        grid-template-columns: 32px minmax(0, auto) minmax(0, 1fr) auto auto auto;
+        align-items: center;
+        column-gap: 8px;
+        padding: 6px 8px 6px 12px;
+        border-bottom: 1px solid var(--bg-tertiary);
+    }
+
+    .admin-users-page .users-table tbody tr:last-child {
+        border-bottom: none;
     }
 
     .admin-users-page .users-table tbody td {
-        margin-top: 0;
+        display: block;
+        padding: 0;
+        border-bottom: none;
     }
 
+    /* The avatar, name and handle are placed by the row's own grid */
     .admin-users-page .users-table tbody td.col-profile,
-    .admin-users-page .users-table tbody td.col-actions,
-    .admin-users-page .users-table tbody td:has(> .economy-info),
-    .admin-users-page .users-table tbody td:has(> .status-indicator) {
-        order: 1;
+    .admin-users-page .users-table tbody td.col-profile .user-profile-cell,
+    .admin-users-page .users-table tbody td.col-profile .info {
+        display: contents;
+    }
+
+    .admin-users-page .users-table .col-profile .user-profile-cell > :first-child {
+        grid-area: 1 / 1 / 3 / 2;
+        width: 32px;
+        height: 32px;
+    }
+
+    .admin-users-page .users-table .col-profile a.name {
+        grid-area: 1 / 2 / 2 / 4;
+        display: block;
+        align-self: end;
+        min-width: 0;
+        max-width: none;
+        padding-top: 4px;
+        line-height: 1.4;
+    }
+
+    .admin-users-page .users-table .col-profile .handle {
+        grid-area: 2 / 2;
+        align-self: start;
+        max-width: none;
+        padding-bottom: 4px;
+        line-height: 1.5;
+        font-size: var(--font-xs);
     }
 
     .admin-users-page .users-table tbody td:has(> .type-badge) {
-        order: 3;
-        margin-top: 4px;
+        grid-area: 2 / 3;
+        align-self: start;
+        min-width: 0;
+        line-height: 1;
+        padding: 2px 0 4px;
     }
 
     .admin-users-page .users-table tbody td:has(> .type-badge .user-role-badge.student) {
@@ -858,7 +807,29 @@
     }
 
     .admin-users-page .user-role-badge {
-        font-size: var(--font-xs);
+        gap: 3px;
+        padding: 0 6px;
+        border-radius: 6px;
+        line-height: 1.5;
+        letter-spacing: 0;
+        box-shadow: none;
+    }
+
+    .admin-users-page .users-table tbody td:has(> .economy-info),
+    .admin-users-page .users-table tbody td:has(> .children-count-badge) {
+        grid-area: 1 / 4 / 3 / 5;
+    }
+
+    .admin-users-page .users-table tbody td:has(> .economy-empty) {
+        display: none;
+    }
+
+    .admin-users-page .users-table tbody td:has(> .status-indicator) {
+        grid-area: 1 / 5 / 3 / 6;
+    }
+
+    .admin-users-page .users-table tbody td.col-actions {
+        grid-area: 1 / 6 / 3 / 7;
     }
 
     .admin-users-page .economy-info .packet-count,
@@ -877,8 +848,8 @@
     }
 
     .admin-users-page .status-indicator .dot {
-        width: 10px;
-        height: 10px;
+        width: 12px;
+        height: 12px;
         box-sizing: border-box;
     }
 
@@ -887,34 +858,70 @@
         border: 2px solid var(--text-muted);
     }
 
-    .admin-users-page .user-profile-cell {
+    /* The count sits over the chevron in one narrow tap target, leaving the width to the name */
+    .admin-users-page .children-count-badge {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-width: 68px;
+        height: 48px;
+        padding-top: 4px;
+        gap: 0;
+        font-size: var(--font-xs);
+        line-height: 1.4;
+        white-space: nowrap;
+    }
+
+    .admin-users-page .children-count-badge > svg {
+        display: none;
+    }
+
+    .admin-users-page .children-count-badge .expand-btn {
+        position: absolute;
+        inset: 0;
+        width: 100% !important;
+        height: 100% !important;
+        margin: 0 !important;
+        padding-bottom: 2px;
+        align-items: flex-end;
+        background: transparent;
+    }
+
+    .admin-users-page .users-table tbody tr:has(> .empty-row),
+    .admin-users-page .users-table tbody tr.expanded-children-row {
+        display: block;
+        padding: 0;
+    }
+
+    .admin-users-page .users-table tbody td.empty-row {
+        padding: 20px 12px !important;
+    }
+
+    .children-list-container {
+        padding: 8px 12px;
+    }
+
+    .child-item {
+        max-width: none;
         gap: 8px;
     }
 
-    .admin-users-page .user-profile-cell .avatar {
-        width: 32px;
-        height: 32px;
+    .admin-users-page .child-item .user-profile-cell {
+        min-width: 0;
+        gap: 8px;
     }
 
-    .admin-users-page .user-profile-cell .name,
-    .admin-users-page .user-profile-cell .handle {
+    .admin-users-page .child-item .user-profile-cell .name,
+    .admin-users-page .child-item .user-profile-cell .handle {
         max-width: none;
-        white-space: normal;
-        overflow-wrap: anywhere;
     }
 
-    .admin-users-page .user-profile-cell .handle {
-        font-size: var(--font-xs);
-    }
-
-    .admin-users-page .children-count-badge {
-        font-size: var(--font-xs);
+    .admin-users-page .child-item .info {
+        min-width: 0;
     }
 
     .admin-users-page .pagination-container {
-        flex-direction: row;
         flex-wrap: wrap;
-        align-items: center;
         gap: 8px;
         padding: 12px;
     }
@@ -926,13 +933,11 @@
 
     .admin-users-page .pagination-controls {
         width: 100%;
-        flex-direction: row;
         justify-content: space-between;
         gap: 8px;
     }
 
     .admin-users-page .pagination-btn {
-        width: auto;
         min-width: 44px;
         justify-content: center;
         gap: 0;
@@ -945,55 +950,14 @@
     }
 }
 
-@media (min-width: 641px) and (max-width: 800px) {
-    .admin-users-page .user-role-badge {
-        font-size: var(--font-xs);
-    }
-
-    .admin-users-page .user-profile-cell a.name {
-        display: flex;
-        align-items: center;
-        min-height: 44px;
-    }
+/* --- Classes used by Users.jsx that previously had no CSS (iss_517) --- */
+:where(.admin-users-page) .type-badge {
+    display: inline-flex;
+    align-items: center;
 }
 
-@media (max-width: 800px) {
-    .admin-users-page .kebab-dropdown {
-        box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.45), 0 4px 16px rgba(0, 0, 0, 0.15);
-    }
-}
-
-@media (max-width: 640px) {
-    .admin-users-page .users-table thead tr {
-        flex-wrap: nowrap;
-        gap: 0 12px;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    .admin-users-page .users-table thead th {
-        flex: none;
-    }
-
-    .admin-users-page .user-profile-cell .info {
-        min-width: 0;
-    }
-
-    .admin-users-page .user-profile-cell .handle {
-        max-width: 100%;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-    }
-
-    .admin-users-page .status-indicator .dot {
-        width: 12px;
-        height: 12px;
-    }
-
-    .admin-users-page .user-profile-cell a.name {
-        display: flex;
-        align-items: center;
-        min-height: 44px;
-        margin: -10px 0;
-    }
+:where(.admin-users-page) .pagination-pages {
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }

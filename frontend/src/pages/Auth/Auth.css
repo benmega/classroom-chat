@@ -322,7 +322,6 @@
 @media (max-width: 600px) {
     .auth-page {
         padding: 16px;
-        align-items: flex-start;
     }
 
     .auth-container {

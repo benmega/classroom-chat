@@ -38,9 +38,13 @@
         display: none;
     }
 
+    /* Out to the screen edges: the admin body's 16px gutter only frames a dark page */
     .layout.admin-crud-layout {
         height: auto;
-        min-height: 100%;
+        min-height: calc(100% + 32px);
+        width: calc(100% + 32px);
+        max-width: none;
+        margin: -16px;
     }
 
     .layout.admin-crud-layout .RaLayout-appFrame {
@@ -49,6 +53,10 @@
 
     .admin-crud-layout .RaLayout-contentWithSidebar {
         padding: 0;
+    }
+
+    .admin-crud-layout .RaList-content {
+        border-radius: 0;
     }
 
     .admin-crud-layout .RaLayout-content,

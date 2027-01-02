@@ -350,6 +350,14 @@
     :where(.admin-transactions-page) .filter-tabs {
         width: max-content;
         max-width: 100%;
+        padding: 2px;
+    }
+    :where(.admin-transactions-page) .filter-tabs-container {
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+    .transactions-table .amount-badge {
+        white-space: nowrap;
     }
     :where(.admin-transactions-page) .filter-tabs .tab-btn {
         padding: 10px 14px;
@@ -481,10 +489,11 @@
     }
 
     .transactions-table tbody tr {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        gap: 4px 12px;
-        padding: 12px 16px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 12px;
+        padding: 8px 12px;
         border-bottom: 1px solid var(--border-subtle);
     }
 
@@ -499,15 +508,38 @@
         border: 0;
     }
 
-    .transactions-table td:nth-child(2) {
-        grid-column: 2;
-        grid-row: 1;
+    /* A full-width break after the amount */
+    .transactions-table tbody tr::after {
+        content: "";
+        order: 1;
+        flex-basis: 100%;
     }
 
-    .transactions-table td:nth-child(3),
-    .transactions-table td:nth-child(4),
+    .transactions-table td:nth-child(1) {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    /* Name and amount, then reason and date */
+    .transactions-table td:nth-child(1) .user-handle {
+        display: none;
+    }
+
+    /* Content-sized, so the date sits beside a short reason and drops under a long one */
+    .transactions-table td:nth-child(3) {
+        order: 2;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .transactions-table td:nth-child(4) {
+        order: 3;
+    }
+
     .transactions-table td.empty-row {
-        grid-column: 1 / -1;
+        flex-basis: 100%;
     }
 
     .transactions-table .reason-text {

@@ -24,9 +24,9 @@ describe('Users.css', () => {
     for (const rule of tableRules) expect(rule.body).not.toMatch(/min-width/)
   })
 
-  it('turns the rows into flex cards on phones', () => {
-    const phoneRow = rules.find((r) => r.query === '(max-width: 640px)' && r.selector === '.users-table tbody tr')
+  it('turns the rows into cards on phones', () => {
+    const phoneRow = rules.find((r) => r.query === '(max-width: 640px)' && r.selector === '.admin-users-page .users-table tbody tr')
 
-    expect(phoneRow?.body).toMatch(/display:\s*flex/)
+    expect(phoneRow?.body).toMatch(/display:\s*grid/)
   })
 })

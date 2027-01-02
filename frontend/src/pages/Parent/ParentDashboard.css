@@ -889,6 +889,10 @@
         margin-top: 0;
     }
 
+    .parent-dashboard .parent-dashboard-layout > * {
+        min-width: 0;
+    }
+
     .parent-dashboard .parent-dashboard-layout .right-column {
         order: -1;
     }
@@ -899,13 +903,43 @@
 
     .parent-dashboard .dashboard-panel-styled,
     .parent-dashboard .dashboard-panel-styled-small {
-        padding: 1rem;
+        padding: 0.75rem 0.875rem 0.25rem;
     }
 
     .parent-dashboard .panel-header-styled,
     .parent-dashboard .panel-header-styled-small {
-        margin-bottom: 0.75rem;
-        padding-bottom: 0.75rem;
+        margin-bottom: 0;
+        padding-bottom: 0.5rem;
+    }
+
+    .parent-dashboard .panel-header-styled {
+        min-height: 2.75rem;
+    }
+
+    /* Divided rows rather than cards inside the panel card */
+    .parent-dashboard .dashboard-panel-styled-small > .flex-col,
+    .parent-dashboard .activity-timeline {
+        gap: 0 !important;
+    }
+
+    .parent-dashboard .timeline-item,
+    .parent-dashboard .child-row {
+        padding: 0.5rem 0 !important;
+        min-height: 3.5rem;
+        background: transparent !important;
+        border-width: 0 0 1px !important;
+        border-radius: 0 !important;
+    }
+
+    .parent-dashboard .timeline-item:last-child,
+    .parent-dashboard .child-row:last-child {
+        border-bottom-width: 0 !important;
+    }
+
+    .parent-dashboard .timeline-item:hover {
+        transform: none;
+        box-shadow: none;
+        border-color: var(--border-subtle) !important;
     }
 
     .parent-dashboard .panel-title-text {
@@ -938,8 +972,45 @@
         padding-right: 0 !important;
     }
 
-    .parent-dashboard .timeline-item .flex-1 > div:first-child {
-        white-space: normal !important;
+    /* The event on top, child and time as a small line under it */
+    .parent-dashboard .timeline-item .flex-1 {
+        flex-wrap: wrap;
+        justify-content: flex-start !important;
+        gap: 0 0.375rem !important;
+    }
+
+    .parent-dashboard .timeline-item .flex-1 > div {
+        display: contents;
+    }
+
+    .parent-dashboard .timeline-item .flex-1 > div > :last-child {
+        order: -1;
+        flex-basis: 100%;
+        white-space: normal;
+        margin-left: 0 !important;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        color: var(--text-primary) !important;
+        font-size: var(--font-sm);
+    }
+
+    .parent-dashboard .timeline-item .flex-1 > div > :first-child {
+        min-width: 0;
+        max-width: 70%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: var(--font-xs);
+        font-weight: 600;
+        color: var(--text-muted) !important;
+    }
+
+    .parent-dashboard .timeline-item .flex-1 > span::before {
+        content: '·';
+        margin-right: 0.375rem;
     }
 
     .parent-dashboard .child-card-menu {
@@ -1012,6 +1083,31 @@
     .parent-dashboard .child-row > :first-child {
         flex: 1;
         min-width: 0;
+        gap: 0.625rem;
+    }
+
+    .parent-dashboard .child-row > :first-child > :last-child {
+        min-width: 0;
+    }
+
+    .parent-dashboard .child-row > :first-child > :last-child > div {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .parent-dashboard .child-row img,
+    .parent-dashboard .child-row .child-avatar-initials {
+        display: flex;
+        width: 2.5rem !important;
+        height: 2.5rem !important;
+    }
+
+    .parent-dashboard .child-row .activity-dot {
+        right: -1px;
+        bottom: -1px;
+        width: 0.625rem;
+        height: 0.625rem;
     }
 
     .parent-dashboard .child-row-chevron {
