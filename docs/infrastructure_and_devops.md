@@ -12,7 +12,7 @@ The browser talks to two origins under `benmega.com`:
 | `https://blossom.benmega.com` | CloudFront in front of an S3 bucket, published by `deploy-frontend.yml` | The SPA: `index.html`, hashed JS and CSS, everything from `frontend/public` (including `/static/...` and `/images/...`) |
 | `https://api-blossom.benmega.com` | EC2: nginx (TLS, CORS preflight) in front of gunicorn on `127.0.0.1:8000`; `infrastructure/update-dns.sh` keeps the Route 53 record current | The JSON API (`/api`, `/user`, `/message`, `/challenge`, `/duck_trade`, `/notes`, `/server`), Socket.IO (`/socket.io`) and uploaded files (for example `/user/profile_pictures/...`, `/user/project_images/...`) |
 
-The instance can be stopped when idle. The "server is sleeping" page (`ServerOffline.jsx`) starts it
+The instance can be stopped when idle; [what a stop does first](#4-systemd-gunicorn-service). The "server is sleeping" page (`ServerOffline.jsx`) starts it
 through an API Gateway endpoint (`VITE_WAKEUP_API_URL`, with a built-in default), a third origin used
 only for that.
 
@@ -102,8 +102,9 @@ template for development.
 | `SOCKETIO_ASYNC_MODE` | `main.py`, `config.py` | Default `gevent`. `main.py` loads `.env` before deciding whether to monkey-patch, so both read the same value |
 | `HOST`, `PORT`, `FLASK_DEBUG`, `FLASK_USE_RELOADER` | `main.py` (`python main.py` only); `__init__.py` also reads the last | Defaults 127.0.0.1 / 8000 / on / on |
 | `RATELIMIT_STORAGE_URI` | `config.py` | Default `memory://` (per process; see [Single-process assumptions](#single-process-assumptions)) |
-| `SCHEDULER_ENABLED` | `config.py`, `__init__.py` | Default on. `0`/`false`/`no` keeps this process from starting the session cleanup scheduler |
+| `SCHEDULER_ENABLED` | `config.py`, `__init__.py` | Default on. `0`/`false`/`no` keeps this process from starting the scheduler |
 | `SESSION_STALE_TIMEOUT_MINUTES` | `config.py`, `tasks.py` | Default 10. Minutes without a heartbeat before an open session is closed; a user with an open Socket.IO connection counts as active |
+| `FIREBASE_SERVICE_ACCOUNT_B64` | `config.py`, `services/push.py` | [Push messages](backend_design.md#push-messages) to parents' phones; written by `deploy.yml`. The base64 of a service account's JSON key (`base64 -w0 key.json`), from the Firebase project that holds the Android app `com.benmega.classroomchat.parents`, with the Firebase Cloud Messaging API (V1) on. Unset, nothing is sent |
 | `TRUSTED_PROXY_COUNT` | `config.py`, `__init__.py` | Proxies whose `X-Forwarded-*` headers are trusted (werkzeug `ProxyFix`). Default 1 in production (nginx), 0 elsewhere |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | S3 clients (`models/note.py`, `helper_functions.py`, `user_routes.py`, `notes_routes.py`) | Optional; region defaults to `ap-southeast-1`. The key pair is written by `deploy.yml` |
 | `S3_NOTES_BUCKET`, `S3_UPLOAD_BUCKET` | `config.py` | Notes images, project videos. Defaults are the production buckets |
@@ -169,6 +170,12 @@ not the host copy.
   `-k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 -b 127.0.0.1:8000 main:app --timeout 300`.
   The gevent-websocket worker class is required for Socket.IO.
 - It binds `127.0.0.1:8000`: only nginx on the same host reaches gunicorn.
+- Every requested stop, restarts and shutdowns of the instance included, first runs `flask --app main push-flush`
+  (`ExecStop`), which sends the news still waiting and, if it sent any, waits 45 s. `After=network.target
+  nginx.service` makes systemd stop this unit before nginx, so the phones can still fetch. The command
+  has to fit in systemd's default stop timeout of 90 s. After a crash, when systemd sets no `$MAINPID`,
+  it is skipped so that the restart does not wait. The news is then still in the database, as after a
+  hard stop, and goes out when the app runs again.
 
 ### Single-process assumptions
 
@@ -180,7 +187,7 @@ wrong answers:
 | :--- | :--- | :--- |
 | Rate limiter | `limiter` in `extensions.py`; storage `RATELIMIT_STORAGE_URI`, default `memory://` | Each worker counts separately, so every limit is multiplied by the worker count. Sharing counters needs a shared store such as Redis, which is not installed or provisioned. |
 | Socket.IO presence and rooms | `_active_sessions` in `socket_events.py`; `socketio.init_app` has no `message_queue` | Presence, "first connection" detection and broadcasts only see clients on the same worker. |
-| Session cleanup scheduler | APScheduler job `session_cleanup` (`tasks.py`), started by `create_app` | Every process that runs `create_app` starts its own scheduler. The cleanup spares only users whose socket is open in its own process (`connected_user_ids()`), so elsewhere it treats them as disconnected. |
+| Scheduler | APScheduler jobs `session_cleanup` and `news_push` (`tasks.py`), started by `create_app` | Every process that runs `create_app` starts its own scheduler. The cleanup spares only users whose socket is open in its own process (`connected_user_ids()`), so elsewhere it treats them as disconnected. Two news pushes can send the same news twice. |
 | Heartbeat CloudWatch metric | `heartbeat` in `routes/session_routes.py` | Published synchronously by a heartbeat of a user with an open session, at most once per `CLOUDWATCH_PUBLISH_INTERVAL_SECONDS` per process, so each worker adds its own datapoints. The instance id and region come from IMDSv2, else the fallbacks in section 2. |
 
 Rate limits are keyed by user id for logged-in requests and by client address otherwise. Login, the
@@ -191,7 +198,7 @@ Only the scheduler has an off switch. With more than one worker, start it in exa
 `SCHEDULER_ENABLED=0` in the others. By default it starts in every process that loads the app, except:
 
 - under pytest (`TESTING`)
-- `flask` commands other than `flask run` (`seed`, `shell`, `two-factor-reset`, `db ...`) and the
+- `flask` commands other than `flask run` (`seed`, `shell`, `two-factor-reset`, `push-flush`, `db ...`) and the
   scripts in `backend/scripts`, `backend/tools` and `backend/reports`
 - outside production, a process that is not the child of the Werkzeug reloader, unless
   `FLASK_USE_RELOADER=False`. `python main.py` starts such a child; a plain `flask run` does not
@@ -298,7 +305,7 @@ GitHub Secrets used: `EC2_USERNAME`, `EC2_SSH_KEY`, `SECRET_KEY`, `ADMIN_USERNAM
 (written to `.env` but not read by the app; kept so a rollback to a commit that requires them can
 boot), `WEBHOOK_SECRET`, `OPENAI_API_KEY`, the `COGNITO_*` values, `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY` (also used for the S3 sync), the `AWS_SES_*`, `SES_SENDER_EMAIL` and
-`ADMIN_EMAIL_ADDRESS` values, and `MY_WORKFLOW_TOKEN` (personal access token, `ai-coder.yml`).
+`ADMIN_EMAIL_ADDRESS` values, `FIREBASE_SERVICE_ACCOUNT_B64`, and `MY_WORKFLOW_TOKEN` (personal access token, `ai-coder.yml`).
 
 ---
 

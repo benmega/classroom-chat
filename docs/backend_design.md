@@ -13,7 +13,7 @@ Flask 3, Flask-SQLAlchemy, Flask-Migrate (Alembic), Flask-SocketIO on gevent, Fl
 - applies Talisman (HTTPS forced in production) and CORS with the config's origins and credentials on; Socket.IO gets the same origin list, because `*` is blocked by browsers on credentialed requests;
 - wraps the WSGI app in `ProxyFix` when `TRUSTED_PROXY_COUNT` is above 0 (1 in production behind nginx, 0 elsewhere), so a forwarded header can never spoof `127.0.0.1` past dev-login's localhost guard;
 - initialises the extensions (`application/extensions.py`); a failed Socket.IO or scheduler init stops start-up, except under `TESTING`;
-- registers the blueprints (`routes/__init__.py`, plus `sandbox_bp` under `/api`) and the `flask seed` and `flask two-factor-reset` commands;
+- registers the blueprints (`routes/__init__.py`, plus `sandbox_bp` under `/api`) and the `flask seed`, `flask two-factor-reset` and `flask push-flush` commands;
 - loads the logged-in user into `g.user` in `before_request` (signing out an admin session that has not passed two-factor), sets the readable `csrf_token_v2` cookie in `after_request`, and maps `RequestEntityTooLarge` to 413, `RateLimitExceeded` to a JSON 429 (numeric `retry_after` and a `Retry-After` header) and, on paths containing `/api/`, every other HTTP error and unhandled exception to a JSON `{error}`.
 
 `MAX_CONTENT_LENGTH` is 25 MB. The endpoints in `LARGE_UPLOAD_ENDPOINTS` (project create and edit, work submissions) get 2 GB for a logged-in caller (anonymous callers keep 25 MB). A submission that is not a video is still cut off at 20 MB while it arrives (`utilities/upload_request.py`), before the rest reaches the disk. The hook that raises the limit is registered before `csrf.init_app`, because CSRF parses multipart bodies under whatever limit is in force.
@@ -62,7 +62,7 @@ Logic that more than one route needs lives in `application/services/` (achieveme
 - Roles on `users.role`: `student`, `parent`, `observer` (read-only access to every student) and `admin`. Checks beyond `admin_only` are inline in the route, so read the handler; the quiz admin routes, for one, use `@require_login` plus an in-route admin check.
 - Admins sign in with a password and then a six-digit code from an authenticator app (TOTP, `services/two_factor.py`): the password step answers `two_factor: setup` (with a QR code, the first time) or `verify` instead of a session, and `POST /user/login/two-factor` signs in. Every request and socket connect turns away an admin session that has not passed the code step, including one whose user became an admin while signed in. Dev-login marks its session as passed. Whoever signs in first enrols the authenticator, so a new admin does that straight after the account is created. A lost phone: `flask two-factor-reset <username>` on the server, and the next login sets up a new one. Off in `TestingConfig` only, because most tests write the session directly; `tests/app/test_two_factor.py` turns it on.
 - Signup creates an unapproved student and an admin approves before login works. Parents sign up and in through Cognito; the local account it creates gets a random password. Cognito signs in only approved parent and observer accounts, so a shared email address cannot claim a student or admin row.
-- CSRF (Flask-WTF) is on in production only. The frontend echoes the `csrf_token_v2` cookie as a header on mutating requests. `csrf.exempt` routes: login, signup, the webhooks, `/challenge/submit` and the two that take a parent's device token. Logout checks the token itself, so a session that already expired is answered as signed out rather than with a 400.
+- CSRF (Flask-WTF) is on in production only. The frontend echoes the `csrf_token_v2` cookie as a header on mutating requests. `csrf.exempt` routes: login, signup, the webhooks, `/challenge/submit` and those that take a parent's device token. Logout checks the token itself, so a session that already expired is answered as signed out rather than with a 400.
 - Rate limits (`extensions.py`): 50/second, 500/minute, 2000/hour and 20000/day by default, counted per user id when logged in and per client address otherwise; routes add their own with `@limiter.limit`. The decorator must sit below `@bp.route`, or it is not applied.
 
 ## Response envelope
@@ -81,7 +81,17 @@ Handlers are in `application/socket_events.py`, loaded by the factory importing 
 
 ## Scheduled work
 
-One APScheduler job, `session_cleanup` in `tasks.py`, runs every minute. It closes sessions with no heartbeat for `SESSION_STALE_TIMEOUT_MINUTES` (default 10) and marks users with no open session offline, leaving users with an open socket alone. Only the serving process knows who is connected, so the job must run in exactly that one; [Single-process assumptions](infrastructure_and_devops.md#single-process-assumptions) says when it starts.
+Two APScheduler jobs in `tasks.py` run every minute. `news_push` sends [push messages](#push-messages). `session_cleanup` closes sessions with no heartbeat for `SESSION_STALE_TIMEOUT_MINUTES` (default 10) and marks users with no open session offline, leaving users with an open socket alone. Only the serving process knows who is connected, so the jobs must run in exactly that one; [Single-process assumptions](infrastructure_and_devops.md#single-process-assumptions) says when it starts.
+
+## Push messages
+
+A parent's phone is told that there is news about a child, never what it is: it then asks the API. `services/push.py` holds all of it.
+
+- **What is news.** A new `ChallengeLog`, `UserAchievement`, `Project` or `Note` sets the student's `users.news_at` in the same transaction, through an ORM `after_insert` listener, so a bulk insert that skips the ORM marks nothing. A mark that fails is logged and the event is saved without it. An admin's grant of a whole chapter marks nothing, because it fills in history. Tests and project reviews mark nothing: the parent's history has no such event.
+- **When it goes out.** Once a child has had no new event for 30 minutes, so that a lesson makes one message. Every device of the child's linked, approved parents that has a push address and a working token gets one message a run, however many children have news.
+- **Sending.** FCM HTTP v1, a data message that only says to look. Each message is tried once: an address Firebase calls `UNREGISTERED` is cleared, and when Firebase cannot be used at all the run stops. The mark is cleared after the run, failed or not, unless a newer event has moved it: the app's own check is the retry. A process that dies before that sends again.
+- **Without a key** nothing is sent and the marks are cleared all the same. A key that cannot be read fails the job and leaves them.
+- **`flask push-flush`** sends all open news, quiet or not, and when it sent any waits 45 s so that the phones can fetch it. A [stop of the server](infrastructure_and_devops.md#4-systemd-gunicorn-service) runs it.
 
 ## Files and uploads
 
@@ -142,7 +152,7 @@ backend/
 │   ├── static/ templates/
 │   ├── config.py  constants.py  extensions.py
 │   ├── socket_events.py   # Socket.IO handlers
-│   └── tasks.py           # scheduled job
+│   └── tasks.py           # scheduled jobs
 ├── instance/          # SQLite files and logs (gitignored)
 ├── migrations/        # Alembic
 ├── scripts/           # CI and preflight checks (admin auth, migrations, N+1) and e2e user seeding

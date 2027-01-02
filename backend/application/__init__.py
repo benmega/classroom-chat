@@ -20,7 +20,7 @@ from application.models import setup_models
 from application.models.configuration import Configuration
 from application.models.user import User
 from application.routes import register_blueprints
-from application.services import parent_devices, two_factor
+from application.services import parent_devices, push, two_factor
 from application.utilities.helper_functions import format_number
 from application.utilities.schema_check import (
     check_for_schema_drift,
@@ -356,6 +356,7 @@ def create_app(config_class=None):
 
     app.cli.add_command(seed_command)
     app.cli.add_command(two_factor.two_factor_reset_command)
+    app.cli.add_command(push.push_flush_command)
 
     return app
 
@@ -386,9 +387,9 @@ def reloader_enabled():
 
 
 def _should_start_scheduler(app):
-    """Whether this process should run the session cleanup scheduler.
+    """Whether this process should run the scheduler.
 
-    The job must run in exactly one process: the one serving the app, since only
+    The jobs must run in exactly one process: the one serving the app, since only
     it knows who is connected. It is skipped under test, for every 'flask'
     command but 'run' (and for 'flask db' however it is started), in the scripts
     under backend/scripts, tools and reports, when SCHEDULER_ENABLED is off (set

@@ -25,7 +25,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 IMPORT_TO_DIST = {
     "PIL": "pillow",
     "dotenv": "python-dotenv",
-    "factory": "factory-boy",
+    "factory": "factory-boy", "google": "google-auth",
 }
 
 # Imported directly by the code but installed as a dependency of another listed
@@ -40,7 +40,7 @@ PROVIDED_BY = {
 # Runtime requirements that no module under application/ or main.py imports, so the
 # "is it used" check below needs to be told why each one is still needed.
 NOT_IMPORTED = {
-    "cryptography": "no code imports it since python-jose (its only user) was removed; kept at its advisory floor until the server is confirmed not to need it",
+    "cryptography": "google-auth signs the push requests with it; the line keeps it at its advisory floor",
     "gevent-websocket": "loaded by the gunicorn worker class named in the service file",
     "gunicorn": "the production server, started by the service file",
 }

@@ -113,12 +113,21 @@ def test_a_token_only_works_with_the_session_it_was_issued_for(prod_app):
     assert response.status_code == 400
 
 
-@pytest.mark.parametrize("path", ["/api/parents/devices/session", "/api/parents/devices/drop"])
-def test_a_device_token_needs_no_csrf_token(prod_app, prod_tables, path):
+@pytest.mark.parametrize(
+    ("method", "path", "more"),
+    [
+        ("POST", "/api/parents/devices/session", {}),
+        ("POST", "/api/parents/devices/drop", {}),
+        ("PUT", "/api/parents/devices/push", {"push_address": "phone-1"}),
+    ],
+)
+def test_a_device_token_needs_no_csrf_token(prod_app, prod_tables, method, path, more):
     token = ParentDevice.register(ParentFactory())
     db.session.commit()
 
-    response = prod_app.test_client().post(path, base_url=BASE_URL, json={"token": token})
+    response = prod_app.test_client().open(
+        path, method=method, base_url=BASE_URL, json={"token": token, **more}
+    )
 
     assert response.status_code == 200, response.get_data(as_text=True)
 
