@@ -184,8 +184,8 @@ wrong answers:
 | Heartbeat CloudWatch metric | `heartbeat` in `routes/session_routes.py` | Published synchronously by a heartbeat of a user with an open session, at most once per `CLOUDWATCH_PUBLISH_INTERVAL_SECONDS` per process, so each worker adds its own datapoints. The instance id and region come from IMDSv2, else the fallbacks in section 2. |
 
 Rate limits are keyed by user id for logged-in requests and by client address otherwise. Login, the
-two-factor code step, signup and the Cognito routes are
-keyed by address even with a session; the two-factor step has a second limit of its own.
+two-factor code step, signup, the Cognito routes and the two parent device token routes are
+keyed by address even with a session; the two-factor step and the device token routes each have a second limit of their own.
 
 Only the scheduler has an off switch. With more than one worker, start it in exactly one and set
 `SCHEDULER_ENABLED=0` in the others. By default it starts in every process that loads the app, except:

@@ -162,6 +162,17 @@ def sync_cognito_user(email, cognito_sub):
     return user
 
 
+def _drop_devices_of(email):
+    """Signs the devices of the accounts with this address out.
+
+    A Cognito password reset changes no local row, so no model event sees it.
+    Addresses are compared without case: it may be typed differently here.
+    """
+    for user in User.query.filter(db.func.lower(User.email) == str(email).lower()):
+        user.parent_devices.clear()
+    db.session.commit()
+
+
 @cognito_bp.route("/register", methods=["POST"])
 @limiter.limit("10 per minute", key_func=get_remote_address)
 def register():
@@ -395,6 +406,7 @@ def confirm_forgot_password():
 
     try:
         client.confirm_forgot_password(**kwargs)
+        _drop_devices_of(email)
         return jsonify({"success": True, "message": "Password reset successfully"})
     except ClientError as e:
         if e.response["Error"]["Code"] in _ACCOUNT_LOOKUP_ERRORS:

@@ -20,6 +20,7 @@ def setup_models():
     from .message import Message
     from .note import Note
     from .packet_transaction import PacketTransaction
+    from .parent_device import ParentDevice
     from .parent_message import ParentMessage
     from .parent_student import parent_students
     from .project import Project

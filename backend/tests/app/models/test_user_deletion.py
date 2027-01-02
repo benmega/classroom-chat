@@ -15,6 +15,7 @@ from application.models.duck_transaction import DuckTransaction
 from application.models.message import Message
 from application.models.note import Note
 from application.models.packet_transaction import PacketTransaction
+from application.models.parent_device import ParentDevice
 from application.models.parent_message import ParentMessage
 from application.models.project import Project
 from application.models.quiz import Quiz, QuizAssignment, QuizAttempt, QuizReward
@@ -132,6 +133,7 @@ def world(init_db):
         parents, students, (admin, other_admin), strict=True
     ):
         parent.children.append(student)
+        ParentDevice.register(parent)
         # A message from the admin to this student and this parent
         note = Message(user_id=resolver.id, content="note")
         db.session.add_all(

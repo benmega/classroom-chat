@@ -20,7 +20,7 @@ from application.models import setup_models
 from application.models.configuration import Configuration
 from application.models.user import User
 from application.routes import register_blueprints
-from application.services import two_factor
+from application.services import parent_devices, two_factor
 from application.utilities.helper_functions import format_number
 from application.utilities.schema_check import (
     check_for_schema_drift,
@@ -281,8 +281,9 @@ def create_app(config_class=None):
         # A primary-key lookup: the row lands in the identity map, so the routes' own
         # db.session.get(User, ...) calls in the same request cost no further query
         user = db.session.get(User, user_id) if user_id else None
-        if user is not None and two_factor.blocks(user):
-            # An admin session that never passed the code step is signed out
+        if parent_devices.blocks(user) or (user is not None and two_factor.blocks(user)):
+            # An admin session that never passed the code step is signed out, and so is
+            # the session of a parent's phone that was dropped or revoked
             session.pop("user", None)
             user = None
         g.user = user

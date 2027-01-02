@@ -10,7 +10,9 @@ from unittest.mock import patch
 import pytest
 from application import create_app, tasks
 from application.config import ProductionConfig
-from application.extensions import scheduler, socketio
+from application.extensions import db, scheduler, socketio
+from application.models.parent_device import ParentDevice
+from tests.factories import ParentFactory
 
 BASE_URL = "https://api-blossom.benmega.com"
 CSRF_COOKIE = "csrf_token_v2"
@@ -38,6 +40,15 @@ def prod_app():
 @pytest.fixture
 def prod_client(prod_app):
     return prod_app.test_client()
+
+
+@pytest.fixture
+def prod_tables(prod_app):
+    with prod_app.app_context():
+        db.create_all()
+        yield
+        db.session.remove()
+        db.drop_all()
 
 
 def _csrf_cookie(response):
@@ -100,3 +111,28 @@ def test_a_token_only_works_with_the_session_it_was_issued_for(prod_app):
     response = prod_app.test_client().post(UNSAFE_URL, base_url=BASE_URL, headers={"X-CSRFToken": token})
 
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize("path", ["/api/parents/devices/session", "/api/parents/devices/drop"])
+def test_a_device_token_needs_no_csrf_token(prod_app, prod_tables, path):
+    token = ParentDevice.register(ParentFactory())
+    db.session.commit()
+
+    response = prod_app.test_client().post(path, base_url=BASE_URL, json={"token": token})
+
+    assert response.status_code == 200, response.get_data(as_text=True)
+
+
+def test_registering_a_device_needs_a_csrf_token(prod_app, prod_tables):
+    client = prod_app.test_client()
+    with client.session_transaction(base_url=BASE_URL) as sess:
+        sess["user"] = ParentFactory().id
+
+    refused = client.post("/api/parents/devices", base_url=BASE_URL, json={})
+    accepted = client.post(
+        "/api/parents/devices", base_url=BASE_URL, json={}, headers={"X-CSRFToken": _token_from(client)}
+    )
+
+    assert refused.status_code == 400
+    assert "CSRF token is missing" in refused.get_data(as_text=True)
+    assert accepted.status_code == 201
